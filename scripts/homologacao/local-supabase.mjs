@@ -8,7 +8,8 @@
 //   node scripts/homologacao/local-supabase.mjs users       # cria/atualiza os 3 usuários @homologacao.invalid pelo Auth real
 //   node scripts/homologacao/local-supabase.mjs seed        # reset + seed sintéticos (com a confirmação de sessão)
 //   node scripts/homologacao/local-supabase.mjs isolation   # isolamento entre lojas com JWT real (Auth + PostgREST + RLS)
-//   node scripts/homologacao/local-supabase.mjs all         # pending, suites, users, seed, isolation
+//   node scripts/homologacao/local-supabase.mjs integration [filtro]  # Server Actions reais (src/integration/*.local.test.ts)
+//   node scripts/homologacao/local-supabase.mjs all         # pending, suites, users, seed, isolation, integration
 //   node scripts/homologacao/local-supabase.mjs reset --confirm-reset   # DESTRUTIVO: `supabase db reset` do banco LOCAL
 //
 // A senha dos usuários sintéticos é gerada na primeira vez e fica em supabase/.temp/homologacao-local.json (ignorado
@@ -292,6 +293,40 @@ async function isolation(env) {
 }
 
 // ---------- reset ----------
+// ---------- integration ----------
+/** Zera o contador de tentativas LOCAL (os ensaios gastam limites reais) e refaz o seed sintético. */
+function freshStores(env) {
+  const r = psql(env, ["-c", "delete from public.rate_limits"]);
+  if (r.status !== 0) throw new Error(`não consegui zerar o contador local: ${r.stderr.slice(-500)}`);
+  seed(env);
+}
+
+function integration(env, filters) {
+  freshStores(env);
+  const files = filters.length > 0 ? filters : [".local.test.ts"];
+  // Ambiente MÍNIMO e explícito: nada de .env da máquina (Turnstile, geocodificação, chaves de produção) vaza para o
+  // ensaio; só as URLs/chaves do stack local, já aprovadas pelo portão.
+  const childEnv = {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    NODE_ENV: "test",
+    HOMOLOG_LOCAL: "1",
+    NEXT_PUBLIC_SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: env.SUPABASE_SERVICE_ROLE_KEY,
+    HOMOLOG_LOCAL_PASSWORD: password(),
+    TZ: "UTC",
+  };
+  const r = spawnSync("npx", ["vitest", "run", "--no-file-parallelism", ...files], {
+    cwd: ROOT,
+    stdio: "inherit",
+    env: childEnv,
+  });
+  // Os ensaios mudam horário/frete e criam pedidos: o banco local volta ao seed limpo de qualquer jeito.
+  freshStores(env);
+  if (r.status !== 0) throw new Error("ensaio de integração local falhou");
+}
+
 function reset(confirmed) {
   if (!confirmed) throw new Error("RECUSADO: reset é destrutivo; repita com --confirm-reset (só afeta o Supabase LOCAL).");
   execFileSync("supabase", ["db", "reset", "--local", "--no-seed"], { cwd: ROOT, stdio: "inherit" });
@@ -311,7 +346,10 @@ async function main() {
   if (command === "users" || command === "all") await ensureUsers(env);
   if (command === "seed" || command === "all") seed(env);
   if (command === "isolation" || command === "all") await isolation(env);
-  if (!["pending", "suites", "users", "seed", "isolation", "all"].includes(command)) throw new Error(`comando desconhecido: ${command}`);
+  if (command === "integration" || command === "all") integration(env, command === "integration" ? process.argv.slice(3) : []);
+  if (!["pending", "suites", "users", "seed", "isolation", "integration", "all"].includes(command)) {
+    throw new Error(`comando desconhecido: ${command}`);
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

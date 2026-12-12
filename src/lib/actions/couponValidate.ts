@@ -1,7 +1,7 @@
 "use server";
 
-import { checkIpRateLimit, tooManyAttemptsMessage } from "@/lib/rateLimit";
-import { buildCouponLimits, enforceLimits } from "@/lib/checkoutGuard";
+import { checkIpRateLimit, limitDeniedMessage } from "@/lib/rateLimit";
+import { CHECKOUT_LIMIT_OPTIONS, buildCouponLimits, enforceLimits } from "@/lib/checkoutGuard";
 import { callPublicRpc } from "@/lib/publicRpc";
 import { isValidCouponRequest } from "@/lib/checkoutInput";
 
@@ -29,12 +29,13 @@ function friendlyCouponValidationError(message: string): string {
 export async function validateCouponAction(slug: string, code: string, subtotal: number): Promise<ValidateCouponResult> {
   if (!isValidCouponRequest(slug, code, subtotal)) return { status: "error", message: "Cupom não encontrado." };
   // Evita adivinhar códigos de cupom por tentativa e erro: 20 por minuto por IP.
-  const limit = await checkIpRateLimit("cupom:ip", { limit: 20, windowSeconds: 60 });
-  if (!limit.allowed) return { status: "error", message: tooManyAttemptsMessage(limit.retryAfterSeconds) };
+  // Falha fechado: sem contador não há como frear adivinhação, então a validação é recusada.
+  const limit = await checkIpRateLimit("cupom:ip", { limit: 20, windowSeconds: 60 }, CHECKOUT_LIMIT_OPTIONS);
+  if (!limit.allowed) return { status: "error", message: limitDeniedMessage(limit) };
 
   // Limite por loja: quem tenta adivinhar códigos de várias origens também esbarra aqui.
-  const storeLimit = await enforceLimits(buildCouponLimits({ slug }));
-  if (!storeLimit.allowed) return { status: "error", message: tooManyAttemptsMessage(storeLimit.retryAfterSeconds) };
+  const storeLimit = await enforceLimits(buildCouponLimits({ slug }), CHECKOUT_LIMIT_OPTIONS);
+  if (!storeLimit.allowed) return { status: "error", message: limitDeniedMessage(storeLimit) };
 
   const { data, error } = await callPublicRpc<
     { code: string; discount_type: "percent" | "fixed"; discount_value: string | number; discount_amount: string | number }[]

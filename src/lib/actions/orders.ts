@@ -6,8 +6,8 @@ import type { CreateOrderItemPayload } from "@/lib/checkout";
 import type { Order } from "@/lib/orders";
 import { friendlyOrderError } from "@/lib/orderErrors";
 import { resolveDeliveryDistanceForOrder } from "@/lib/actions/delivery-quote";
-import { checkIpRateLimit, getClientIp, tooManyAttemptsMessage } from "@/lib/rateLimit";
-import { ORDER_LIMITS, buildOrderLimits, enforceLimits } from "@/lib/checkoutGuard";
+import { checkIpRateLimit, getClientIp, limitDeniedMessage } from "@/lib/rateLimit";
+import { CHECKOUT_LIMIT_OPTIONS, ORDER_LIMITS, buildOrderLimits, enforceLimits } from "@/lib/checkoutGuard";
 import { callPublicRpc } from "@/lib/publicRpc";
 import { isValidOrderShape } from "@/lib/checkoutInput";
 import { humanTokenError } from "@/lib/humanCheck";
@@ -61,20 +61,24 @@ export async function submitOrderAction(input: SubmitOrderInput): Promise<Submit
     return { status: "error", message: "Não foi possível finalizar o pedido. Revise os dados e tente novamente." };
   }
 
-  // Freia pedidos falsos em massa por IP (cliente real faz 1 ou 2; limites em ORDER_LIMITS).
-  const limit = await checkIpRateLimit("pedido:ip", ORDER_LIMITS.ip);
-  if (!limit.allowed) return { status: "error", message: tooManyAttemptsMessage(limit.retryAfterSeconds) };
+  // Freia pedidos falsos em massa por IP (cliente real faz 1 ou 2; limites em ORDER_LIMITS). Falha FECHADO: se o
+  // contador estiver fora do ar, o pedido é recusado (nada gravado) em vez de passar sem limite.
+  const limit = await checkIpRateLimit("pedido:ip", ORDER_LIMITS.ip, CHECKOUT_LIMIT_OPTIONS);
+  if (!limit.allowed) return { status: "error", message: limitDeniedMessage(limit) };
 
   // Anti-robô (desligado sem as chaves do Turnstile): ANTES dos limites por loja/telefone e de qualquer chamada ao
   // banco, para robô sem token não gastar limite de loja nem tocar create_order. Token é de uso único; o cliente
   // gera outro a cada tentativa.
-  const human = await humanTokenError(input.captchaToken, "pedido");
+  const human = await humanTokenError(input.captchaToken, "pedido", { requiredWhereMandatory: true });
   if (human) return { status: "error", message: human };
 
   // Limites por loja, por IP + loja e por telefone (o por IP acima já passou). create_order só é executável pelo
-  // servidor (migration 20261027020000): este é o ÚNICO caminho público até ela, então estes limites não se contornam.
-  const storeLimits = await enforceLimits(buildOrderLimits({ slug: input.slug, ip: await getClientIp(), phone: input.customerPhone }));
-  if (!storeLimits.allowed) return { status: "error", message: tooManyAttemptsMessage(storeLimits.retryAfterSeconds) };
+  // servidor (pendente 20261212090000): este é o ÚNICO caminho público até ela, então estes limites não se contornam.
+  const storeLimits = await enforceLimits(
+    buildOrderLimits({ slug: input.slug, ip: await getClientIp(), phone: input.customerPhone }),
+    CHECKOUT_LIMIT_OPTIONS,
+  );
+  if (!storeLimits.allowed) return { status: "error", message: limitDeniedMessage(storeLimits) };
 
   // Frete por distância (Fase 4.1.1): a distância é calculada aqui, no
   // servidor Next.js (geocoding server-side, nunca no navegador) — só
