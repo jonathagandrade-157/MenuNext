@@ -48,6 +48,44 @@ laboratório do CI aplica tudo o que está lá. Ordem prevista:
 Rollback: guardar `pg_get_functiondef` de `create_order` antes de aplicar, reaplicar essa definição e
 `drop function public._restaurant_open_at(uuid, timestamptz, text)`. Nada é gravado em tabela.
 
+## Decisão pendente: abertura igual ao fechamento
+
+**Situação:** a regra atual (abertura igual ao fechamento = 24 horas) **não foi alterada** nesta etapa. Ela aguarda
+confirmação do responsável pelo produto.
+
+**Não é uma decisão nova.** Na `main` (`88d24e6`) esse já era o comportamento, nos dois lugares:
+
+- App: `src/lib/store.ts` usava `closes > opens ? (agora >= abre && agora < fecha) : (agora >= abre || agora < fecha)`.
+- Banco: `create_order` (`20261001030000_block_overdue_orders.sql`) usava a mesma expressão em SQL.
+
+Com horários iguais, a condição caía no segundo ramo, que é sempre verdadeiro. Ou seja, a loja ficava aberta o dia todo.
+
+O painel (`src/lib/actions/horarios.ts`, `src/lib/actions/onboarding.ts`) só exige que abertura e fechamento estejam
+preenchidos, então o lojista consegue salvar horários iguais. O campo é `input type="time"`, que vai só até 23:59; por
+isso `00:00–00:00` é hoje a única forma de cadastrar 24 horas pelo painel.
+
+**O que muda de fato com F02/F11.** Antes, horários iguais abriam o *dia civil* inteiro (00:00–24:00 do dia cadastrado),
+qualquer que fosse o horário digitado. Agora abrem 24 horas *a partir da abertura*. Os resultados por caso:
+
+| Cadastro | Antes | Agora |
+|---|---|---|
+| Todos os dias 00:00–00:00 | sempre aberta | sempre aberta (idêntico) |
+| Todos os dias X–X | sempre aberta | sempre aberta (idêntico) |
+| Só sexta 00:00–00:00 | sexta inteira | sexta inteira (idêntico) |
+| Só sexta 10:00–10:00 | sexta 00:00–24:00 (abria antes das 10:00) | sexta 10:00 até sábado 10:00 |
+
+**Alternativas e impactos:**
+
+| | "24 horas" (atual) | "fechado" |
+|---|---|---|
+| Lojas que já usam `00:00–00:00` para 24 h | Continuam abertas | **Passam a aparecer fechadas** e o `create_order` recusa pedidos, sem aviso ao lojista |
+| Como cadastrar 24 h no painel | `00:00–00:00` | Não há forma exata: `00:00–23:59` deixa 1 minuto fechado por dia, e `24:00` não cabe no campo do painel |
+| Erro de digitação (ex.: `18:00–18:00` querendo `18:00–23:00`) | Loja aberta 24 h sem querer (falha aberta) | Loja fechada sem querer (falha fechada) |
+| Mudança necessária | Nenhuma | Alterar `storeHours.ts`, testes, a migration pendente (`_restaurant_open_at`), a validação do painel e comunicar aos lojistas. Antes disso, consultar na produção quantas lojas têm períodos com horários iguais; isso exige reativar a produção ou usar um backup, e depende de autorização |
+
+**Sugestão para a decisão, sem implementar:** manter "24 horas" e acrescentar no painel uma opção explícita "Aberto 24 h"
+e um aviso quando abertura = fechamento. Assim o caso do erro de digitação é coberto sem quebrar quem já usa 24 h.
+
 ## Testes
 
 - `src/lib/storeHours.test.ts` e `src/lib/store.test.ts`: datas fixas, comparação do mesmo conjunto de instantes com
