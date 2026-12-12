@@ -387,7 +387,7 @@ begin
     format($s$ select public._roles_t_legacy('toggle_product', %L, null) $s$, prod_a2),
     format($v$ (select not is_available and name = 'prod-a2' and price = 12 from public.products where id = %L) $v$, prod_a2)),
    (2,'staff_a','allow','CONTROLE: STAFF avanca pedido da propria loja (received -> confirmed)',
-    format('select public.advance_order_status(%L)', ord_a),
+    format('select public.advance_order_status(%L, %L)', ord_a, 'received'),
     format($v$ (select status = 'confirmed' from public.orders where id = %L) $v$, ord_a)),
    (2,'staff_a','allow','CONTROLE: STAFF cancela pedido em andamento da propria loja',
     format($s$ select public.cancel_order(%L, 'cliente desistiu') $s$, ord_cancel),
@@ -396,10 +396,10 @@ begin
            ord_cancel, ord_cancel, u_staff_a));
 
   insert into _cases (phase, persona, expect, needle, label, stmt, verify) values
-   (2,'staff_a','deny','not_authorized','STAFF NAO avanca pedido da loja B',      format('select public.advance_order_status(%L)', ord_b), null),
+   (2,'staff_a','deny','not_authorized','STAFF NAO avanca pedido da loja B',      format('select public.advance_order_status(%L, %L)', ord_b, 'received'), null),
    (2,'staff_a','deny','not_authorized','STAFF NAO cancela pedido da loja B',     format($s$ select public.cancel_order(%L, 'hack') $s$, ord_b),
     format($v$ (select status = 'received' from public.orders where id = %L) $v$, ord_b)),
-   (2,'staff_a','deny','invalid_transition','STAFF NAO avanca pedido ja retirado/entregue (estado terminal)', format('select public.advance_order_status(%L)', ord_done), null),
+   (2,'staff_a','deny','invalid_transition','STAFF NAO avanca pedido ja retirado/entregue (estado terminal)', format('select public.advance_order_status(%L, %L)', ord_done, 'picked_up'), null),
    (2,'staff_a','deny','invalid_transition','STAFF NAO cancela pedido ja retirado/entregue', format($s$ select public.cancel_order(%L, 'hack') $s$, ord_done),
     format($v$ (select status = 'picked_up' from public.orders where id = %L) $v$, ord_done)),
    (2,'staff_a','deny','invalid_transition','STAFF NAO cancela pedido ja cancelado', format($s$ select public.cancel_order(%L, 'hack') $s$, ord_cancel), null),

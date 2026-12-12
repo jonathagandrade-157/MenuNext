@@ -271,7 +271,7 @@ describe.skipIf(!enabled)("F05 — checkout público pelo servidor (Supabase loc
     const { data: seen } = await z.from("orders").select("id").eq("restaurant_id", lanche);
     expect(seen ?? []).toHaveLength(0);
     const target = await must(admin.from("orders").select("id, status").eq("idempotency_key", key("online-59")).single(), "pedido");
-    const adv = await z.rpc("advance_order_status", { p_order_id: target.id });
+    const adv = await z.rpc("advance_order_status", { p_order_id: target.id, p_expected_status: target.status });
     expect(adv.error).not.toBeNull();
     const cancel = await z.rpc("cancel_order", { p_order_id: target.id, p_reason: "tentativa de outra loja" });
     expect(cancel.error).not.toBeNull();

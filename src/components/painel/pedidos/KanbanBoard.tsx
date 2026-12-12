@@ -160,8 +160,9 @@ export function KanbanBoard({
   }, []);
 
   // A lista do banco é a verdade: após queda de conexão, volta de aba ou rede, busca de novo e avisa só o que é novo.
-  const resync = useCallback(async () => {
-    if (!shouldResync(lastResyncRef.current, Date.now())) return;
+  // `force`: conflito de status (F12) precisa do estado real AGORA, sem esperar o intervalo mínimo entre resyncs.
+  const resync = useCallback(async (force = false) => {
+    if (!force && !shouldResync(lastResyncRef.current, Date.now())) return;
     lastResyncRef.current = Date.now();
     try {
       const fetched = await getActiveOrdersForKanban(supabaseRef.current, restaurantId);
@@ -258,9 +259,15 @@ export function KanbanBoard({
   const handleAdvance = useCallback(async (order: OrderWithItems) => {
     setErrorMessage(null);
     setAdvancingId(order.id);
-    const result = await advanceOrderStatusAction(order.id);
+    // F12: manda o status que ESTA tela mostra; se outro operador já avançou, o banco recusa e a tela recarrega.
+    const result = await advanceOrderStatusAction(order.id, order.status);
     setAdvancingId(null);
 
+    if (result.status === "conflict") {
+      setErrorMessage(result.message);
+      void resync(true);
+      return;
+    }
     if (result.status === "error") {
       setErrorMessage(result.message);
       return;
@@ -285,7 +292,7 @@ export function KanbanBoard({
     } catch {
       // best-effort — sem impacto funcional, ver comentário acima.
     }
-  }, []);
+  }, [resync]);
 
   const handleCancel = useCallback(async (order: OrderWithItems, reason: string) => {
     setErrorMessage(null);

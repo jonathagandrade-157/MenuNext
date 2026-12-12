@@ -243,7 +243,7 @@ begin
   -- status continua podendo andar (a esteira do balcão não trava)
   perform set_config('request.jwt.claims', json_build_object('sub', u_staff_a, 'role', 'authenticated')::text, true);
   set local role authenticated;
-  begin perform public.advance_order_status(o_cash); err := 'ok'; exception when others then err := sqlerrm; end;
+  begin perform public.advance_order_status(o_cash, 'received'); err := 'ok'; exception when others then err := sqlerrm; end;
   reset role;
   total := total + 1;
   if err <> 'ok' then fails := fails || format('7g: status de venda de balcao nao avanca (%s)', err); end if;

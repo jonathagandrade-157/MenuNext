@@ -180,6 +180,40 @@ export const scenarios = {
       b.close();
     }
   },
+
+  /** F12: dois operadores avançam o MESMO pedido ao mesmo tempo, ambos vendo "received". */
+  async "F12 dois operadores no mesmo pedido"(url) {
+    const x = ids(url);
+    const order = query(
+      url,
+      `insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, idempotency_key)
+       values ('${x.lanche}', 7001, 'Cliente Sintético', '11999997001', 'pickup', 'cash', 31, 31, 'conc-f12') returning id`,
+    ).split("\n")[0];
+    const a = new Session(url, "A");
+    const b = new Session(url, "B");
+    try {
+      await a.as(x.ownerA);
+      await b.as(x.staffB);
+      const pidB = await b.pid();
+      await a.must(`begin; select status from public.advance_order_status('${order}', 'received');`);
+      const pending = b.send(`select status from public.advance_order_status('${order}', 'received');`);
+      const blocked = await waitBlocked(url, pidB);
+      await a.must("commit;");
+      const rb = await pending;
+      const status = query(url, `select status from public.orders where id = '${order}'`);
+      const history = query(url, `select count(*) || '|' || string_agg(from_status || '>' || to_status, ',') from public.order_status_history where order_id = '${order}'`);
+      const detail = /DETAIL:\s+(\w+)/.exec(rb.err)?.[1];
+      return [
+        [blocked, "o segundo operador ESPEROU o primeiro (lock da linha)"],
+        [/status_conflict/.test(rb.err) && detail === "confirmed", `o segundo recebeu status_conflict com o status atual (${brief(rb)}; atual=${detail})`],
+        [status === "confirmed", `o pedido avançou UMA etapa só (received -> ${status})`],
+        [history === "1|received>confirmed", `exatamente 1 linha de histórico (${history})`],
+      ];
+    } finally {
+      a.close();
+      b.close();
+    }
+  },
 };
 
 export async function runScenarios(url, names, between) {

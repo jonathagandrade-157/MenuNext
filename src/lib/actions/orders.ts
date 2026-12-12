@@ -126,7 +126,13 @@ export async function submitOrderAction(input: SubmitOrderInput): Promise<Submit
   return { status: "success", publicId: row.public_id, orderNumber: row.order_number };
 }
 
-export type AdvanceOrderStatusResult = { status: "success"; order: Order } | { status: "error"; message: string };
+export type AdvanceOrderStatusResult =
+  | { status: "success"; order: Order }
+  /** F12: outro operador (ou outra tela) já mudou o pedido; a tela deve recarregar antes de tentar de novo. */
+  | { status: "conflict"; message: string; currentStatus: string | null }
+  | { status: "error"; message: string };
+
+export const STATUS_CONFLICT_MESSAGE = "Este pedido já tinha mudado de etapa em outra tela. Atualizamos o quadro; confira antes de avançar.";
 
 function friendlyAdvanceStatusError(message: string): string {
   const normalized = message.toLowerCase();
@@ -137,21 +143,30 @@ function friendlyAdvanceStatusError(message: string): string {
   if (normalized.includes("invalid_transition")) {
     return "Este pedido já está numa etapa final e não pode avançar mais.";
   }
+  if (normalized.includes("invalid_expected_status")) return "Não foi possível identificar a etapa do pedido. Atualize a tela.";
   return "Não foi possível atualizar o status do pedido. Tente novamente.";
 }
 
 /**
  * Avança o pedido UM passo na esteira (Fase 3.4) — nunca aceita o status de
  * destino do cliente, a RPC advance_order_status calcula o próximo passo a
- * partir do status atual real no banco (trava de linha `for update`, então
- * dois operadores clicando ao mesmo tempo nunca duplicam a transição nem
- * pulam etapa). Usada por todos os quick actions do Kanban — nunca um
- * `UPDATE orders SET status = ...` direto do cliente.
+ * partir do status atual real no banco (trava de linha `for update`).
+ *
+ * F12: `expectedStatus` é o status que a TELA mostrava quando o operador clicou. O banco só avança se o pedido
+ * ainda estiver nele; senão responde `status_conflict` (com o status atual) e nada muda — assim um clique numa
+ * tela desatualizada, ou dois operadores ao mesmo tempo, nunca avançam o pedido além do que a pessoa viu.
+ * Usada por Kanban, KDS e histórico — nunca um `UPDATE orders SET status = ...` direto do cliente.
  */
-export async function advanceOrderStatusAction(orderId: string): Promise<AdvanceOrderStatusResult> {
+export async function advanceOrderStatusAction(orderId: string, expectedStatus: string): Promise<AdvanceOrderStatusResult> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase.rpc("advance_order_status", { p_order_id: orderId });
+  const { data, error } = await supabase.rpc("advance_order_status", {
+    p_order_id: orderId,
+    p_expected_status: expectedStatus,
+  });
+  if (error && error.message.toLowerCase().includes("status_conflict")) {
+    return { status: "conflict", message: STATUS_CONFLICT_MESSAGE, currentStatus: error.details || null };
+  }
   if (error) return { status: "error", message: friendlyAdvanceStatusError(error.message) };
   if (!data) return { status: "error", message: "Pedido não encontrado." };
 

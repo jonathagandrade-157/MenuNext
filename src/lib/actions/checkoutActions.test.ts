@@ -38,7 +38,7 @@ vi.mock("@/lib/actions/delivery-quote", () => ({ resolveDeliveryDistanceForOrder
 vi.mock("@/lib/store", () => ({ getPublicProductDetail: async () => null }));
 vi.mock("@/lib/storage/assets", () => ({ getPublicAssetUrl: () => "" }));
 
-import { submitOrderAction, type SubmitOrderInput } from "./orders";
+import { STATUS_CONFLICT_MESSAGE, advanceOrderStatusAction, submitOrderAction, type SubmitOrderInput } from "./orders";
 import { validateCouponAction } from "./couponValidate";
 import { createCounterOrderAction } from "./counterOrders";
 
@@ -313,5 +313,33 @@ describe("F06: PDV recebe a recusa do banco quando o caixa fecha no meio da vend
       idempotencyKey: "k-fechado", couponCode: null,
     });
     expect(result).toEqual({ status: "error", message: expect.stringMatching(/caixa está fechado/i) });
+  });
+});
+
+describe("F12: avanço de status manda o status que a tela mostrava", () => {
+  it("repassa p_expected_status e devolve o pedido avançado", async () => {
+    h.sessionRpc.mockResolvedValue({
+      data: { id: "o1", status: "confirmed", subtotal: "10", delivery_fee: "0", total: "10", change_for: null },
+      error: null,
+    });
+    const result = await advanceOrderStatusAction("o1", "received");
+    expect(h.sessionRpc).toHaveBeenCalledWith("advance_order_status", { p_order_id: "o1", p_expected_status: "received" });
+    expect(result).toMatchObject({ status: "success", order: { status: "confirmed", total: 10 } });
+  });
+
+  it("status_conflict vira 'conflict' com o status atual, para a tela recarregar", async () => {
+    h.revalidate.mockClear();
+    h.sessionRpc.mockResolvedValue({ data: null, error: { message: "status_conflict", details: "preparing", code: "PT409" } });
+    const result = await advanceOrderStatusAction("o1", "received");
+    expect(result).toEqual({ status: "conflict", message: STATUS_CONFLICT_MESSAGE, currentStatus: "preparing" });
+    expect(h.revalidate).not.toHaveBeenCalled();
+  });
+
+  it("outros erros seguem como erro comum", async () => {
+    h.sessionRpc.mockResolvedValue({ data: null, error: { message: "invalid_transition" } });
+    expect(await advanceOrderStatusAction("o1", "picked_up")).toEqual({
+      status: "error",
+      message: "Este pedido já está numa etapa final e não pode avançar mais.",
+    });
   });
 });
