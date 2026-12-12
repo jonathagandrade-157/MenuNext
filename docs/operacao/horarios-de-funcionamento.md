@@ -48,10 +48,16 @@ laboratório do CI aplica tudo o que está lá. Ordem prevista:
 Rollback: guardar `pg_get_functiondef` de `create_order` antes de aplicar, reaplicar essa definição e
 `drop function public._restaurant_open_at(uuid, timestamptz, text)`. Nada é gravado em tabela.
 
-## Decisão pendente: abertura igual ao fechamento
+## Decisão: abertura igual ao fechamento = aberto 24 horas
 
-**Situação:** a regra atual (abertura igual ao fechamento = 24 horas) **não foi alterada** nesta etapa. Ela aguarda
-confirmação do responsável pelo produto.
+**Decidido em 2026-12-12 pelo responsável pelo produto:** abertura igual ao fechamento continua significando **aberto 24
+horas**. A regra não muda.
+
+**Melhoria futura registrada (não implementada):** no painel de horários e no onboarding, uma opção explícita "Aberto 24
+horas" por dia, gravada como `00:00–00:00`, e um aviso quando o lojista digitar abertura igual ao fechamento fora dessa
+opção. Isso protege contra erro de digitação sem mudar a regra.
+
+O histórico da análise que levou à decisão vem abaixo.
 
 **Não é uma decisão nova.** Na `main` (`88d24e6`) esse já era o comportamento, nos dois lugares:
 
@@ -83,8 +89,8 @@ qualquer que fosse o horário digitado. Agora abrem 24 horas *a partir da abertu
 | Erro de digitação (ex.: `18:00–18:00` querendo `18:00–23:00`) | Loja aberta 24 h sem querer (falha aberta) | Loja fechada sem querer (falha fechada) |
 | Mudança necessária | Nenhuma | Alterar `storeHours.ts`, testes, a migration pendente (`_restaurant_open_at`), a validação do painel e comunicar aos lojistas. Antes disso, consultar na produção quantas lojas têm períodos com horários iguais; isso exige reativar a produção ou usar um backup, e depende de autorização |
 
-**Sugestão para a decisão, sem implementar:** manter "24 horas" e acrescentar no painel uma opção explícita "Aberto 24 h"
-e um aviso quando abertura = fechamento. Assim o caso do erro de digitação é coberto sem quebrar quem já usa 24 h.
+A alternativa "fechado" foi descartada: deixaria fechadas as lojas que hoje usam `00:00–00:00` e não ofereceria forma
+exata de cadastrar 24 horas pelo painel.
 
 ## Testes
 

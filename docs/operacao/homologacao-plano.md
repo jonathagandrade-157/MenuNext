@@ -27,6 +27,22 @@ Criar um terceiro projeto ativo provavelmente exige uma destas opções:
 
 Não escolhi nenhuma. A opção é do responsável.
 
+**Tentativa autorizada em 2026-12-12** (só criar, e só se fosse custo zero, sem upgrade e sem afetar nenhum projeto):
+
+- A plataforma **recusou**: "you're at your limit of 2 active free projects". Nenhum projeto foi criado e nada foi cobrado.
+  Vexo e onlycard-homologacao seguem ativos, MenuNext segue pausado.
+- A conta tem uma única organização (Vexo, plano Free).
+- Pela documentação oficial (Billing FAQ / Free Plan), o limite de 2 projetos ativos vale **por usuário, somando todas as
+  organizações** em que ele é Owner ou Admin. Por isso criar outra organização Free com o mesmo usuário **não** resolve.
+
+As saídas reais são estas, todas dependendo de decisão:
+
+1. Pro na organização Vexo: tem custo; a página de planos mostra o valor.
+2. Pausar um dos projetos ativos: afeta outro produto.
+3. Organização Free cujo Owner/Admin seja outro usuário com cota livre.
+4. Homologação sem projeto Supabase gerenciado: Supabase local (CLI + Docker) ou o laboratório SQL, sem Auth e Storage
+   reais e sem Preview na Vercel apontando para ele.
+
 ## 2. Portões contra a produção
 
 Qualquer comando que fale com um banco ou com o Auth passa por estas travas, nesta ordem:
