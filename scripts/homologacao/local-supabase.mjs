@@ -122,7 +122,12 @@ function runSuites(env) {
     // storage.allow_delete_query: o Supabase real só deixa apagar em storage.objects pela API do Storage, que liga
     // esta opção e então apaga COM o papel do usuário (a RLS continua valendo). A suíte reproduz isso.
     const wrapper = path.join(scratch, path.basename(suite));
-    const pre = suite.endsWith("tenant_isolation.sql") ? `\\i ${path.join(ROOT, "scripts/checkout-lab/seed-tenants.sql")}\n` : "";
+    // tenant_isolation escolhe as duas lojas mais antigas do banco: as lojas sintéticas da homologação saem só
+    // dentro desta transação (a suíte sempre termina em erro, então nada é apagado de verdade).
+    const pre = suite.endsWith("tenant_isolation.sql")
+      ? "delete from public.restaurants where slug in ('lanchonete-teste', 'loja-z');\n" +
+        `\\i ${path.join(ROOT, "scripts/checkout-lab/seed-tenants.sql")}\n`
+      : "";
     fs.writeFileSync(wrapper, `begin;\nset local storage.allow_delete_query = 'true';\n${pre}\\i ${path.join(ROOT, suite)}\n`);
     const r = psql(env, ["-f", wrapper]);
     const output = `${r.stdout}\n${r.stderr}`;
@@ -172,6 +177,10 @@ async function ensureUsers(env) {
     if (!id) throw new Error(`não consegui criar ${user.email} (HTTP ${created.status})`);
     const updated = await admin(env, "PUT", `/users/${id}`, { password: pass, email_confirm: true });
     if (updated.status !== 200) throw new Error(`não consegui atualizar ${user.email} (HTTP ${updated.status})`);
+    // Mantém o perfil igual à lista sintética (documentos fictícios que não colidem com as suítes SQL).
+    const synced = psql(env, ["-c",
+      `update public.profiles set document = '${user.document}', phone = '${user.phone}' where user_id = '${id}'`]);
+    if (synced.status !== 0) throw new Error(`não consegui alinhar o perfil de ${user.email}: ${synced.stderr.slice(-500)}`);
     console.log(`já existia (senha local reposta): ${user.email}`);
   }
 }

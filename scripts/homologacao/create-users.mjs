@@ -13,9 +13,9 @@ import { evaluateTarget } from "./check-target.mjs";
 
 /** Documentos de teste públicos (CPFs de exemplo amplamente divulgados), telefones fictícios, domínio .invalid. */
 export const SYNTHETIC_USERS = Object.freeze([
-  { email: "owner-a@homologacao.invalid", name: "Owner A Teste", phone: "11999990011", document: "52998224725" },
-  { email: "staff-b@homologacao.invalid", name: "Staff B Teste", phone: "11999990012", document: "39053344705" },
-  { email: "owner-z@homologacao.invalid", name: "Owner Z Teste", phone: "11999990013", document: "12345678909" },
+  { email: "owner-a@homologacao.invalid", name: "Owner A Teste", phone: "11999990011", document: "31415926590" },
+  { email: "staff-b@homologacao.invalid", name: "Staff B Teste", phone: "11999990012", document: "27182818205" },
+  { email: "owner-z@homologacao.invalid", name: "Owner Z Teste", phone: "11999990013", document: "16180339805" },
 ]);
 
 export function planUserCreation(env) {
