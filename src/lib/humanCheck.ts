@@ -1,6 +1,13 @@
 import { headers } from "next/headers";
 import { getClientIp } from "@/lib/rateLimit";
-import { humanCheckMessage, TURNSTILE_FIELD, turnstileEnabled, turnstilePartiallyConfigured, verifyHuman } from "@/lib/turnstile";
+import {
+  humanCheckMessage,
+  TURNSTILE_FIELD,
+  turnstileEnabled,
+  turnstilePartiallyConfigured,
+  turnstileRequired,
+  verifyHuman,
+} from "@/lib/turnstile";
 
 let warnedPartial = false;
 
@@ -15,12 +22,21 @@ async function allowedHostnames(): Promise<string[]> {
   return host ? [host] : [];
 }
 
+export type HumanTokenOptions = {
+  /** Pedido público: em produção (ou TURNSTILE_REQUIRED=true) verificação desligada RECUSA em vez de liberar. */
+  requiredWhereMandatory?: boolean;
+};
+
 /**
  * Núcleo: confere um token já extraído. `action` precisa ser o mesmo valor passado ao <TurnstileWidget action=...>.
- * Devolve a mensagem de erro (ou null se passou / se a verificação está desligada).
+ * Devolve a mensagem de erro (ou null se passou / se a verificação está desligada e não é obrigatória).
  */
-export async function humanTokenError(token: unknown, action: string): Promise<string | null> {
+export async function humanTokenError(token: unknown, action: string, options?: HumanTokenOptions): Promise<string | null> {
   if (!turnstileEnabled()) {
+    if (options?.requiredWhereMandatory && turnstileRequired()) {
+      console.error(`[turnstile] verificação obrigatória sem as duas chaves: ação "${action}" recusada.`);
+      return humanCheckMessage("unavailable");
+    }
     if (turnstilePartiallyConfigured() && !warnedPartial) {
       warnedPartial = true;
       console.warn("[turnstile] configuração incompleta: defina NEXT_PUBLIC_TURNSTILE_SITE_KEY e TURNSTILE_SECRET_KEY juntas; a verificação está DESLIGADA.");

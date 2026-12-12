@@ -16,7 +16,10 @@ describe("listMigrationFiles", () => {
     expect(files.every((f) => f.startsWith("supabase/migrations/"))).toBe(true);
     const withPending = listMigrationFiles(undefined, true);
     expect(withPending.slice(0, files.length)).toEqual(files);
-    expect(withPending.at(-1)).toBe("supabase/pending/20261212000000_store_open_hours_parity.sql");
+    const pending = withPending.slice(files.length);
+    expect(pending.every((f) => f.startsWith("supabase/pending/"))).toBe(true);
+    expect([...pending].sort()).toEqual(pending);
+    expect(pending[0]).toBe("supabase/pending/20261212000000_store_open_hours_parity.sql");
   });
 });
 

@@ -160,7 +160,8 @@ begin
   delete from public.business_hours where restaurant_id = r_a;
   insert into public.business_hours (restaurant_id, day_of_week, opens_at, closes_at, period_order)
     select r_a, d, '00:00', '00:00', 1 from generate_series(0, 6) d;
-  set local role anon;
+  -- Pelo caminho do servidor (service_role): com o F05, create_order não é mais executável por anon.
+  set local role service_role;
   begin
     perform * from public.create_order(slug_a, 'Cliente Teste', '11988880000', 'pickup', 'cash', items::jsonb, 'oh-1');
     err := null;
@@ -171,7 +172,7 @@ begin
   if err is not null then fails := fails || format('pedido recusado com loja 24h: %s', err); end if;
 
   delete from public.business_hours where restaurant_id = r_a;
-  set local role anon;
+  set local role service_role;
   begin
     perform * from public.create_order(slug_a, 'Cliente Teste', '11988880000', 'pickup', 'cash', items::jsonb, 'oh-2');
     err := null;

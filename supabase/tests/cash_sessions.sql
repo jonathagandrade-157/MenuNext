@@ -182,9 +182,9 @@ begin
     (r_a, 1, 'Balcao', '11999990001', 'counter', 'cash', 30, 30, 'received',  'cs-1', now()),
     (r_a, 2, 'Balcao', '11999990001', 'counter', 'pix',  20, 20, 'received',  'cs-2', now()),
     (r_a, 3, 'Balcao', '11999990001', 'counter', 'card', 10, 10, 'picked_up', 'cs-3', now()),
-    -- fora da conta: cancelada, antes da abertura, entrega/retirada, outra loja
+    -- fora da conta: cancelada, entrega/retirada, outra loja. (Venda "antes da abertura" não existe mais: com o F06
+    -- o banco recusa venda de balcão sem caixa aberto — ver supabase/pending/tests/cash_consistency.sql.)
     (r_a, 4, 'Balcao', '11999990001', 'counter', 'cash', 99, 99, 'cancelled', 'cs-4', now()),
-    (r_a, 5, 'Balcao', '11999990001', 'counter', 'cash', 88, 88, 'received',  'cs-5', now() - interval '1 hour'),
     (r_a, 6, 'Cliente','11999990001', 'pickup',  'cash', 77, 77, 'received',  'cs-6', now()),
     (r_b, 1, 'Balcao', '11999990003', 'counter', 'cash', 55, 55, 'received',  'cs-7', now());
 
@@ -253,9 +253,14 @@ begin
     fails := fails || 'fechar a loja A mexeu na loja B'::text;
   end if;
 
-  -- venda DEPOIS do fechamento não entra na sessão fechada
-  insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, status, idempotency_key, created_at)
-  values (r_a, 7, 'Balcao', '11999990001', 'counter', 'cash', 40, 40, 'received', 'cs-8', clock_timestamp() + interval '1 hour');
+  -- venda DEPOIS do fechamento: recusada pelo banco (F06), então não tem como entrar na sessão fechada
+  begin
+    insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, status, idempotency_key, created_at)
+    values (r_a, 7, 'Balcao', '11999990001', 'counter', 'cash', 40, 40, 'received', 'cs-8', clock_timestamp() + interval '1 hour');
+    err := 'ok';
+  exception when others then err := sqlerrm; end;
+  total := total + 1;
+  if err not ilike '%cash_not_open%' then fails := fails || format('venda de balcao aceita com o caixa fechado (%s)', err); end if;
 
   -- ---------- 7) histórico: só OWNER, isolado por loja ----------
   perform set_config('request.jwt.claims', json_build_object('sub', u_owner_a, 'role', 'authenticated')::text, true);

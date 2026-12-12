@@ -83,9 +83,16 @@ export function OrderHistoryView({
   async function handleAdvance(order: OrderWithItems) {
     setErrorMessage(null);
     setAdvancingId(order.id);
-    const result = await advanceOrderStatusAction(order.id);
+    // F12: o status mostrado nesta tela vai junto; se outra tela já avançou, o banco recusa sem mudar nada.
+    const result = await advanceOrderStatusAction(order.id, order.status);
     setAdvancingId(null);
 
+    if (result.status === "conflict") {
+      setErrorMessage(result.message);
+      const current = result.currentStatus;
+      if (current) setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, status: current as typeof o.status } : o)));
+      return;
+    }
     if (result.status === "error") {
       setErrorMessage(result.message);
       return;

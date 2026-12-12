@@ -11,6 +11,11 @@ export function friendlyOrderError(message: string): string {
   if (normalized.includes("not_authenticated") || normalized.includes("not_authorized")) {
     return "Você não tem permissão para registrar vendas de balcão. Faça login novamente.";
   }
+  // F06: o banco recusa venda de balcão sem caixa aberto da própria loja (inclusive no meio de um fechamento).
+  if (normalized.includes("cash_not_open")) {
+    return "O caixa está fechado (ou acabou de ser fechado). Abra o caixa e registre a venda de novo.";
+  }
+  if (normalized.includes("cash_session_mismatch")) return "Esta venda não pertence ao caixa aberto desta loja.";
   if (normalized.includes("order_rate_limited")) {
     return "Recebemos muitos pedidos em pouco tempo. Aguarde alguns minutos e tente novamente.";
   }
@@ -65,3 +70,10 @@ export function friendlyOrderError(message: string): string {
   }
   return "Não foi possível finalizar o pedido. Seus itens continuam na sacola. Tente novamente.";
 }
+
+/**
+ * F12: o pedido mudou de etapa em outra tela (ou outro operador clicou antes). Fica aqui, e não na ação, porque
+ * arquivos "use server" só podem exportar funções async.
+ */
+export const STATUS_CONFLICT_MESSAGE =
+  "Este pedido já tinha mudado de etapa em outra tela. Atualizamos o quadro; confira antes de avançar.";

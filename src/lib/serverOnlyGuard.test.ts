@@ -22,7 +22,8 @@ function walk(dir: string, files: string[] = []): string[] {
 
 const all = walk(SRC);
 const rel = (f: string) => path.relative(SRC, f).replaceAll("\\", "/");
-const isTest = (f: string) => /\.test\.tsx?$/.test(f);
+// src/integration/ é apoio dos ensaios (nunca importado pelo app; ver o teste "o app não importa src/integration").
+const isTest = (f: string) => /\.test\.tsx?$/.test(f) || rel(f).startsWith("integration/");
 const prod = all.filter((f) => !isTest(f));
 const read = (f: string) => fs.readFileSync(f, "utf8");
 
@@ -39,6 +40,13 @@ const SERVER_ONLY_MODULES = [
 
 const importsModule = (source: string, modulePath: string) =>
   new RegExp(`from\\s+["'][^"']*${modulePath.replace("/", "\\/")}["']`).test(source);
+
+describe("apoio dos ensaios fica fora do app", () => {
+  it("o app não importa src/integration", () => {
+    const offenders = prod.filter((f) => /from\s+["'](@\/integration|(\.\.\/)+integration)\//.test(read(f))).map(rel);
+    expect(offenders).toEqual([]);
+  });
+});
 
 describe("credenciais de servidor da cobrança", () => {
   it("a chave service_role só é lida em src/lib/supabase/admin.ts", () => {

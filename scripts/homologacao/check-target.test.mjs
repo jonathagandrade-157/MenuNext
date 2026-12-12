@@ -54,3 +54,28 @@ describe("evaluateTarget", () => {
     expect(evaluateTarget({ HOMOLOG_SUPABASE_REF: HOMOLOG }).ok).toBe(false);
   });
 });
+
+describe("evaluateTarget no modo local", () => {
+  const local = {
+    HOMOLOG_TARGET: "local",
+    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+    DATABASE_URL: "postgresql://postgres:segredo@127.0.0.1:54322/postgres",
+  };
+
+  it("aceita só hosts da própria máquina e não vaza a senha", () => {
+    const r = evaluateTarget(local);
+    expect(r).toMatchObject({ ok: true, mode: "local" });
+    expect(r.lines.join("\n")).not.toContain("segredo");
+    expect(evaluateTarget({ HOMOLOG_TARGET: "local", DATABASE_URL: "postgres://postgres@localhost:5432/postgres" }).ok).toBe(true);
+  });
+
+  it("recusa produção, qualquer host remoto, mistura com ref hospedado e modo desconhecido", () => {
+    expect(evaluateTarget({ ...local, DATABASE_URL: `postgresql://postgres:x@db.${PROD}.supabase.co:5432/postgres` }).ok).toBe(false);
+    expect(evaluateTarget({ ...local, NEXT_PUBLIC_SUPABASE_URL: `https://${HOMOLOG}.supabase.co` }).ok).toBe(false);
+    expect(evaluateTarget({ ...local, POSTGRES_URL: "postgres://postgres:x@10.0.0.5:5432/postgres" }).ok).toBe(false);
+    expect(evaluateTarget({ ...local, POSTGRES_URL: "postgres://postgres:x@127.0.0.1.nip.io:5432/postgres" }).ok).toBe(false);
+    expect(evaluateTarget({ ...local, HOMOLOG_SUPABASE_REF: HOMOLOG }).ok).toBe(false);
+    expect(evaluateTarget({ HOMOLOG_TARGET: "local" }).ok).toBe(false);
+    expect(evaluateTarget({ ...local, HOMOLOG_TARGET: "prod" }).ok).toBe(false);
+  });
+});

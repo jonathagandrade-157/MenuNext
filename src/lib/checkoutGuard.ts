@@ -1,4 +1,4 @@
-import { checkRateLimit, hashIdentifier, type RateLimitRule } from "@/lib/rateLimit";
+import { checkRateLimit, hashIdentifier, type RateLimitOptions, type RateLimitRule } from "@/lib/rateLimit";
 
 /**
  * Limites do checkout público ALÉM do limite por IP (que já existe em cada ação). Nenhum depende só de dado que o
@@ -61,12 +61,21 @@ export function buildCouponLimits(input: { slug: string }): LimitSpec[] {
   return slug ? [{ scope: "cupom:loja", identifier: slug, rule: { limit: 120, windowSeconds: 60 } }] : [];
 }
 
-export type EnforceResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };
+export type EnforceResult = { allowed: true } | { allowed: false; retryAfterSeconds: number; unavailable?: boolean };
 
-/** Confere todos os limites em paralelo; basta um estourar para negar (devolve o maior tempo de espera). */
-export async function enforceLimits(specs: LimitSpec[]): Promise<EnforceResult> {
-  const results = await Promise.all(specs.map((s) => checkRateLimit(s.scope, s.identifier, s.rule)));
+/**
+ * Confere todos os limites em paralelo; basta um estourar para negar (devolve o maior tempo de espera). Com
+ * `failClosed`, contador fora do ar também nega (`unavailable`), em vez de liberar.
+ */
+export async function enforceLimits(specs: LimitSpec[], options?: RateLimitOptions): Promise<EnforceResult> {
+  const results = await Promise.all(specs.map((s) => checkRateLimit(s.scope, s.identifier, s.rule, options)));
   const denied = results.filter((r) => !r.allowed);
   if (denied.length === 0) return { allowed: true };
-  return { allowed: false, retryAfterSeconds: Math.max(...denied.map((r) => r.retryAfterSeconds)) };
+  const retryAfterSeconds = Math.max(...denied.map((r) => r.retryAfterSeconds));
+  return denied.some((r) => r.unavailable)
+    ? { allowed: false, retryAfterSeconds, unavailable: true }
+    : { allowed: false, retryAfterSeconds };
 }
+
+/** Pedido público e cupom: sem contador, sem pedido (ver rateLimit.ts). */
+export const CHECKOUT_LIMIT_OPTIONS: RateLimitOptions = { failClosed: true };

@@ -17,4 +17,7 @@ grant select on auth.users to authenticated,service_role;
 grant all on all tables in schema storage to anon,authenticated,service_role;
 alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
 alter default privileges in schema public grant all on sequences to anon,authenticated,service_role;
+-- Igual ao Supabase: funções novas em public ficam executáveis por anon/authenticated/service_role (as migrations
+-- revogam quando precisam). Sem isto o laboratório negaria ao servidor o que o Supabase real permite.
+alter default privileges in schema public grant all on functions to anon,authenticated,service_role;
 create publication supabase_realtime;
