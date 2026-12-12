@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { CreateOrderItemPayload } from "@/lib/checkout";
 import type { Order } from "@/lib/orders";
-import { friendlyOrderError } from "@/lib/orderErrors";
+import { STATUS_CONFLICT_MESSAGE, friendlyOrderError } from "@/lib/orderErrors";
 import { resolveDeliveryDistanceForOrder } from "@/lib/actions/delivery-quote";
 import { checkIpRateLimit, getClientIp, limitDeniedMessage } from "@/lib/rateLimit";
 import { CHECKOUT_LIMIT_OPTIONS, ORDER_LIMITS, buildOrderLimits, enforceLimits } from "@/lib/checkoutGuard";
@@ -131,8 +131,6 @@ export type AdvanceOrderStatusResult =
   /** F12: outro operador (ou outra tela) já mudou o pedido; a tela deve recarregar antes de tentar de novo. */
   | { status: "conflict"; message: string; currentStatus: string | null }
   | { status: "error"; message: string };
-
-export const STATUS_CONFLICT_MESSAGE = "Este pedido já tinha mudado de etapa em outra tela. Atualizamos o quadro; confira antes de avançar.";
 
 function friendlyAdvanceStatusError(message: string): string {
   const normalized = message.toLowerCase();

@@ -70,3 +70,10 @@ export function friendlyOrderError(message: string): string {
   }
   return "Não foi possível finalizar o pedido. Seus itens continuam na sacola. Tente novamente.";
 }
+
+/**
+ * F12: o pedido mudou de etapa em outra tela (ou outro operador clicou antes). Fica aqui, e não na ação, porque
+ * arquivos "use server" só podem exportar funções async.
+ */
+export const STATUS_CONFLICT_MESSAGE =
+  "Este pedido já tinha mudado de etapa em outra tela. Atualizamos o quadro; confira antes de avançar.";

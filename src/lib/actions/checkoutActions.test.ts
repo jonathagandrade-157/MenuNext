@@ -38,7 +38,8 @@ vi.mock("@/lib/actions/delivery-quote", () => ({ resolveDeliveryDistanceForOrder
 vi.mock("@/lib/store", () => ({ getPublicProductDetail: async () => null }));
 vi.mock("@/lib/storage/assets", () => ({ getPublicAssetUrl: () => "" }));
 
-import { STATUS_CONFLICT_MESSAGE, advanceOrderStatusAction, submitOrderAction, type SubmitOrderInput } from "./orders";
+import { advanceOrderStatusAction, submitOrderAction, type SubmitOrderInput } from "./orders";
+import { STATUS_CONFLICT_MESSAGE } from "@/lib/orderErrors";
 import { validateCouponAction } from "./couponValidate";
 import { createCounterOrderAction } from "./counterOrders";
 
