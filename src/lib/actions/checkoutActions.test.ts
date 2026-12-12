@@ -303,3 +303,15 @@ describe("F05: frete por km usa só a distância calculada no servidor", () => {
     expect(h.publicRpc.mock.calls[0][1].p_delivery_distance_km).toBeNull();
   });
 });
+
+describe("F06: PDV recebe a recusa do banco quando o caixa fecha no meio da venda", () => {
+  it("cash_not_open vira mensagem para reabrir o caixa", async () => {
+    h.sessionRpc.mockResolvedValue({ data: null, error: { message: "cash_not_open" } });
+    const result = await createCounterOrderAction({
+      customerName: "", customerPhone: "", paymentMethod: "cash", changeFor: null, observation: "",
+      items: [{ product_id: "p1", quantity: 1, addon_ids: [], observation: "" }] as never,
+      idempotencyKey: "k-fechado", couponCode: null,
+    });
+    expect(result).toEqual({ status: "error", message: expect.stringMatching(/caixa está fechado/i) });
+  });
+});

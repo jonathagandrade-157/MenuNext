@@ -249,7 +249,8 @@ begin
   total := total + 1;
   if err not ilike '%coupon_not_found%' then fails := fails || format('4e: cupom de outra loja aceito (%s)', err); end if;
 
-  -- ---------- 5) venda de balcão: só membro, OWNER e STAFF ----------
+  -- ---------- 5) venda de balcão: só membro, OWNER e STAFF (com caixa aberto: regra do F06) ----------
+  insert into public.cash_sessions (restaurant_id, opened_by, opening_amount) values (r_a, u_staff_a, 0);
   perform set_config('request.jwt.claims', json_build_object('sub', u_staff_a, 'role', 'authenticated')::text, true);
   set local role authenticated;
   perform * from public.create_counter_order(slug_a, 'Balcao', '', 'cash', items_a::jsonb, 'cp-bal-staff');

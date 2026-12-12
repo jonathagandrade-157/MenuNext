@@ -9,6 +9,7 @@
 //   node scripts/homologacao/local-supabase.mjs seed        # reset + seed sintéticos (com a confirmação de sessão)
 //   node scripts/homologacao/local-supabase.mjs isolation   # isolamento entre lojas com JWT real (Auth + PostgREST + RLS)
 //   node scripts/homologacao/local-supabase.mjs integration [filtro]  # Server Actions reais (src/integration/*.local.test.ts)
+//   node scripts/homologacao/local-supabase.mjs concurrency # duas conexões reais: caixa (F06) e status (F12)
 //   node scripts/homologacao/local-supabase.mjs all         # pending, suites, users, seed, isolation, integration
 //   node scripts/homologacao/local-supabase.mjs reset --confirm-reset   # DESTRUTIVO: `supabase db reset` do banco LOCAL
 //
@@ -21,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluateTarget } from "./check-target.mjs";
 import { SYNTHETIC_USERS } from "./create-users.mjs";
+import { runScenarios, scenarios } from "./concurrency.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const STATE_FILE = path.join(ROOT, "supabase/.temp/homologacao-local.json");
@@ -327,6 +329,13 @@ function integration(env, filters) {
   if (r.status !== 0) throw new Error("ensaio de integração local falhou");
 }
 
+// ---------- concurrency ----------
+async function concurrency(env) {
+  const ok = await runScenarios(env.DATABASE_URL, Object.keys(scenarios), async () => freshStores(env));
+  freshStores(env);
+  if (!ok) throw new Error("ensaio de concorrência falhou");
+}
+
 function reset(confirmed) {
   if (!confirmed) throw new Error("RECUSADO: reset é destrutivo; repita com --confirm-reset (só afeta o Supabase LOCAL).");
   execFileSync("supabase", ["db", "reset", "--local", "--no-seed"], { cwd: ROOT, stdio: "inherit" });
@@ -346,8 +355,9 @@ async function main() {
   if (command === "users" || command === "all") await ensureUsers(env);
   if (command === "seed" || command === "all") seed(env);
   if (command === "isolation" || command === "all") await isolation(env);
+  if (command === "concurrency" || command === "all") await concurrency(env);
   if (command === "integration" || command === "all") integration(env, command === "integration" ? process.argv.slice(3) : []);
-  if (!["pending", "suites", "users", "seed", "isolation", "integration", "all"].includes(command)) {
+  if (!["pending", "suites", "users", "seed", "isolation", "concurrency", "integration", "all"].includes(command)) {
     throw new Error(`comando desconhecido: ${command}`);
   }
 }

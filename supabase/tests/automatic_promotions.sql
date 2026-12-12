@@ -367,8 +367,9 @@ begin
   total := total + 1;
   if o.discount_amount <> 0 or o.promotion_id is not null then fails := fails || '5i: promocao desligada ou de outra loja foi aplicada'::text; end if;
 
-  -- 5j) venda de balcao (membro autenticado) tambem recebe a promocao
+  -- 5j) venda de balcao (membro autenticado) tambem recebe a promocao (com caixa aberto: regra do F06)
   update public.promotions set is_active = true where id = promo_a;
+  insert into public.cash_sessions (restaurant_id, opened_by, opening_amount) values (r_a, u_staff_a, 0);
   perform set_config('request.jwt.claims', json_build_object('sub', u_staff_a, 'role', 'authenticated')::text, true);
   set local role authenticated;
   perform * from public.create_counter_order(slug_a, 'Balcao', '11966665555', 'cash', items_a::jsonb, 'pr-j1');

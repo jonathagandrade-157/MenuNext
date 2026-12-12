@@ -497,6 +497,8 @@ begin
   -- ============================================================
   -- FASE 5 — checkout publico, cupom e venda de balcao (nao podem quebrar)
   -- ============================================================
+  -- venda de balcao exige caixa aberto da propria loja (regra do F06, garantida no banco)
+  insert into public.cash_sessions (restaurant_id, opened_by, opening_amount) values (r_a, u_owner_a, 0);
   insert into _cases (phase, persona, expect, label, stmt, verify) values
    (5,'service','allow','CHECKOUT: pedido do cliente chega pelo servidor (service_role) com cupom (create_order escreve em coupons como SECURITY DEFINER)',
     format($s$ select * from public.create_order(%L, 'Cliente', '11988887777', 'pickup', 'cash', %L::jsonb, 'roles-co-1', null, null, null, null, null, null, null, null, null, null, null, 'ROLES10') $s$,
