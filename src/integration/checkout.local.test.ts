@@ -195,7 +195,7 @@ describe.skipIf(!enabled)("F05 — checkout público pelo servidor (Supabase loc
       expect(await countByKey(key("km-longe"))).toBe(0);
     });
 
-    it("RPC direta com distância forjada não é caminho: só service_role executa create_order", async () => {
+    it("RPC direta com distância forjada não é caminho: anon recebe permission denied e nada grava", async () => {
       const anon = anonClient();
       const r = await anon.rpc("create_order", {
         p_slug: SLUG, p_customer_name: "x", p_customer_phone: phone(990), p_fulfillment_type: "delivery",
@@ -204,11 +204,8 @@ describe.skipIf(!enabled)("F05 — checkout público pelo servidor (Supabase loc
         p_delivery_zip: "01001000", p_delivery_street: "Rua", p_delivery_number: "1", p_delivery_neighborhood: "Centro",
         p_delivery_city: "São Paulo", p_delivery_state: "SP",
       });
-      // Antes da migration 2 (revogação) esta chamada ainda passa — por isso a etapa 2 é obrigatória antes de ligar
-      // o frete por km. Depois dela, permission denied.
-      const revoked = /permission denied/i.test(r.error?.message ?? "");
-      expect(revoked || r.error === null).toBe(true);
-      if (revoked) expect(await countByKey(key("km-direto"))).toBe(0);
+      expect(r.error?.message ?? "").toMatch(/permission denied/i);
+      expect(await countByKey(key("km-direto"))).toBe(0);
     });
   });
 
@@ -316,4 +313,26 @@ describe.skipIf(!enabled)("F05 — checkout público pelo servidor (Supabase loc
     });
     expect(z.status, JSON.stringify(z)).toBe("success");
   }, 120_000);
+
+  it("chamada direta às 4 funções protegidas é recusada para anon e para usuário logado; a vitrine segue pública", async () => {
+    const calls = [
+      ["create_order", {
+        p_slug: SLUG, p_customer_name: "x", p_customer_phone: phone(991), p_fulfillment_type: "pickup", p_payment_method: "cash",
+        p_items: [{ product_id: burger, quantity: 1, addon_ids: [], observation: "" }], p_idempotency_key: key("direto"),
+      }],
+      ["validate_coupon", { p_slug: SLUG, p_code: "TESTE10", p_subtotal: 50 }],
+      ["preview_promotion", { p_slug: SLUG, p_subtotal: 50 }],
+      ["is_document_eligible", { p_document: "57721566401" }],
+    ] as const;
+    const ownerA = clientWithJwt(await signIn(USERS.ownerA));
+    for (const [who, client] of [["anon", anonClient()], ["OWNER A logado", ownerA], ["STAFF B logado", clientWithJwt(staffBJwt)]] as const) {
+      for (const [fn, args] of calls) {
+        const r = await client.rpc(fn, args as never);
+        expect(r.error?.message ?? "sem erro", `${who} -> ${fn}`).toMatch(/permission denied/i);
+      }
+    }
+    expect(await countByKey(key("direto"))).toBe(0);
+    const store = await anonClient().rpc("get_public_restaurant_by_slug", { p_slug: SLUG });
+    expect(store.error).toBeNull();
+  });
 });

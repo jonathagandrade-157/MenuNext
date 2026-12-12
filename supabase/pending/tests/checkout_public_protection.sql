@@ -4,8 +4,8 @@
 -- transação que SEMPRE termina com `raise exception` (nada persiste).
 -- Resultado: a mensagem final do erro é o relatório ("RESULTADO: OK | N verificacoes" ou "FALHOU").
 --
--- Etapas: as seções 3–8 valem já com a migration 1 (aditiva). As seções 1, 2 e 9 (privilégios, chamada direta
--- recusada e lista fechada do que anon executa) entram junto com a migration 2 (revogação).
+-- Exige as duas pendentes do F05 (20261212010000 aditiva e 20261212090000 revogação). As seções 1, 2 e 9
+-- (privilégios, chamada direta recusada e lista fechada do que anon executa) só passam depois da revogação.
 --
 -- Regras testadas:
 --   * create_order, validate_coupon, preview_promotion e is_document_eligible NÃO são executáveis por visitante,
@@ -66,6 +66,80 @@ begin
   items_b := jsonb_build_array(jsonb_build_object('product_id', prod_b, 'quantity', 1))::text;
   insert into public.coupons (restaurant_id, code, discount_type, discount_value, max_uses) values (r_a, 'UMUSO', 'fixed', 5, 1) returning id into coupon_one;
   insert into public.coupons (restaurant_id, code, discount_type, discount_value, min_order_value) values (r_a, 'MIN100', 'fixed', 5, 100) returning id into coupon_min;
+
+  -- ---------- 1) privilégios: só o servidor executa ----------
+  total := total + 1;
+  if not has_function_privilege('service_role', create_sig, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.validate_coupon(text,text,numeric)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.preview_promotion(text,numeric)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.is_document_eligible(text)', 'EXECUTE') then
+    fails := fails || 'service_role perdeu EXECUTE em alguma das quatro funcoes'::text;
+  end if;
+  total := total + 1;
+  if has_function_privilege('anon', create_sig, 'EXECUTE') or has_function_privilege('authenticated', create_sig, 'EXECUTE')
+     or has_function_privilege('anon', 'public.validate_coupon(text,text,numeric)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.validate_coupon(text,text,numeric)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.preview_promotion(text,numeric)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.preview_promotion(text,numeric)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.is_document_eligible(text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.is_document_eligible(text)', 'EXECUTE') then
+    fails := fails || 'anon/authenticated ainda executam alguma das quatro funcoes'::text;
+  end if;
+  total := total + 1;
+  if has_function_privilege('anon', 'public.create_counter_order(text,text,text,text,jsonb,text,numeric,text,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.create_counter_order(text,text,text,text,jsonb,text,numeric,text,text)', 'EXECUTE') then
+    fails := fails || 'create_counter_order: anon nao deveria executar e authenticated sim'::text;
+  end if;
+  total := total + 1;
+  if has_function_privilege('anon', 'public.guard_online_order_flood()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.guard_online_order_flood()', 'EXECUTE') then
+    fails := fails || 'gatilho de retaguarda executavel pela API'::text;
+  end if;
+  total := total + 1;
+  select count(*) into n from pg_proc where pronamespace = 'public'::regnamespace and proname = 'create_order';
+  if n <> 1 then fails := fails || format('create_order deveria ter 1 assinatura (n=%s)', n); end if;
+  total := total + 1;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.orders'::regclass and tgname = 'orders_a_flood_guard' and not tgisinternal) then
+    fails := fails || 'gatilho orders_a_flood_guard ausente'::text;
+  end if;
+
+  -- ---------- 2) chamada direta pela API é recusada (anon, logado sem vínculo, OWNER, STAFF) ----------
+  for i in 1..5 loop
+    if i = 1 then set local role anon;
+    else
+      perform set_config('request.jwt.claims', json_build_object('sub',
+        case i when 2 then u_stranger when 3 then u_owner_a when 4 then u_staff_a else u_owner_b end, 'role', 'authenticated')::text, true);
+      set local role authenticated;
+    end if;
+    begin
+      perform * from public.create_order(slug_a, 'Cliente', '11988887777', 'pickup', 'cash', items_a::jsonb, 'cp-direct-' || i);
+      err := 'ok';
+    exception when others then err := sqlerrm; end;
+    reset role;
+    total := total + 1;
+    if err not ilike '%permission denied%' then fails := fails || format('2a: create_order direto executou (persona %s: %s)', i, err); end if;
+
+    if i = 1 then set local role anon; else set local role authenticated; end if;
+    begin perform * from public.validate_coupon(slug_a, 'UMUSO', 40); err := 'ok'; exception when others then err := sqlerrm; end;
+    reset role;
+    total := total + 1;
+    if err not ilike '%permission denied%' then fails := fails || format('2b: validate_coupon direto executou (persona %s: %s)', i, err); end if;
+
+    if i = 1 then set local role anon; else set local role authenticated; end if;
+    begin perform * from public.preview_promotion(slug_a, 40); err := 'ok'; exception when others then err := sqlerrm; end;
+    reset role;
+    total := total + 1;
+    if err not ilike '%permission denied%' then fails := fails || format('2c: preview_promotion direto executou (persona %s: %s)', i, err); end if;
+
+    if i = 1 then set local role anon; else set local role authenticated; end if;
+    begin perform public.is_document_eligible('52998224725'); err := 'ok'; exception when others then err := sqlerrm; end;
+    reset role;
+    total := total + 1;
+    if err not ilike '%permission denied%' then fails := fails || format('2d: is_document_eligible direto executou (persona %s: %s)', i, err); end if;
+  end loop;
+  select count(*) into n from public.orders where restaurant_id = r_a;
+  total := total + 1;
+  if n <> 0 then fails := fails || format('2e: chamadas diretas deixaram %s pedido(s) gravado(s)', n); end if;
 
   -- ---------- 3) o caminho do servidor funciona ----------
   set local role service_role;
@@ -281,6 +355,18 @@ begin
   reset role;
   total := total + 1;
   if err <> 'false' then fails := fails || format('8b: documento ja usado deveria ser inelegivel (%s)', err); end if;
+
+  -- ---------- 9) lista fechada de funções SECURITY DEFINER executáveis pelo visitante (anon) ----------
+  -- Função nova nasce executável por todos (padrão do PostgreSQL) se alguém esquecer o REVOKE. Este teste falha quando a
+  -- lista de funções privilegiadas abertas ao visitante muda, obrigando a decisão consciente.
+  select string_agg(p.proname, ',' order by p.proname) into err
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef
+    and has_function_privilege('anon', p.oid, 'EXECUTE');
+  total := total + 1;
+  if err is distinct from 'billing_webhook_token_valid,get_public_order,get_public_restaurant_by_slug,get_restaurant_invite_by_token,is_restaurant_publicly_visible,process_asaas_webhook' then
+    fails := fails || format('9: funcoes SECURITY DEFINER abertas ao visitante mudaram: %s', err);
+  end if;
 
   -- ---------- relatório ----------
   if array_length(fails, 1) is null then
