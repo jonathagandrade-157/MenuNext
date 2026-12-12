@@ -10,7 +10,7 @@
 //   node scripts/homologacao/local-supabase.mjs isolation   # isolamento entre lojas com JWT real (Auth + PostgREST + RLS)
 //   node scripts/homologacao/local-supabase.mjs integration [filtro]  # Server Actions reais (src/integration/*.local.test.ts)
 //   node scripts/homologacao/local-supabase.mjs concurrency # duas conexões reais: caixa (F06) e status (F12)
-//   node scripts/homologacao/local-supabase.mjs all         # pending, suites, users, seed, isolation, integration
+//   node scripts/homologacao/local-supabase.mjs all         # pending, suites, users, seed, isolation, concurrency, integration
 //   node scripts/homologacao/local-supabase.mjs reset --confirm-reset   # DESTRUTIVO: `supabase db reset` do banco LOCAL
 //
 // A senha dos usuários sintéticos é gerada na primeira vez e fica em supabase/.temp/homologacao-local.json (ignorado
@@ -303,9 +303,17 @@ function freshStores(env) {
   seed(env);
 }
 
+/** Arquivos de ensaio em src/integration que casam com algum filtro (todos os *.local.test.ts por padrão). */
+function integrationFiles(filters) {
+  const dir = path.join(ROOT, "src", "integration");
+  const all = fs.readdirSync(dir).filter((f) => f.endsWith(".local.test.ts")).sort();
+  const wanted = filters.length > 0 ? filters : [".local.test.ts"];
+  return all.filter((f) => wanted.some((w) => f.includes(w.replace(/^.*\//, "")))).map((f) => `src/integration/${f}`);
+}
+
 function integration(env, filters) {
-  freshStores(env);
-  const files = filters.length > 0 ? filters : [".local.test.ts"];
+  const files = integrationFiles(filters);
+  if (files.length === 0) throw new Error(`nenhum ensaio casa com: ${filters.join(" ") || "*.local.test.ts"}`);
   // Ambiente MÍNIMO e explícito: nada de .env da máquina (Turnstile, geocodificação, chaves de produção) vaza para o
   // ensaio; só as URLs/chaves do stack local, já aprovadas pelo portão.
   const childEnv = {
@@ -319,14 +327,19 @@ function integration(env, filters) {
     HOMOLOG_LOCAL_PASSWORD: password(),
     TZ: "UTC",
   };
-  const r = spawnSync("npx", ["vitest", "run", "--no-file-parallelism", ...files], {
-    cwd: ROOT,
-    stdio: "inherit",
-    env: childEnv,
-  });
-  // Os ensaios mudam horário/frete e criam pedidos: o banco local volta ao seed limpo de qualquer jeito.
+  // Cada arquivo roda em processo próprio, sobre lojas recém-semeadas e contador zerado: os ensaios mudam
+  // horário/frete, abrem caixa e gastam limites, e um arquivo não pode herdar o estado do anterior.
+  const failed = [];
+  for (const file of files) {
+    freshStores(env);
+    console.log(`\n== ensaio ${file}`);
+    const r = spawnSync("npx", ["vitest", "run", file], { cwd: ROOT, stdio: "inherit", env: childEnv });
+    if (r.status !== 0) failed.push(file);
+  }
+  // O banco local volta ao seed limpo de qualquer jeito.
   freshStores(env);
-  if (r.status !== 0) throw new Error("ensaio de integração local falhou");
+  if (failed.length > 0) throw new Error(`ensaio de integração local falhou: ${failed.join(", ")}`);
+  console.log(`INTEGRAÇÃO: OK | ${files.length} arquivo(s), cada um sobre seed limpo`);
 }
 
 // ---------- concurrency ----------
