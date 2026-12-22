@@ -145,7 +145,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     id: "cookies",
     title: "9. Cookies e armazenamento no navegador",
     paragraphs: [
-      "Usamos apenas o que é necessário para o funcionamento: um cookie de sessão para manter o restaurante conectado ao painel e o armazenamento local do navegador para guardar a sua sacola de compras na loja, para que ela não se perca ao navegar. Não usamos cookies de publicidade nem ferramentas de análise de audiência de terceiros. Você pode limpar esses dados nas configurações do navegador; a sacola será esvaziada e, no painel, será preciso entrar de novo.",
+      "Usamos apenas o que é necessário para o funcionamento: um cookie de sessão para manter o restaurante conectado ao painel e o armazenamento local do navegador para guardar a sua sacola de compras na loja, para que ela não se perca ao navegar. Se a loja oferecer fidelidade e você optar por participar, o navegador também guarda um código aleatório daquela loja, que usamos para contar os seus pedidos concluídos e aplicar o desconto; ele não contém seu nome nem telefone, e você pode sair a qualquer momento desmarcando a opção. Não usamos cookies de publicidade nem ferramentas de análise de audiência de terceiros. Você pode limpar esses dados nas configurações do navegador; a sacola será esvaziada e, no painel, será preciso entrar de novo.",
     ],
   },
   {

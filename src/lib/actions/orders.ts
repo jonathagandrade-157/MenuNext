@@ -11,6 +11,7 @@ import { CHECKOUT_LIMIT_OPTIONS, ORDER_LIMITS, buildOrderLimits, enforceLimits }
 import { callPublicRpc } from "@/lib/publicRpc";
 import { isValidOrderShape } from "@/lib/checkoutInput";
 import { humanTokenError } from "@/lib/humanCheck";
+import { isLoyaltyToken } from "@/lib/loyalty";
 
 export type SubmitOrderDeliveryInput = {
   zip: string;
@@ -37,6 +38,8 @@ export type SubmitOrderInput = {
   couponCode: string | null;
   /** Token do desafio anti-robô (Turnstile). Obrigatório só quando a verificação está ligada no servidor. */
   captchaToken?: string | null;
+  /** JON-207: código aleatório do aparelho e se o benefício deve ser usado. */
+  loyalty?: { token: string; redeem: boolean } | null;
 };
 
 export type SubmitOrderResult =
@@ -94,7 +97,10 @@ export async function submitOrderAction(input: SubmitOrderInput): Promise<Submit
     distanceKm = distanceResult.distanceKm;
   }
 
-  const { data, error } = await callPublicRpc<{ public_id: string; order_number: number }[]>("create_order", {
+  // JON-207: com o cartão de fidelidade do aparelho, a mesma criação passa pelo invólucro que vincula/abate.
+  const loyalty = input.loyalty && isLoyaltyToken(input.loyalty.token) ? input.loyalty : null;
+  const { data, error } = await callPublicRpc<{ public_id: string; order_number: number }[]>(loyalty ? "create_loyalty_order" : "create_order", {
+    ...(loyalty ? { p_token: loyalty.token, p_redeem: loyalty.redeem === true } : {}),
     p_slug: input.slug,
     p_customer_name: input.customerName,
     p_customer_phone: input.customerPhone,

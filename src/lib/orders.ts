@@ -179,6 +179,8 @@ export type Order = {
   promotion_id: string | null;
   promotion_name: string | null;
   discount_amount: number;
+  /** JON-207: parte do desconto que veio da fidelidade. */
+  loyalty_discount?: number;
   total: number;
   status: OrderStatus;
   confirmed_at: string | null;

@@ -218,3 +218,18 @@ export function discountLabel(order: { coupon_code: string | null; promotion_nam
   if (order.coupon_code) return `Cupom (${order.coupon_code})`;
   return order.promotion_name ? `Promoção ${order.promotion_name}` : "Promoção";
 }
+
+/** Linhas de desconto de um pedido: cupom/promoção e, à parte, o benefício de fidelidade (JON-207). */
+export function discountLines(order: {
+  coupon_code: string | null;
+  promotion_name?: string | null;
+  discount_amount: number;
+  loyalty_discount?: number | string | null;
+}): { label: string; amount: number }[] {
+  const loyalty = Number(order.loyalty_discount ?? 0);
+  const other = Math.round((Number(order.discount_amount) - loyalty) * 100) / 100;
+  return [
+    ...(other > 0 ? [{ label: discountLabel(order), amount: other }] : []),
+    ...(loyalty > 0 ? [{ label: "Fidelidade", amount: loyalty }] : []),
+  ];
+}

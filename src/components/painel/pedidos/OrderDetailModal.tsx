@@ -9,7 +9,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { StatusBadge } from "@/components/ui/Badge";
 import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/checkout";
 import { buildOrderTicketHtml } from "@/lib/orderTicket";
-import { discountLabel } from "@/lib/promotions";
+import { discountLines } from "@/lib/promotions";
 import { buildOrderNoticeText, buildTrackingUrl, buildWhatsAppLink } from "@/lib/whatsappNotify";
 import {
   CANCEL_REASONS,
@@ -319,12 +319,12 @@ export function OrderDetailModal({
               <span>Subtotal</span>
               <span className="font-semibold text-graphite">{formatCurrencyBRL(order.subtotal)}</span>
             </div>
-            {order.discount_amount > 0 && (
-              <div className="flex justify-between text-emerald">
-                <span>{discountLabel(order)}</span>
-                <span className="font-semibold">-{formatCurrencyBRL(order.discount_amount)}</span>
+            {discountLines(order).map((line) => (
+              <div key={line.label} className="flex justify-between text-emerald">
+                <span>{line.label}</span>
+                <span className="font-semibold">-{formatCurrencyBRL(line.amount)}</span>
               </div>
-            )}
+            ))}
             {order.fulfillment_type === "delivery" && (
               <div className="flex justify-between text-text-muted">
                 <span>Entrega</span>

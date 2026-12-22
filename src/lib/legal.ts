@@ -17,4 +17,4 @@ export const LEGAL_ENTITY = {
 export const LEGAL_CONTACT_EMAIL: string | null = process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL?.trim() || null;
 
 /** Versão dos textos — atualizar sempre que o conteúdo mudar de forma relevante. */
-export const LEGAL_LAST_UPDATED = "21 de outubro de 2026";
+export const LEGAL_LAST_UPDATED = "22 de dezembro de 2026";

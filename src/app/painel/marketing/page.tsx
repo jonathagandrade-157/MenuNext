@@ -2,6 +2,8 @@ import { getCoupons, requireOwnerPage } from "@/lib/tenant";
 import { getPromotions } from "@/lib/promotions";
 import { CouponsManager } from "@/components/painel/marketing/CouponsManager";
 import { PromotionsManager } from "@/components/painel/marketing/PromotionsManager";
+import { LoyaltyForm } from "@/components/painel/marketing/LoyaltyForm";
+import { DEFAULT_LOYALTY, type LoyaltySettings } from "@/lib/loyalty";
 
 // Restrita ao OWNER (JON-10): mesmo padrão de
 // Delivery/Aparência/Horários/Pagamentos/Configurações/Usuários.
@@ -13,6 +15,18 @@ export default async function MarketingPage() {
   const { supabase, restaurant } = await requireOwnerPage();
 
   const [coupons, promotions] = await Promise.all([getCoupons(supabase, restaurant.id), getPromotions(supabase, restaurant.id)]);
+  const { data: row, error } = await supabase.from("loyalty_settings").select("*").eq("restaurant_id", restaurant.id).maybeSingle();
+  // Sem a migration de fidelidade no banco, a seção não aparece.
+  const loyalty: LoyaltySettings | null = error
+    ? null
+    : row
+      ? {
+          enabled: Boolean(row.enabled),
+          ordersRequired: row.orders_required,
+          rewardValue: Number(row.reward_value),
+          minOrderValue: Number(row.min_order_value),
+        }
+      : DEFAULT_LOYALTY;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
@@ -27,6 +41,8 @@ export default async function MarketingPage() {
       <PromotionsManager initialPromotions={promotions} />
 
       <CouponsManager initialCoupons={coupons} />
+
+      {loyalty && <LoyaltyForm initial={loyalty} />}
     </div>
   );
 }

@@ -7,7 +7,7 @@
  */
 import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "./checkout";
 import type { OrderWithItems } from "./orders";
-import { discountLabel } from "./promotions";
+import { discountLines } from "./promotions";
 import { formatScheduled } from "./scheduling";
 
 export function escapeHtml(value: string): string {
@@ -61,10 +61,9 @@ export function buildOrderTicketHtml(order: OrderWithItems, storeName: string | 
     ? `<div class="block alert"><b>Observação</b><div>${e(order.observation)}</div></div>`
     : "";
 
-  const discount =
-    order.discount_amount > 0
-      ? `<div class="row"><span>${e(discountLabel(order))}</span><span>-${e(brl(order.discount_amount))}</span></div>`
-      : "";
+  const discount = discountLines(order)
+    .map((line) => `<div class="row"><span>${e(line.label)}</span><span>-${e(brl(line.amount))}</span></div>`)
+    .join("");
   const fee =
     order.fulfillment_type === "delivery" ? `<div class="row"><span>Entrega</span><span>${e(brl(order.delivery_fee))}</span></div>` : "";
   const change =

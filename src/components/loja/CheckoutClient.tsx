@@ -30,6 +30,8 @@ import { useBagAvailability } from "./useBagAvailability";
 import { getCheckoutDelayAction } from "@/lib/actions/deliveryDelay";
 import { adjustEstimate, type DeliveryDelay } from "@/lib/deliveryDelay";
 import { ArrowLeft, Banknote, CreditCard, QrCode, type LucideIcon } from "lucide-react";
+import { LoyaltySection, type LoyaltyChoice } from "./LoyaltySection";
+import { loyaltyDiscountFor, type LoyaltyStatus } from "@/lib/loyalty";
 
 function idempotencyStorageKey(slug: string): string {
   return `menunext-checkout-idem-${slug}`;
@@ -76,6 +78,7 @@ export function CheckoutClient({
   paymentPix,
   paymentCash,
   paymentCard,
+  loyaltyRule = null,
 }: {
   slug: string;
   estimatedMin: number | null;
@@ -88,6 +91,8 @@ export function CheckoutClient({
   paymentPix: boolean;
   paymentCash: boolean;
   paymentCard: boolean;
+  /** JON-207: null = loja sem fidelidade. */
+  loyaltyRule?: LoyaltyStatus | null;
 }) {
   const router = useRouter();
   // O prazo pode mudar com o checkout aberto (pico ligado ou expirado): confere de tempos em tempos.
@@ -135,6 +140,7 @@ export function CheckoutClient({
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   // Anti-robô (Turnstile): só existe quando a chave pública está configurada. Token de uso único: a cada tentativa o
   // widget é reiniciado e o botão espera o token novo.
+  const [loyalty, setLoyalty] = useState<LoyaltyChoice>({ token: null, status: null, redeem: false });
   const captchaOn = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
@@ -263,7 +269,8 @@ export function CheckoutClient({
     promotion ? { name: promotion.name, amount: promotion.discountAmount } : null
   );
   const discountAmount = appliedDiscount.amount;
-  const total = totalPrice - discountAmount + (effectiveDeliveryFee ?? 0);
+  const loyaltyDiscount = loyaltyDiscountFor(loyalty.status, loyalty.redeem, totalPrice, discountAmount);
+  const total = totalPrice - discountAmount - loyaltyDiscount + (effectiveDeliveryFee ?? 0);
   const changeForValue = changeForInput.trim() ? parseMoneyInput(changeForInput) : null;
 
   useEffect(() => {
@@ -351,6 +358,7 @@ export function CheckoutClient({
       items: buildOrderItemsPayload(items),
       idempotencyKey,
       couponCode: couponApplied?.code ?? null,
+      loyalty: loyaltyRule && loyalty.token ? { token: loyalty.token, redeem: loyaltyDiscount > 0 } : null,
       captchaToken: captchaOn ? captchaToken : null,
     });
     if (captchaOn) setCaptchaAttempt((n) => n + 1); // o token foi gasto (com sucesso ou não): pede outro
@@ -623,6 +631,8 @@ export function CheckoutClient({
           )}
         </section>
 
+        {loyaltyRule && <LoyaltySection slug={slug} rule={loyaltyRule} subtotal={totalPrice} onChange={setLoyalty} />}
+
       </div>
 
       <aside className="mt-5 lg:sticky lg:top-20 lg:mt-0">
@@ -647,6 +657,12 @@ export function CheckoutClient({
               <div className="flex justify-between text-emerald">
                 <span>{appliedDiscount.kind === "promotion" ? `Promoção ${appliedDiscount.name}` : `Cupom (${couponApplied?.code})`}</span>
                 <span className="font-semibold">-{formatCurrencyBRL(discountAmount)}</span>
+              </div>
+            )}
+            {loyaltyDiscount > 0 && (
+              <div className="flex justify-between text-emerald">
+                <span>Fidelidade</span>
+                <span className="font-semibold">-{formatCurrencyBRL(loyaltyDiscount)}</span>
               </div>
             )}
             {estimate && (

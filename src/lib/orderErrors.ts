@@ -21,6 +21,8 @@ export function friendlyOrderError(message: string): string {
   if (normalized.includes("table_pending_limit")) {
     return "Esta mesa já tem pedidos esperando confirmação. Aguarde a loja confirmar antes de enviar outro.";
   }
+  if (normalized.includes("loyalty_min_order")) return "O pedido não alcança o mínimo para usar o desconto de fidelidade.";
+  if (normalized.includes("loyalty_unavailable")) return "O desconto de fidelidade não está mais disponível. Desmarque e tente de novo.";
   if (normalized.includes("slot_full")) return "Este horário acabou de lotar. Escolha outro.";
   if (normalized.includes("invalid_schedule") || normalized.includes("schedule_unavailable")) {
     return "Este horário não está mais disponível. Escolha outro.";
