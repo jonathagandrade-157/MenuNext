@@ -138,3 +138,37 @@ export function createBagItem(params: {
     subtotal: calculateItemSubtotal(basePrice, selectedAddons, quantity),
   };
 }
+
+/** O que ainda pode ser vendido, entre os ids que estão na sacola. `groupMin` traz só os grupos ativos. */
+export type BagAvailability = { productIds: string[]; addonIds: string[]; groupMin: Record<string, number> };
+
+export type BagItemProblem = {
+  key: string;
+  name: string;
+  productGone: boolean;
+  goneAddons: BagSelectedAddon[];
+  /** Tirar o adicional deixaria um grupo abaixo do mínimo: o cliente precisa escolher de novo. */
+  needsNewChoice: boolean;
+};
+
+/** Linhas da sacola que deixaram de poder ser vendidas. Só avisa: quem recusa de verdade é create_order. */
+export function findBagProblems(items: BagItem[], availability: BagAvailability): BagItemProblem[] {
+  const products = new Set(availability.productIds);
+  const addons = new Set(availability.addonIds);
+  return items.flatMap((item) => {
+    const productGone = !products.has(item.productId);
+    const goneAddons = item.selectedAddons.filter((a) => !addons.has(a.addonId));
+    if (!productGone && goneAddons.length === 0) return [];
+    const needsNewChoice = goneAddons.some(({ groupId }) => {
+      const left = item.selectedAddons.filter((a) => a.groupId === groupId && addons.has(a.addonId)).length;
+      return left < (availability.groupMin[groupId] ?? 0);
+    });
+    return [{ key: item.key, name: item.name, productGone, goneAddons, needsNewChoice }];
+  });
+}
+
+/** Mesma linha sem os adicionais informados, com chave e subtotal recalculados. */
+export function removeAddonsFromBagItem(item: BagItem, addonIds: string[]): BagItem {
+  const gone = new Set(addonIds);
+  return createBagItem({ ...item, selectedAddons: item.selectedAddons.filter((a) => !gone.has(a.addonId)) });
+}
