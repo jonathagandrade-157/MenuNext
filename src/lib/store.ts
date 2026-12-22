@@ -202,10 +202,12 @@ export async function getPublicProductDetail(
   const addonGroups: PublicProductAddonGroup[] = (
     (associations ?? []) as (ProductAddonGroup & { addon_group: AddonGroup & { addons: Addon[] } })[]
   )
-    .filter((association) => association.addon_group !== null)
+    // A RLS pública já esconde pausados, mas o membro logado (balcão) enxerga tudo: filtra aqui também.
+    .filter((association) => association.addon_group !== null && association.addon_group.is_active !== false)
     .map((association) => ({
       ...association.addon_group,
-      addons: [...association.addon_group.addons]
+      addons: association.addon_group.addons
+        .filter((addon) => addon.is_available !== false)
         .map((addon) => ({ ...addon, price: Number(addon.price) }))
         .sort((a, b) => a.display_order - b.display_order),
     }));
