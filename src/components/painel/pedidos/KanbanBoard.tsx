@@ -25,6 +25,7 @@ import {
   type ConnectionState,
 } from "@/lib/orderSync";
 import { OrderCard } from "./OrderCard";
+import { isInKitchen } from "@/lib/scheduling";
 import { OrderDetailModal } from "./OrderDetailModal";
 
 const TERMINAL_STATUSES = new Set(["delivered", "picked_up", "cancelled"]);
@@ -57,6 +58,7 @@ export function KanbanBoard({
   targetPrepMinutes = null,
   storeName = null,
   storeSlug = null,
+  showScheduled = true,
 }: {
   restaurantId: string;
   initialOrders: OrderWithItems[];
@@ -78,6 +80,8 @@ export function KanbanBoard({
   targetPrepMinutes?: number | null;
   /** Nome da loja na comanda impressa. */
   storeName?: string | null;
+  /** Faixa "Agendados" (fora da fila) — o KDS passa false: a cozinha só vê o pedido na hora. */
+  showScheduled?: boolean;
 }) {
   const [orders, setOrders] = useState<OrderWithItems[]>(initialOrders);
   const [newOrderIds, setNewOrderIds] = useState<Set<string>>(new Set());
@@ -93,19 +97,6 @@ export function KanbanBoard({
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
   const supabaseRef = useRef(createClient());
-
-  // Cronômetro do KDS — só liga o interval quando alguém de fato usa
-  // showElapsedTime (Kanban operacional de /painel/pedidos nunca paga esse
-  // custo). `now` começa null e só é setado no cliente para não divergir
-  // do HTML de SSR (o servidor não tem por que saber a hora exata em que o
-  // componente vai hidratar).
-  useEffect(() => {
-    if (!showElapsedTime) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- mesmo padrão de ShareStoreModal: valor só existe no cliente, sem equivalente de SSR para evitar o efeito.
-    setNow(new Date());
-    const interval = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(interval);
-  }, [showElapsedTime]);
 
   // Notificação única por pedido (evento repetido, reconexão e resincronização nunca avisam duas vezes).
   const notifiedRef = useRef<Set<string>>(new Set(initialOrders.map((o) => o.id)));
@@ -158,6 +149,26 @@ export function KanbanBoard({
       });
     }, NEW_ORDER_HIGHLIGHT_MS);
   }, []);
+
+  // Relógio: cronômetro do KDS e hora de liberar pedido agendado. Só liga quando algum dos dois existe; `now` começa
+  // null (só no cliente) para não divergir do HTML do servidor.
+  const hasScheduled = orders.some((o) => o.kitchen_at);
+  const needsClock = showElapsedTime || hasScheduled;
+  const previousTickRef = useRef<Date | null>(null);
+  useEffect(() => {
+    if (!needsClock) return;
+    const tick = () => {
+      const next = new Date();
+      const previous = previousTickRef.current;
+      previousTickRef.current = next;
+      setNow(next);
+      // Chegou a hora de um agendado: entra na fila com o mesmo aviso de pedido novo.
+      if (previous) highlightNew(ordersRef.current.filter((o) => !isInKitchen(o, previous) && isInKitchen(o, next)));
+    };
+    tick();
+    const interval = setInterval(tick, 30_000);
+    return () => clearInterval(interval);
+  }, [needsClock, highlightNew]);
 
   // A lista do banco é a verdade: após queda de conexão, volta de aba ou rede, busca de novo e avisa só o que é novo.
   // `force`: conflito de status (F12) precisa do estado real AGORA, sem esperar o intervalo mínimo entre resyncs.
@@ -320,11 +331,14 @@ export function KanbanBoard({
   const selectedOrder = orders.find((o) => o.id === selectedOrderId) ?? null;
 
   const query = search.trim().toLowerCase();
-  const visibleOrders = query
-    ? orders.filter((o) => `${o.order_number}`.includes(query) || o.customer_name.toLowerCase().includes(query))
-    : orders;
+  const matches = (o: OrderWithItems) => `${o.order_number}`.includes(query) || o.customer_name.toLowerCase().includes(query);
+  const queue = orders.filter((o) => isInKitchen(o, now));
+  const visibleOrders = query ? queue.filter(matches) : queue;
+  const scheduled = orders
+    .filter((o) => !isInKitchen(o, now) && (!query || matches(o)))
+    .sort((a, b) => Date.parse(a.scheduled_for ?? "") - Date.parse(b.scheduled_for ?? ""));
 
-  const countByColumn = (columnId: string) => orders.filter((o) => getKanbanColumnForStatus(o.status) === columnId).length;
+  const countByColumn = (columnId: string) => queue.filter((o) => getKanbanColumnForStatus(o.status) === columnId).length;
 
   return (
     <div className="flex h-full flex-col">
@@ -404,6 +418,28 @@ export function KanbanBoard({
         <div className="mx-4 mt-3 rounded-lg border border-red/20 bg-red/10 px-3.5 py-2 text-label-md text-red">
           {errorMessage}
         </div>
+      )}
+
+      {showScheduled && scheduled.length > 0 && (
+        <section aria-label="Pedidos agendados" className="mx-4 mt-3 rounded-2xl border border-border bg-surface-subdued p-2">
+          <h2 className="px-2 py-1 text-body-lg font-bold uppercase tracking-tight text-graphite">
+            Agendados <span className="text-label-sm text-text-muted">({scheduled.length}) — entram na fila na hora certa</span>
+          </h2>
+          <div className="flex gap-2.5 overflow-x-auto px-0.5 pb-1 pt-1">
+            {scheduled.map((order) => (
+              <div key={order.id} className="w-72 shrink-0">
+                <OrderCard
+                  order={order}
+                  isNew={newOrderIds.has(order.id)}
+                  isAdvancing={advancingId === order.id}
+                  onOpenDetails={() => setSelectedOrderId(order.id)}
+                  onAdvance={() => handleAdvance(order)}
+                  accentClass="border-l-amber"
+                />
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       <div className="flex flex-1 gap-4 overflow-x-auto p-4">

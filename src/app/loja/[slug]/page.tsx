@@ -22,6 +22,7 @@ import { InstallHint } from "@/components/pwa/InstallHint";
 import { pickFeaturedProducts } from "@/lib/banner";
 import { adjustEstimate } from "@/lib/deliveryDelay";
 import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
+import { getScheduleSlots } from "@/lib/schedulePublic";
 
 export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug]">) {
   const { slug } = await params;
@@ -58,6 +59,7 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
   const featuredProducts = pickFeaturedProducts(categories.flatMap((category) => category.products));
 
   const openState = computeStoreOpenState(restaurant.status, businessHours);
+  const canSchedule = openState.status === "closed_hours" && (await getScheduleSlots(slug)).length > 0;
   const hasAnyProduct = categories.some((category) => category.products.length > 0);
   const isBrowsable = openState.status !== "closed_permanently";
 
@@ -97,8 +99,17 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
 
       {openState.status === "closed_hours" && (
         <div className="mx-3.5 mt-3 rounded-xl border border-border bg-surface-subdued px-3.5 py-2.5 text-xs font-medium text-text-muted">
-          Esta loja está fechada no momento. Você pode navegar pelo cardápio, mas novos pedidos não estão disponíveis
-          agora.
+          {canSchedule ? (
+            <>
+              Esta loja está fechada agora. Monte sua sacola e{" "}
+              <Link href={`/loja/${slug}/agendar`} className="font-bold text-primary underline">
+                agende a retirada
+              </Link>
+              .
+            </>
+          ) : (
+            "Esta loja está fechada no momento. Você pode navegar pelo cardápio, mas novos pedidos não estão disponíveis agora."
+          )}
         </div>
       )}
 

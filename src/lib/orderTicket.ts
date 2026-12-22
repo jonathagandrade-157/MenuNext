@@ -8,6 +8,7 @@
 import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "./checkout";
 import type { OrderWithItems } from "./orders";
 import { discountLabel } from "./promotions";
+import { formatScheduled } from "./scheduling";
 
 export function escapeHtml(value: string): string {
   return value
@@ -52,6 +53,10 @@ export function buildOrderTicketHtml(order: OrderWithItems, storeName: string | 
         )}</div>${order.delivery_reference ? `<div>Ref.: ${e(order.delivery_reference)}</div>` : ""}</div>`
       : `<div class="block"><b>${e(fulfillment)}</b></div>`;
 
+  const scheduled = order.scheduled_for
+    ? `<div class="block alert"><b>Retirar ${e(formatScheduled(order.scheduled_for))}</b></div>`
+    : "";
+
   const observation = order.observation
     ? `<div class="block alert"><b>Observação</b><div>${e(order.observation)}</div></div>`
     : "";
@@ -82,6 +87,7 @@ export function buildOrderTicketHtml(order: OrderWithItems, storeName: string | 
   <h1>${storeName ? `${e(storeName)} — ` : ""}Pedido #${order.order_number}</h1>
   <div class="muted">${e(dateTime(order.created_at))} · ${e(fulfillment)}</div>
   <div class="block"><b>${e(order.customer_name)}</b><div>${e(order.customer_phone)}</div></div>
+  ${scheduled}
   ${delivery}
   <div class="block">${items}</div>
   ${observation}

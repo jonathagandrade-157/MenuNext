@@ -11,6 +11,7 @@ import { getCachedPublicRestaurant } from "@/lib/storeRestaurant";
 import { ProductDetailClient } from "@/components/loja/ProductDetailClient";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { StoreProductNotFound } from "@/components/loja/StoreProductNotFound";
+import { getScheduleSlots } from "@/lib/schedulePublic";
 
 /** Detalhe do produto, uma consulta por requisição (o título da aba e a página pedem o mesmo dado). */
 const loadProduct = cache(async (slug: string, productId: string) => {
@@ -59,8 +60,12 @@ export default async function ProdutoPublicoPage({ params }: PageProps<"/loja/[s
   if (!product) return <StoreProductNotFound slug={slug} />;
 
   const openState = computeStoreOpenState(restaurant.status, businessHours);
-  const canAddToBag = openState.status === "open";
-  const unavailableReason =
+  // Fechada, mas com retirada agendada disponível: dá para montar a sacola.
+  const canSchedule = openState.status === "closed_hours" && (await getScheduleSlots(slug)).length > 0;
+  const canAddToBag = openState.status === "open" || canSchedule;
+  const unavailableReason = canSchedule
+    ? null
+    :
     openState.status === "paused"
       ? "Esta loja está pausada temporariamente e não está aceitando novos itens agora."
       : openState.status === "closed_permanently"

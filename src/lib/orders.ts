@@ -190,6 +190,10 @@ export type Order = {
   /** JON-201: prazo prometido ao criar o pedido online; ausente antes da migration e no balcão. */
   promised_min_minutes?: number | null;
   promised_max_minutes?: number | null;
+  /** JON-206: retirada agendada; `kitchen_at` é quando o pedido entra na fila da cozinha. */
+  scheduled_for?: string | null;
+  scheduled_until?: string | null;
+  kitchen_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -348,7 +352,11 @@ const STATUS_ELAPSED_SINCE_FIELD: Record<OrderStatus, keyof Order> = {
  */
 export function getElapsedMinutesSince(order: Order, now: Date = new Date()): number {
   const field = STATUS_ELAPSED_SINCE_FIELD[order.status];
-  const timestamp = (order[field] as string | null) ?? order.created_at;
+  let timestamp = (order[field] as string | null) ?? order.created_at;
+  // Agendado ainda não preparado: a espera só começa quando ele entra na fila da cozinha.
+  if ((order.status === "received" || order.status === "confirmed") && order.kitchen_at && Date.parse(order.kitchen_at) > Date.parse(timestamp)) {
+    timestamp = order.kitchen_at;
+  }
   return Math.max(0, Math.floor(minutesBetween(timestamp, now.toISOString())));
 }
 

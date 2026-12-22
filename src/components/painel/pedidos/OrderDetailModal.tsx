@@ -1,6 +1,7 @@
 "use client";
 
 import { promisedUntil } from "@/lib/deliveryDelay";
+import { formatScheduled } from "@/lib/scheduling";
 
 import { useState, useSyncExternalStore } from "react";
 import { Bike, Info, MapPin, MessageCircle, Printer, ShoppingBag, StickyNote, Store } from "lucide-react";
@@ -117,7 +118,7 @@ export function OrderDetailModal({
       ) : undefined}
       subtitle={order ? `${formatOrderTime(order.created_at)} · ${FULFILLMENT_TYPE_LABELS[order.fulfillment_type]}${order.table_label ? ` ${order.table_label}` : ""}${
         order.promised_max_minutes != null ? ` · prometido até ${promisedUntil(order.created_at, order.promised_max_minutes)}` : ""
-      }` : undefined}
+      }${order.scheduled_for ? ` · retirar ${formatScheduled(order.scheduled_for)}` : ""}` : undefined}
       footer={
         order && !cancelPanelOpen ? (
           <div className="flex gap-2">

@@ -5,6 +5,8 @@ import { getCachedPublicRestaurant } from "@/lib/storeRestaurant";
 import type { OrderStatus } from "@/lib/orders";
 import { OrderTrackingProgress } from "@/components/loja/OrderTrackingProgress";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
+import { formatScheduled } from "@/lib/scheduling";
+import { getOrderSchedule } from "@/lib/schedulePublic";
 
 export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[orderId]/rastreamento">) {
   const { slug, orderId } = await params;
@@ -29,6 +31,8 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
     );
   }
 
+  const scheduledFor = order.fulfillment_type === "pickup" ? await getOrderSchedule(slug, orderId) : null;
+
   return (
     <div className="pb-10">
       <div className="sticky top-0 z-20 flex items-center gap-2 bg-surface-card/95 px-3.5 py-3 backdrop-blur-md">
@@ -48,6 +52,11 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
           Acompanhe abaixo o andamento do seu pedido em {order.restaurant_name}. A tela atualiza sozinha conforme o
           restaurante avança o preparo.
         </p>
+        {scheduledFor && order.status !== "cancelled" && (
+          <p className="mb-4 text-body-md text-graphite">
+            Retirada agendada: <strong>{formatScheduled(scheduledFor)}</strong>
+          </p>
+        )}
         <div className="rounded-2xl border border-border bg-surface-card p-5 shadow-card">
           <OrderTrackingProgress
             publicId={order.public_id}

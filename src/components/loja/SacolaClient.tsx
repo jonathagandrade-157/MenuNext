@@ -10,7 +10,17 @@ import { formatCurrencyBRL } from "@/lib/store";
 import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
 import { useBagAvailability } from "./useBagAvailability";
 
-export function SacolaClient({ slug, canCheckout, unavailableReason }: { slug: string; canCheckout: boolean; unavailableReason: string | null }) {
+export function SacolaClient({
+  slug,
+  canCheckout,
+  unavailableReason,
+  scheduleAvailable = false,
+}: {
+  slug: string;
+  canCheckout: boolean;
+  unavailableReason: string | null;
+  scheduleAvailable?: boolean;
+}) {
   const router = useRouter();
   const goBack = useStoreBack(slug);
   const { items, removeItem, updateItemQuantity, clearBag, totalItemCount, totalPrice } = useBag();
@@ -153,6 +163,16 @@ export function SacolaClient({ slug, canCheckout, unavailableReason }: { slug: s
             <span>Ir para o checkout</span>
             <span>{formatCurrencyBRL(totalPrice)}</span>
           </button>
+          {scheduleAvailable && (
+            <button
+              type="button"
+              disabled={problems.length > 0}
+              onClick={() => router.push(`/loja/${slug}/agendar`)}
+              className="flex h-11 w-full items-center justify-center rounded-xl border-2 border-primary px-4 text-sm font-bold text-primary disabled:cursor-not-allowed disabled:opacity-50 md:ml-auto md:w-96"
+            >
+              Agendar retirada
+            </button>
+          )}
         </div>
       </div>
     </div>

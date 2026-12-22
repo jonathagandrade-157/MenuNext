@@ -45,6 +45,7 @@ export default async function KdsPage() {
         </p>
       </div>
       <KanbanBoard
+        showScheduled={false}
         restaurantId={restaurant.id}
         initialOrders={initialOrders}
         columns={KDS_COLUMNS}
