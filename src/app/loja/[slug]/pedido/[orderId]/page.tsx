@@ -9,6 +9,7 @@ import { CopyButton } from "@/components/loja/CopyButton";
 import { OrderStatusBadgeLive } from "@/components/loja/OrderStatusBadge";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { discountLabel } from "@/lib/promotions";
+import { RepeatOrderButton } from "@/components/loja/RepeatOrderButton";
 import { promisedUntil } from "@/lib/deliveryDelay";
 import { getPublicOrderPromise } from "@/lib/deliveryDelayPublic";
 
@@ -161,6 +162,7 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
           >
             Acompanhar pedido em tempo real
           </Link>
+          <RepeatOrderButton slug={slug} publicId={order.public_id} />
           <Link
             href={`/loja/${slug}`}
             className="flex h-11 w-full items-center justify-center rounded-xl border border-border text-sm font-bold text-graphite"
