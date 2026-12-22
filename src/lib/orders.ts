@@ -269,7 +269,7 @@ export const ORDER_HISTORY_TABS: { id: OrderHistoryTabId; title: string; statuse
 ];
 
 export function formatOrderDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("pt-BR", { timeZone: SAO_PAULO_TIME_ZONE, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 /** Um pedido específico com itens — usado para buscar o pedido recém-criado
@@ -452,5 +452,5 @@ export function formatCurrencyBRL(value: number): string {
 }
 
 export function formatOrderTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString("pt-BR", { timeZone: SAO_PAULO_TIME_ZONE, hour: "2-digit", minute: "2-digit" });
 }

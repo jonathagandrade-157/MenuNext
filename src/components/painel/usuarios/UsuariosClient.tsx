@@ -16,7 +16,7 @@ import { AuditList } from "@/components/audit/AuditList";
 import type { AuditEntry } from "@/lib/audit";
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function initialsOf(label: string): string {
