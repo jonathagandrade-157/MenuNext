@@ -55,6 +55,7 @@ const OTHER_GUARDS: Record<string, string> = {
   "tableOrder.ts": "pedido feito na mesa: público, com limites e anti-robô; mesa e conta são conferidas no banco",
   "scheduleOrder.ts": "retirada agendada: público, com limites e anti-robô; janela e capacidade são conferidas no banco",
   "loyaltyStatus.ts": "fidelidade: público, exige o código aleatório do aparelho, com limite por IP",
+  "review.ts": "avaliação: público, pelo link do pedido concluído, com limite por IP; o banco garante uma por pedido",
   "couponValidate.ts": "validação pública de cupom no checkout",
   "delivery-quote.ts": "cotação pública de entrega no checkout",
   "legalAcceptance.ts": "reaceite dos termos: cada usuário logado grava só o próprio aceite nos metadados",

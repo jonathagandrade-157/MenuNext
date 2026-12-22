@@ -52,6 +52,7 @@ const ALL_NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/painel/clientes", label: "Clientes", icon: "clientes", ownerOnly: true },
       { href: "/painel/marketing", label: "Marketing", icon: "marketing", ownerOnly: true },
+      { href: "/painel/avaliacoes", label: "Avaliações", icon: "avaliacoes", ownerOnly: true },
     ],
   },
   {

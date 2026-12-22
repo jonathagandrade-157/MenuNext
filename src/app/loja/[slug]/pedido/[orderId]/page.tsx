@@ -10,6 +10,8 @@ import { OrderStatusBadgeLive } from "@/components/loja/OrderStatusBadge";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { discountLines } from "@/lib/promotions";
 import { getPublicOrderLoyalty } from "@/lib/loyaltyPublic";
+import { ReviewForm } from "@/components/loja/ReviewForm";
+import { getReviewState } from "@/lib/reviewPublic";
 import { RepeatOrderButton } from "@/components/loja/RepeatOrderButton";
 import { promisedUntil } from "@/lib/deliveryDelay";
 import { getPublicOrderPromise } from "@/lib/deliveryDelayPublic";
@@ -44,10 +46,11 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
     );
   }
 
-  const [promise, scheduledFor, loyaltyDiscount] = await Promise.all([
+  const [promise, scheduledFor, loyaltyDiscount, reviewState] = await Promise.all([
     getPublicOrderPromise(slug, orderId),
     order.fulfillment_type === "pickup" ? getOrderSchedule(slug, orderId) : Promise.resolve(null),
     order.discount_amount > 0 ? getPublicOrderLoyalty(slug, orderId) : Promise.resolve(0),
+    getReviewState(slug, orderId),
   ]);
 
   return (
@@ -82,6 +85,12 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
           </p>
         )}
       </div>
+
+      {reviewState && (
+        <div className="mx-auto max-w-5xl px-3.5 pt-4 lg:px-6">
+          <ReviewForm slug={slug} publicId={order.public_id} state={reviewState} />
+        </div>
+      )}
 
       <div className="mx-auto grid max-w-5xl items-start gap-4 px-3.5 py-4 lg:grid-cols-2 lg:px-6">
         <section className="space-y-2 rounded-2xl border border-border bg-surface-card p-4 shadow-card">
