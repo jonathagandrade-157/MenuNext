@@ -523,6 +523,20 @@ begin
    (5,'service','deny','product_unavailable','CHECKOUT: produto desligado pelo STAFF e recusado ao cliente',
     format($s$ select * from public.create_order(%L, 'Cliente', '11988887777', 'pickup', 'cash', %L::jsonb, 'roles-co-5') $s$,
            slug_a, jsonb_build_array(jsonb_build_object('product_id', prod_a2, 'quantity', 1))::text)),
+   (5,'staff_a','deny','product_unavailable','BALCAO: produto desligado e recusado na venda de balcao',
+    format($s$ select * from public.create_counter_order(%L, 'Balcao', '11966665555', 'cash', %L::jsonb, 'roles-co-11') $s$,
+           slug_a, jsonb_build_array(jsonb_build_object('product_id', prod_a2, 'quantity', 1))::text));
+  insert into _cases (phase, persona, expect, label, stmt, verify) values
+   (5,'staff_a','allow','STAFF desliga a disponibilidade do adicional',
+    format('update public.addons set is_available = false where id = %L', add_a2),
+    format($v$ (select not is_available from public.addons where id = %L) $v$, add_a2));
+  insert into _cases (phase, persona, expect, needle, label, stmt) values
+   (5,'service','deny','addon_unavailable','CHECKOUT: adicional desligado pelo STAFF e recusado ao cliente',
+    format($s$ select * from public.create_order(%L, 'Cliente', '11988887777', 'pickup', 'cash', %L::jsonb, 'roles-co-12') $s$,
+           slug_a, jsonb_build_array(jsonb_build_object('product_id', prod_a, 'quantity', 1, 'addon_ids', jsonb_build_array(add_a2)))::text)),
+   (5,'staff_a','deny','addon_unavailable','BALCAO: adicional desligado e recusado na venda de balcao',
+    format($s$ select * from public.create_counter_order(%L, 'Balcao', '11966665555', 'cash', %L::jsonb, 'roles-co-13') $s$,
+           slug_a, jsonb_build_array(jsonb_build_object('product_id', prod_a, 'quantity', 1, 'addon_ids', jsonb_build_array(add_a2)))::text)),
    (5,'anon','deny','permission denied','CHAMADA DIRETA: anon NAO executa create_order pela API',
     format($s$ select * from public.create_order(%L, 'Cliente', '11988887777', 'pickup', 'cash', %L::jsonb, 'roles-co-6') $s$,
            slug_a, jsonb_build_array(jsonb_build_object('product_id', prod_a, 'quantity', 1))::text)),

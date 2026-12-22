@@ -44,6 +44,7 @@ const OTHER_GUARDS: Record<string, string> = {
   "orders.ts": "operação de pedidos: STAFF avança e cancela; a RPC exige membro da loja do pedido",
   "cashSession.ts": "abrir/fechar caixa: STAFF opera; as RPCs cash_open/cash_close derivam a loja do usuário e exigem membro",
   "counterOrders.ts": "venda de balcão: STAFF registra; create_order exige membro da loja",
+  "soldOut.ts": "lista produtos e adicionais da loja do membro logado para pausar no turno; só lê",
   "couponValidate.ts": "validação pública de cupom no checkout",
   "delivery-quote.ts": "cotação pública de entrega no checkout",
   "legalAcceptance.ts": "reaceite dos termos: cada usuário logado grava só o próprio aceite nos metadados",
