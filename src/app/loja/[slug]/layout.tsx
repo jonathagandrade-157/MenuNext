@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getPublicAssetUrl } from "@/lib/storage/assets";
 import type { PublicRestaurant } from "@/lib/store";
 import { getCachedPublicRestaurant } from "@/lib/storeRestaurant";
+import { TableBanner } from "@/components/loja/TableBanner";
 
 /** Falha ao consultar o banco NÃO é "loja inexistente": devolve undefined e deixa a página mostrar o erro. */
 async function findRestaurant(slug: string): Promise<PublicRestaurant | null | undefined> {
@@ -71,6 +72,7 @@ export default async function LojaPublicaLayout({ children, params }: LayoutProp
     <div className="min-h-screen bg-surface-subdued md:flex md:justify-center md:py-8">
       <div className="min-h-screen w-full bg-surface-card md:min-h-[calc(100vh-4rem)] md:max-w-3xl lg:max-w-5xl md:rounded-2xl md:border md:border-border md:shadow-[var(--shadow-modal)]">
         <StoreNavigationTracker slug={slug} />
+        <TableBanner slug={slug} />
         <BagProvider slug={slug}>{children}</BagProvider>
       </div>
     </div>

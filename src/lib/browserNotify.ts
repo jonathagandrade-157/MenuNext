@@ -34,9 +34,9 @@ export function saveNotifyPref(on: boolean, storage?: StorageLike): void {
   }
 }
 
-export type NotifiableOrder = { id: string; order_number: number; total: number; fulfillment_type: "delivery" | "pickup" | "counter" };
+export type NotifiableOrder = { id: string; order_number: number; total: number; fulfillment_type: "delivery" | "pickup" | "counter" | "dine_in" };
 
-const TYPE_LABEL = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão" } as const;
+const TYPE_LABEL = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão", dine_in: "Mesa" } as const;
 
 export function buildOrderNotification(orders: NotifiableOrder[]): { title: string; body: string; tag: string } | null {
   if (orders.length === 0) return null;

@@ -15,6 +15,12 @@ export function friendlyOrderError(message: string): string {
   if (normalized.includes("cash_not_open")) {
     return "O caixa está fechado (ou acabou de ser fechado). Abra o caixa e registre a venda de novo.";
   }
+  if (normalized.includes("table_not_found")) {
+    return "Este QR Code de mesa não vale mais. Chame o atendente ou leia o QR da mesa de novo.";
+  }
+  if (normalized.includes("table_pending_limit")) {
+    return "Esta mesa já tem pedidos esperando confirmação. Aguarde a loja confirmar antes de enviar outro.";
+  }
   if (normalized.includes("cash_session_mismatch")) return "Esta venda não pertence ao caixa aberto desta loja.";
   if (normalized.includes("order_rate_limited")) {
     return "Recebemos muitos pedidos em pouco tempo. Aguarde alguns minutos e tente novamente.";

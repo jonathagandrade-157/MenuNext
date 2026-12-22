@@ -2,7 +2,7 @@
 
 import { Bike, Clock, ShoppingBag, Store } from "lucide-react";
 import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/checkout";
-import { ORDER_STATUS_ACTION_LABEL, formatCurrencyBRL, formatOrderTime, getNextOrderStatus, type OrderWithItems } from "@/lib/orders";
+import { formatCurrencyBRL, formatOrderTime, getNextOrderStatus, orderActionLabel, type OrderWithItems } from "@/lib/orders";
 
 export function OrderCard({
   order,
@@ -27,7 +27,7 @@ export function OrderCard({
   isOverdue?: boolean;
 }) {
   const nextStatus = getNextOrderStatus(order.status, order.fulfillment_type);
-  const actionLabel = nextStatus ? ORDER_STATUS_ACTION_LABEL[nextStatus] : null;
+  const actionLabel = nextStatus ? orderActionLabel(nextStatus, order.fulfillment_type) : null;
 
   return (
     <div
@@ -54,6 +54,7 @@ export function OrderCard({
               <Store className="h-3.5 w-3.5" aria-hidden />
             )}
             {FULFILLMENT_TYPE_LABELS[order.fulfillment_type]}
+            {order.table_label ? ` ${order.table_label}` : ""}
           </span>
         </div>
 

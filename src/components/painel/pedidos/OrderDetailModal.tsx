@@ -12,8 +12,8 @@ import { discountLabel } from "@/lib/promotions";
 import { buildOrderNoticeText, buildTrackingUrl, buildWhatsAppLink } from "@/lib/whatsappNotify";
 import {
   CANCEL_REASONS,
-  ORDER_STATUS_ACTION_LABEL,
-  ORDER_STATUS_LABEL,
+  orderActionLabel,
+  orderStatusLabel,
   formatCurrencyBRL,
   formatOrderTime,
   getNextOrderStatus,
@@ -74,7 +74,7 @@ export function OrderDetailModal({
   const [cancelOtherText, setCancelOtherText] = useState("");
 
   const nextStatus = order ? getNextOrderStatus(order.status, order.fulfillment_type) : null;
-  const actionLabel = nextStatus ? ORDER_STATUS_ACTION_LABEL[nextStatus] : null;
+  const actionLabel = nextStatus ? orderActionLabel(nextStatus, order!.fulfillment_type) : null;
   const canCancel = order ? !isTerminalOrderStatus(order.status, order.fulfillment_type) : false;
 
   // Aviso ao cliente: só abre o WhatsApp com a mensagem do status atual — quem envia é a pessoa no painel.
@@ -112,8 +112,10 @@ export function OrderDetailModal({
       open={order !== null}
       onClose={handleClose}
       title={order ? `Pedido #${order.order_number}` : ""}
-      badge={order ? <StatusBadge status={order.status} /> : undefined}
-      subtitle={order ? `${formatOrderTime(order.created_at)} · ${FULFILLMENT_TYPE_LABELS[order.fulfillment_type]}${
+      badge={order ? (
+        <StatusBadge status={order.status} label={orderStatusLabel(order.status, order.fulfillment_type)} />
+      ) : undefined}
+      subtitle={order ? `${formatOrderTime(order.created_at)} · ${FULFILLMENT_TYPE_LABELS[order.fulfillment_type]}${order.table_label ? ` ${order.table_label}` : ""}${
         order.promised_max_minutes != null ? ` · prometido até ${promisedUntil(order.created_at, order.promised_max_minutes)}` : ""
       }` : undefined}
       footer={
@@ -146,7 +148,7 @@ export function OrderDetailModal({
             <section className="rounded-2xl bg-primary/5 p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-label-sm uppercase tracking-wider text-text-muted">Etapa atual</span>
-                <span className="text-label-lg text-primary">{ORDER_STATUS_LABEL[order.status]}</span>
+                <span className="text-label-lg text-primary">{orderStatusLabel(order.status, order.fulfillment_type)}</span>
               </div>
               <button
                 type="button"
@@ -263,7 +265,11 @@ export function OrderDetailModal({
               ) : (
                 <p className="flex items-center gap-2 text-body-md text-graphite">
                   <FulfillmentIcon className="h-5 w-5 text-primary" aria-hidden />
-                  {order.fulfillment_type === "pickup" ? "Retirada no restaurante." : "Venda de balcão."}
+                  {order.fulfillment_type === "pickup"
+                    ? "Retirada no restaurante."
+                    : order.fulfillment_type === "dine_in"
+                      ? `Servir na mesa ${order.table_label ?? ""}.`
+                      : "Venda de balcão."}
                 </p>
               )}
             </div>

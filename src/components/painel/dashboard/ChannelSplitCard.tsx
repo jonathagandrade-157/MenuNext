@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/Card";
 import type { ChannelSplit } from "@/lib/dashboard";
 
-const LABELS: Record<keyof ChannelSplit, string> = { delivery: "Delivery", pickup: "Retirada", counter: "Balcão" };
+const LABELS: Record<keyof ChannelSplit, string> = { delivery: "Delivery", pickup: "Retirada", counter: "Balcão", dine_in: "Mesa" };
 
 export function ChannelSplitCard({ split }: { split: ChannelSplit }) {
   const total = split.delivery.count + split.pickup.count + split.counter.count;

@@ -5,8 +5,8 @@ import { Card } from "@/components/ui/Card";
 import { ErrorState } from "@/components/ui/States";
 
 const INPUT = "h-10 rounded-xl border border-border bg-surface px-3 text-body-md text-graphite focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
-const PAYMENT_LABELS = { pix: "Pix", cash: "Dinheiro", card: "Cartão" } as const;
-const FULFILLMENT_LABELS = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão" } as const;
+const PAYMENT_LABELS = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Mesa (conta aberta)" } as const;
+const FULFILLMENT_LABELS = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão", dine_in: "Mesa" } as const;
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
