@@ -19,6 +19,8 @@ import { StoreOpenBadge } from "@/components/loja/StoreOpenBadge";
 import { StoreWhatsAppButton } from "@/components/loja/StoreWhatsAppButton";
 import { StoreBanner } from "@/components/loja/StoreBanner";
 import { pickFeaturedProducts } from "@/lib/banner";
+import { adjustEstimate } from "@/lib/deliveryDelay";
+import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
 
 export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug]">) {
   const { slug } = await params;
@@ -44,12 +46,14 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
 
   const getImageUrl = (path: string) => getPublicAssetUrl(supabase, path);
 
-  const [categories, combos, businessHours, banner] = await Promise.all([
+  const [categories, combos, businessHours, banner, delay] = await Promise.all([
     getPublicCategoriesWithProducts(supabase, restaurant.id, getImageUrl),
     getPublicCombosWithItems(supabase, restaurant.id, getImageUrl),
     getPublicBusinessHours(supabase, restaurant.id),
     getPublicBanner(supabase, restaurant.id),
+    getPublicDeliveryDelay(slug),
   ]);
+  const estimate = adjustEstimate(restaurant.estimated_delivery_min_minutes, restaurant.estimated_delivery_max_minutes, delay);
   const featuredProducts = pickFeaturedProducts(categories.flatMap((category) => category.products));
 
   const openState = computeStoreOpenState(restaurant.status, businessHours);
@@ -79,8 +83,9 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
         serviceDelivery={restaurant.service_delivery}
         deliveryFee={restaurant.delivery_fee}
         deliveryRadiusKm={restaurant.delivery_radius_km}
-        estimatedDeliveryMinMinutes={restaurant.estimated_delivery_min_minutes}
-        estimatedDeliveryMaxMinutes={restaurant.estimated_delivery_max_minutes}
+        estimatedDeliveryMinMinutes={estimate?.min ?? null}
+        estimatedDeliveryMaxMinutes={estimate?.max ?? null}
+        busyKitchen={estimate?.busy}
         servicePickup={restaurant.service_pickup}
         minimumOrderValue={restaurant.minimum_order_value}
       />

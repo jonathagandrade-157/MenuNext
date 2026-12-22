@@ -27,6 +27,8 @@ import { parseMoneyInput } from "@/lib/products";
 import { formatCurrencyBRL } from "@/lib/store";
 import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
 import { useBagAvailability } from "./useBagAvailability";
+import { getCheckoutDelayAction } from "@/lib/actions/deliveryDelay";
+import { adjustEstimate, type DeliveryDelay } from "@/lib/deliveryDelay";
 import { ArrowLeft, Banknote, CreditCard, QrCode, type LucideIcon } from "lucide-react";
 
 function idempotencyStorageKey(slug: string): string {
@@ -64,6 +66,9 @@ function SectionTitle({ step, title }: { step: number; title: string }) {
 
 export function CheckoutClient({
   slug,
+  estimatedMin,
+  estimatedMax,
+  initialDelay,
   deliveryFee,
   deliveryFeeMethod,
   deliveryRadiusKm,
@@ -73,6 +78,9 @@ export function CheckoutClient({
   paymentCard,
 }: {
   slug: string;
+  estimatedMin: number | null;
+  estimatedMax: number | null;
+  initialDelay: DeliveryDelay | null;
   deliveryFee: number | null;
   deliveryFeeMethod: "fixed" | "per_km";
   deliveryRadiusKm: number | null;
@@ -82,6 +90,21 @@ export function CheckoutClient({
   paymentCard: boolean;
 }) {
   const router = useRouter();
+  // O prazo pode mudar com o checkout aberto (pico ligado ou expirado): confere de tempos em tempos.
+  const [delay, setDelay] = useState(initialDelay);
+  useEffect(() => {
+    const update = () =>
+      void getCheckoutDelayAction(slug)
+        .then((result) => result && setDelay(result.delay))
+        .catch(() => {});
+    const timer = setInterval(update, 60_000);
+    window.addEventListener("focus", update);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
+  }, [slug]);
+  const estimate = adjustEstimate(estimatedMin, estimatedMax, delay);
   const { items, totalPrice, clearBag } = useBag();
   const { problems, refresh: refreshAvailability } = useBagAvailability(slug, items);
 
@@ -624,6 +647,14 @@ export function CheckoutClient({
               <div className="flex justify-between text-emerald">
                 <span>{appliedDiscount.kind === "promotion" ? `Promoção ${appliedDiscount.name}` : `Cupom (${couponApplied?.code})`}</span>
                 <span className="font-semibold">-{formatCurrencyBRL(discountAmount)}</span>
+              </div>
+            )}
+            {estimate && (
+              <div className="flex justify-between gap-2 text-text-muted">
+                <span>Prazo estimado{estimate.busy ? " (movimento alto)" : ""}</span>
+                <span className="shrink-0 font-semibold text-graphite">
+                  {estimate.min}–{estimate.max} min
+                </span>
               </div>
             )}
             <div className="flex justify-between text-text-muted">

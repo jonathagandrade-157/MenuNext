@@ -175,6 +175,9 @@ export type Order = {
   out_for_delivery_at: string | null;
   delivered_at: string | null;
   picked_up_at: string | null;
+  /** JON-201: prazo prometido ao criar o pedido online; ausente antes da migration e no balcão. */
+  promised_min_minutes?: number | null;
+  promised_max_minutes?: number | null;
   created_at: string;
   updated_at: string;
 };

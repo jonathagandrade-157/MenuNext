@@ -4,6 +4,7 @@ import { useState } from "react";
 import { KanbanBoard } from "./KanbanBoard";
 import { OrderHistoryView } from "./OrderHistoryView";
 import { SoldOutShortcut } from "./SoldOutShortcut";
+import { DelayShortcut } from "./DelayShortcut";
 import type { OrderWithItems } from "@/lib/orders";
 
 type View = "kanban" | "historico";
@@ -54,7 +55,10 @@ export function PedidosTabs({
             </button>
           ))}
         </div>
-        <SoldOutShortcut />
+        <div className="flex flex-wrap gap-2">
+          <DelayShortcut />
+          <SoldOutShortcut />
+        </div>
       </div>
 
       <div className="min-h-0 flex-1">

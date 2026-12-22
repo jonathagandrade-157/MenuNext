@@ -4,6 +4,7 @@ import { computeStoreOpenState, getPublicBusinessHours } from "@/lib/store";
 import { getCachedPublicRestaurant } from "@/lib/storeRestaurant";
 import { CheckoutClient } from "@/components/loja/CheckoutClient";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
+import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
 
 export default async function Page({ params }: PageProps<"/loja/[slug]/checkout">) {
   const { slug } = await params;
@@ -47,9 +48,14 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
     );
   }
 
+  const delay = await getPublicDeliveryDelay(slug);
+
   return (
     <CheckoutClient
       slug={slug}
+      estimatedMin={restaurant.estimated_delivery_min_minutes}
+      estimatedMax={restaurant.estimated_delivery_max_minutes}
+      initialDelay={delay}
       deliveryFee={restaurant.delivery_fee}
       deliveryFeeMethod={restaurant.delivery_fee_method}
       deliveryRadiusKm={restaurant.delivery_radius_km}
