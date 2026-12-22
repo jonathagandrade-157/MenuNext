@@ -1,4 +1,6 @@
+import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
+import { DEFAULT_THEME_COLOR } from "@/lib/pwa";
 import { PanelMobileNav, PanelSideNav, type NavGroup } from "@/components/layout/PanelSidebar";
 import { PanelTopbar } from "@/components/layout/PanelTopbar";
 import { SubscriptionGate } from "@/components/painel/SubscriptionGate";
@@ -61,6 +63,13 @@ const ALL_NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+export const metadata: Metadata = {
+  manifest: "/painel.webmanifest",
+  appleWebApp: { capable: true, title: "Painel" },
+  icons: { apple: "/pwa/painel-180.png" },
+};
+export const viewport: Viewport = { themeColor: DEFAULT_THEME_COLOR };
 
 export default async function PainelLayout({ children }: { children: React.ReactNode }) {
   // Checagem autoritativa (não apenas o proxy): sem sessão ou sem
