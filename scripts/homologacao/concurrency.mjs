@@ -214,6 +214,53 @@ export const scenarios = {
       b.close();
     }
   },
+
+  /** JON-206: duas compras ao mesmo tempo para a ÚLTIMA vaga da janela -> só uma confirma. */
+  async "JON-206 última vaga agendada"(url) {
+    const x = ids(url);
+    const tomorrow = "extract(dow from ((now() at time zone 'America/Sao_Paulo')::date + 1))::smallint";
+    const extraHours = `from public.business_hours where restaurant_id = '${x.lanche}' and period_order = 3 and day_of_week = ${tomorrow}`;
+    const a = new Session(url, "A");
+    const b = new Session(url, "B");
+    try {
+      query(
+        url,
+        `update public.restaurants set service_pickup = true where id = '${x.lanche}';
+         delete ${extraHours};
+         insert into public.business_hours (restaurant_id, day_of_week, opens_at, closes_at, period_order)
+           values ('${x.lanche}', ${tomorrow}, '03:00', '04:00', 3);
+         insert into public.scheduling_settings (restaurant_id, enabled, capacity) values ('${x.lanche}', true, 1)
+           on conflict (restaurant_id) do update set enabled = true, capacity = 1;`,
+      );
+      const slot = query(url, `select slot_start from public.get_public_schedule_slots('lanchonete-teste') limit 1`);
+      const order = (key) =>
+        `select order_number from public.create_scheduled_order('lanchonete-teste', '${slot}', 'Cliente Sintético', '11999996001', 'pix', ` +
+        `'[{"product_id":"${x.burger}","quantity":1}]'::jsonb, '${key}');`;
+      await a.must("set role service_role;");
+      await b.must("set role service_role;");
+      const pidB = await b.pid();
+      await a.must(`begin; ${order("conc-vaga-a")}`);
+      const pending = b.send(order("conc-vaga-b"));
+      const blocked = await waitBlocked(url, pidB);
+      await a.must("commit;");
+      const rb = await pending;
+      const rows = query(url, `select count(*) from public.orders where idempotency_key like 'conc-vaga-%'`);
+      return [
+        [blocked, "a segunda compra ESPEROU a primeira (lock)"],
+        [/slot_full/.test(rb.err), `a segunda foi recusada com slot_full (${brief(rb)})`],
+        [rows === "1", `um único pedido na janela (${rows})`],
+      ];
+    } finally {
+      a.close();
+      b.close();
+      query(
+        url,
+        `update public.orders set status = 'cancelled' where idempotency_key like 'conc-vaga-%';
+         delete from public.scheduling_settings where restaurant_id = '${x.lanche}';
+         delete ${extraHours};`,
+      );
+    }
+  },
 };
 
 export async function runScenarios(url, names, between) {
