@@ -19,7 +19,7 @@ const CARD = "space-y-3 rounded-2xl border border-border bg-surface-card p-4 sha
 
 export function TableCheckoutClient({ slug, table }: { slug: string; table: TableContext }) {
   const router = useRouter();
-  const { items, totalPrice, clearBag } = useBag();
+  const { items, hydrated, totalPrice, clearBag } = useBag();
   const { problems, refresh } = useBagAvailability(slug, items);
   const [name, setName] = useState("");
   const [observation, setObservation] = useState("");
@@ -33,8 +33,8 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
 
   useEffect(() => {
-    if (items.length === 0 && !sent) router.replace(`/loja/${slug}/sacola`);
-  }, [items.length, sent, router, slug]);
+    if (hydrated && items.length === 0 && !sent) router.replace(`/loja/${slug}/sacola`);
+  }, [hydrated, items.length, sent, router, slug]);
 
   useEffect(() => {
     let cancelled = false;
