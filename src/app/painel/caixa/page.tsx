@@ -4,7 +4,7 @@ import { getPublicCategoriesWithProducts } from "@/lib/store";
 import { getPublicAssetUrl } from "@/lib/storage/assets";
 import { summarizeIfoodSales } from "@/lib/cash";
 import { formatCurrencyBRL } from "@/lib/orders";
-import { getCashHistory, getCashMovements, getCashMovementsForSession, getCashSessionSales, getCurrentCashSession } from "@/lib/cash";
+import { getCashHistory, getCashMovements, getCashMovementsForSession, getCashSessionSales, getCashSessionTotals, getCurrentCashSession } from "@/lib/cash";
 import { CaixaClient } from "@/components/painel/caixa/CaixaClient";
 import { CashSessionBar } from "@/components/painel/caixa/CashSessionBar";
 import { CashHistory } from "@/components/painel/caixa/CashHistory";
@@ -39,7 +39,7 @@ export default async function CaixaPage(props: PageProps<"/painel/caixa">) {
   const wanted = typeof params.sessao === "string" && UUID.test(params.sessao) ? params.sessao : null;
   const detailRow = membership?.role === "OWNER" && wanted ? history.find((h) => h.id === wanted) ?? null : null;
   const detail = detailRow
-    ? { sales: await getCashSessionSales(supabase, detailRow.id), movements: await getCashMovementsForSession(supabase, detailRow.id) }
+    ? { sales: await getCashSessionSales(supabase, detailRow.id), movements: await getCashMovementsForSession(supabase, detailRow.id), totals: await getCashSessionTotals(supabase, detailRow.id) }
     : null;
   const movements = cashSession ? await getCashMovements(supabase) : { available: false, rows: [] };
 
@@ -78,7 +78,7 @@ export default async function CaixaPage(props: PageProps<"/painel/caixa">) {
       />
 
       {detailRow && detail?.sales.available && (
-        <CashSessionDetail session={detailRow} sales={detail.sales.sales} movements={detail.movements.rows} />
+        <CashSessionDetail session={detailRow} sales={detail.sales.sales} movements={detail.movements.rows} totals={detail.totals} />
       )}
 
       <CashHistory rows={history} />
