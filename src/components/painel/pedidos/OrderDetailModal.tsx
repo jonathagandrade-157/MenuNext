@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/ui/Badge";
 import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/checkout";
 import { buildOrderTicketHtml } from "@/lib/orderTicket";
 import { discountLines } from "@/lib/promotions";
+import { CourierSection } from "./CourierSection";
 import { buildOrderNoticeText, buildTrackingUrl, buildWhatsAppLink } from "@/lib/whatsappNotify";
 import {
   CANCEL_REASONS,
@@ -274,6 +275,7 @@ export function OrderDetailModal({
                 </p>
               )}
             </div>
+            {order.fulfillment_type === "delivery" && canCancel && <CourierSection key={order.id} order={order} />}
           </section>
 
           {order.observation && (

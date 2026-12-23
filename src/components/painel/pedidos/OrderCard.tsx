@@ -59,6 +59,8 @@ export function OrderCard({
           </span>
         </div>
 
+        {order.courier_name && <p className="mt-1 text-[11px] font-semibold text-graphite">Entregador: {order.courier_name}</p>}
+
         {order.scheduled_for && (
           <p className="mt-1.5 inline-block rounded-full bg-amber/15 px-2 py-0.5 text-label-sm font-bold text-graphite">
             Retirar {formatScheduled(order.scheduled_for)}

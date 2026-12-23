@@ -56,6 +56,8 @@ const OTHER_GUARDS: Record<string, string> = {
   "scheduleOrder.ts": "retirada agendada: público, com limites e anti-robô; janela e capacidade são conferidas no banco",
   "loyaltyStatus.ts": "fidelidade: público, exige o código aleatório do aparelho, com limite por IP",
   "review.ts": "avaliação: público, pelo link do pedido concluído, com limite por IP; o banco garante uma por pedido",
+  "courier.ts": "equipe: atribuir entregador; assign_courier confere o vínculo com a loja",
+  "courierLink.ts": "entregador: público, exige o código do link temporário, com limite por IP",
   "couponValidate.ts": "validação pública de cupom no checkout",
   "delivery-quote.ts": "cotação pública de entrega no checkout",
   "legalAcceptance.ts": "reaceite dos termos: cada usuário logado grava só o próprio aceite nos metadados",
