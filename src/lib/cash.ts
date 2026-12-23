@@ -303,3 +303,17 @@ export async function getCashMovementsForSession(supabase: SupabaseClient, sessi
   if (error) throw error;
   return { available: true, rows: ((data as Row[] | null) ?? []).map(parseCashMovement) };
 }
+
+export type CashSessionTotals = { orders: number; total: number; cash: number; pix: number; card: number };
+
+/** Totais da sessão: os congelados, se fechada. Nulo quando o banco não tem a função (sem a migration). */
+export async function getCashSessionTotals(supabase: SupabaseClient, sessionId: string): Promise<CashSessionTotals | null> {
+  const { data, error } = await supabase.rpc("cash_session_totals", { p_session: sessionId });
+  if (error) {
+    if (isMissingRpc(error)) return null;
+    throw error;
+  }
+  const row = (data as Row[] | null)?.[0];
+  if (!row) return null;
+  return { orders: num(row.orders_count), total: num(row.total_sales), cash: num(row.cash_sales), pix: num(row.pix_sales), card: num(row.card_sales) };
+}
