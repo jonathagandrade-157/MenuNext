@@ -91,12 +91,22 @@ export function computeLiveQueue(activeStatuses: OrderStatus[]): LiveQueue {
 // ---------------------------------------------------------------------------
 // Margem estimada
 // ---------------------------------------------------------------------------
-export type EstimatedMargin = { revenue: number; cost: number; marginPercent: number };
+export type EstimatedMargin = {
+  /** Faturamento só dos itens COM custo — é a base da margem. */
+  revenue: number;
+  cost: number;
+  marginPercent: number;
+  /** JON-212: o que ficou de fora por não ter custo cadastrado. */
+  uncostedRevenue: number;
+  uncostedProducts: string[];
+};
 
 /** null quando nenhum item vendido hoje tem produto com custo cadastrado —
  * a UI deve mostrar "cadastre o custo dos produtos" em vez de uma margem
- * falsa de 100%. Custo é o CADASTRADO ATUAL do produto (order_items não
- * guarda snapshot de custo) — é uma estimativa, rotulada como tal na UI. */
+ * falsa de 100%. Item sem custo fica FORA da conta (não entra como se custasse
+ * zero) e é listado. Custo é o CADASTRADO ATUAL do produto (order_items não
+ * guarda snapshot de custo) — é uma estimativa, rotulada como tal na UI.
+ * Regras completas em docs/operacao/margem.md. */
 export function computeEstimatedMargin(
   todayItems: BestSellerOrderItemRow[],
   productCostById: Map<string, number>
@@ -104,18 +114,29 @@ export function computeEstimatedMargin(
   let revenue = 0;
   let cost = 0;
   let hasAnyCost = false;
+  let uncostedRevenue = 0;
+  const uncosted = new Set<string>();
 
   for (const item of todayItems) {
-    revenue += item.subtotal;
     const unitCost = item.product_id ? productCostById.get(item.product_id) : undefined;
-    if (unitCost !== undefined) {
-      hasAnyCost = true;
-      cost += unitCost * item.quantity;
+    if (unitCost === undefined) {
+      uncostedRevenue += item.subtotal;
+      uncosted.add(item.product_name);
+      continue;
     }
+    hasAnyCost = true;
+    revenue += item.subtotal;
+    cost += unitCost * item.quantity;
   }
 
   if (!hasAnyCost) return null;
-  return { revenue, cost, marginPercent: revenue > 0 ? ((revenue - cost) / revenue) * 100 : 0 };
+  return {
+    revenue,
+    cost,
+    marginPercent: revenue > 0 ? ((revenue - cost) / revenue) * 100 : 0,
+    uncostedRevenue,
+    uncostedProducts: [...uncosted].sort((a, b) => a.localeCompare(b)),
+  };
 }
 
 // ---------------------------------------------------------------------------

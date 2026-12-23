@@ -82,7 +82,7 @@ export default async function PainelDashboardPage() {
   const hourlyMovement = computeHourlyMovement(todayOrders);
   const liveQueue = computeLiveQueue(activeStatuses);
   const margin = computeEstimatedMargin(
-    todayOrders.flatMap((o) => o.order_items),
+    todayOrders.filter((o) => o.status !== "cancelled").flatMap((o) => o.order_items),
     productCostById
   );
   const bestSellersToday = computeBestSellersToday(todayOrders);
