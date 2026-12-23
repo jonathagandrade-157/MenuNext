@@ -4,7 +4,8 @@ import type { PaymentSplit } from "@/lib/dashboard";
 const LABELS: Record<keyof PaymentSplit, string> = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Mesa (conta aberta)", ifood: "Pago no iFood" };
 
 export function PaymentSplitCard({ split }: { split: PaymentSplit }) {
-  const total = split.pix.count + split.cash.count + split.card.count + split.tab.count;
+  // Soma todas as formas: deixar uma de fora esvazia o card ou passa de 100%.
+  const total = Object.values(split).reduce((sum, method) => sum + method.count, 0);
 
   return (
     <Card className="p-5">
