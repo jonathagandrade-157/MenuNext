@@ -9,12 +9,14 @@ const h = vi.hoisted(() => ({
   mpConfigured: { value: false },
   mpGetPreapproval: vi.fn(),
   mpListPayments: vi.fn(),
+  alert: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({ rpc: h.adminRpc }),
   isAdminConfigured: () => h.adminConfigured.value,
 }));
+vi.mock("@/lib/billingAlert", () => ({ reportBillingFailure: h.alert }));
 vi.mock("@/lib/asaas", () => ({
   isAsaasConfigured: () => h.asaasConfigured.value,
   getAsaasSubscription: h.getSubscription,
@@ -106,6 +108,29 @@ describe("GET /api/cron/billing-reconcile — execução", () => {
     const body = await (await call(`Bearer ${SECRET}`)).json();
     expect(body).toMatchObject({ checked: 1, unavailable: 1, applied: 0 });
     expect(h.adminRpc.mock.calls.filter(([fn]) => fn !== "billing_list_reconcilable")).toHaveLength(0);
+  });
+});
+
+describe("GET /api/cron/billing-reconcile — alertas", () => {
+  it("tudo certo: nenhum alerta", async () => {
+    await call(`Bearer ${SECRET}`);
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+
+  it("falha ao listar, provedor fora e erro ao aplicar geram alerta só com contagens", async () => {
+    h.adminRpc.mockResolvedValueOnce({ data: null, error: { message: "detalhe interno" } });
+    await call(`Bearer ${SECRET}`);
+    expect(h.alert).toHaveBeenLastCalledWith("conciliacao", "list_failed", "error");
+
+    h.getSubscription.mockResolvedValueOnce({ ok: false, reason: "request_failed", httpStatus: 503 });
+    await call(`Bearer ${SECRET}`);
+    expect(h.alert).toHaveBeenLastCalledWith("conciliacao", "provider_unavailable", "warning", { checked: 1, unavailable: 1 });
+
+    h.adminRpc.mockImplementation(async (fn: string) =>
+      fn === "billing_list_reconcilable" ? { data: [row], error: null } : { data: null, error: { message: "detalhe interno" } });
+    await call(`Bearer ${SECRET}`);
+    expect(h.alert).toHaveBeenCalledWith("conciliacao", "errors", "error", expect.objectContaining({ checked: 1 }));
+    expect(JSON.stringify(h.alert.mock.calls)).not.toMatch(/detalhe|sub_1/);
   });
 });
 

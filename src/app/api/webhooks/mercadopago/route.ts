@@ -17,6 +17,9 @@ import {
   isMercadoPagoConfigured,
 } from "@/lib/mercadopago";
 import { handleMercadoPagoWebhook } from "@/lib/mercadopagoWebhookHandler";
+import { reportWebhookOutcome } from "@/lib/billingAlert";
+import { readJsonLimited } from "@/lib/readBodyLimited";
+import { BILLING_WEBHOOK_MAX_BODY } from "@/lib/webhookLimits";
 
 export async function POST(request: Request) {
   // Sem a chave de servidor do Supabase nada pode ser aplicado: falha fechado.
@@ -31,7 +34,7 @@ export async function POST(request: Request) {
       xRequestId: request.headers.get("x-request-id"),
       dataId: query.get("data.id"),
       topic: query.get("type") ?? query.get("topic"),
-      readBody: () => request.json(),
+      readBody: () => readJsonLimited(request, BILLING_WEBHOOK_MAX_BODY),
     },
     {
       rpc: (fn, args) => createAdminClient().rpc(fn, args),
@@ -41,5 +44,7 @@ export async function POST(request: Request) {
       apiConfigured: isMercadoPagoConfigured(),
     }
   );
+  // Sem limite por IP: a assinatura é conferida na memória, sem custo de banco ou de API.
+  reportWebhookOutcome("webhook-mercadopago", result);
   return NextResponse.json(result.body, { status: result.status });
 }

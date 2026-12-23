@@ -6,7 +6,7 @@
  *  1. Token do header `asaas-access-token` obrigatório e conferido pelo BANCO
  *     (comparação por digest) ANTES de qualquer outra coisa: quem não tem o
  *     token não faz o servidor ler payload, chamar o Asaas nem tocar em dados.
- *  2. Payload ilegível -> 400; evento que não interessa -> 200 (ignorado).
+ *  2. Payload ilegível -> 400; grande demais -> 413; evento que não interessa -> 200 (ignorado).
  *  3. Evento de CONFIRMAÇÃO (PAYMENT_CONFIRMED/RECEIVED) só vale se a API
  *     autenticada do Asaas concordar que a cobrança está paga, é da mesma
  *     assinatura e do mesmo cliente. Os valores aplicados vêm da API, não do
@@ -20,6 +20,7 @@
 import type { AsaasPaymentDetail, AsaasResult } from "./asaas";
 import { parseAsaasWebhook, type AsaasWebhookBody } from "./asaasWebhook";
 import { dateOnly, verifyAsaasPaymentForEvent } from "./billingVerify";
+import { BodyTooLargeError } from "./readBodyLimited";
 
 export type WebhookDeps = {
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }>;
@@ -45,7 +46,8 @@ export async function handleAsaasWebhook(
   let body: AsaasWebhookBody;
   try {
     body = (await readBody()) as AsaasWebhookBody;
-  } catch {
+  } catch (e) {
+    if (e instanceof BodyTooLargeError) return { status: 413, body: { error: "too_large" } };
     return { status: 400, body: { error: "invalid_payload" } };
   }
 

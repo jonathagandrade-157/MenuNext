@@ -29,6 +29,7 @@ import {
   verifyMercadoPagoSignature,
   type MercadoPagoWebhookBody,
 } from "./mercadopagoWebhook";
+import { BodyTooLargeError } from "./readBodyLimited";
 
 export type MercadoPagoWebhookDeps = {
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }>;
@@ -89,7 +90,8 @@ export async function handleMercadoPagoWebhook(
   let body: MercadoPagoWebhookBody & { date_created?: unknown };
   try {
     body = (await request.readBody()) as MercadoPagoWebhookBody & { date_created?: unknown };
-  } catch {
+  } catch (e) {
+    if (e instanceof BodyTooLargeError) return { status: 413, body: { error: "too_large" } };
     return { status: 400, body: { error: "invalid_payload" } };
   }
 

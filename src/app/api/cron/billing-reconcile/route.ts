@@ -20,6 +20,7 @@ import { getAsaasSubscription, isAsaasConfigured, listAsaasSubscriptionPayments 
 import { reconcileBatch, type ReconcilableRow, type ReconcileSummary } from "@/lib/billingReconcile";
 import { isMercadoPagoConfigured, getMercadoPagoPreapproval, listMercadoPagoAuthorizedPayments } from "@/lib/mercadopago";
 import { reconcileMercadoPagoBatch } from "@/lib/mercadopagoReconcile";
+import { reportBillingFailure } from "@/lib/billingAlert";
 import { safeEqual } from "@/lib/safeEqual";
 
 export const maxDuration = 60;
@@ -45,6 +46,7 @@ export async function GET(request: Request) {
   const admin = createAdminClient();
   const list = await admin.rpc("billing_list_reconcilable", { p_limit: BATCH_SIZE, p_providers: providers });
   if (list.error) {
+    reportBillingFailure("conciliacao", "list_failed", "error");
     return NextResponse.json({ error: "list_failed" }, { status: 500 });
   }
 
@@ -70,5 +72,9 @@ export async function GET(request: Request) {
     notFound: asaas.notFound + mercadopago.notFound,
     errors: asaas.errors + mercadopago.errors,
   };
+  const { checked, errors, unavailable, notFound } = summary;
+  if (errors > 0) reportBillingFailure("conciliacao", "errors", "error", { checked, errors });
+  if (unavailable > 0) reportBillingFailure("conciliacao", "provider_unavailable", "warning", { checked, unavailable });
+  if (notFound > 0) reportBillingFailure("conciliacao", "remote_not_found", "warning", { checked, notFound });
   return NextResponse.json({ ok: true, ...summary });
 }

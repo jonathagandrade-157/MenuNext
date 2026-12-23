@@ -24,3 +24,10 @@ export function localRateLimitHit(bucket: string, rule: RateLimitRule, now = Dat
     ? { allowed: true, retryAfterSeconds: 0 }
     : { allowed: false, retryAfterSeconds: Math.ceil((entry.resetAt - now) / 1000) };
 }
+
+/** Consulta sem contar: o limite desse balde já foi atingido? Para contar só as FALHAS e barrar antes do trabalho caro. */
+export function localRateLimitReached(bucket: string, rule: RateLimitRule, now = Date.now()): RateLimitResult {
+  const entry = buckets.get(bucket);
+  if (!entry || entry.resetAt <= now || entry.count < rule.limit) return { allowed: true, retryAfterSeconds: 0 };
+  return { allowed: false, retryAfterSeconds: Math.ceil((entry.resetAt - now) / 1000) };
+}

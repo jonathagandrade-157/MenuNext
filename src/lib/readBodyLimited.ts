@@ -28,3 +28,18 @@ export async function readBodyLimited(request: Request, max: number): Promise<st
   }
   return new TextDecoder().decode(bytes);
 }
+
+/** O corpo passou do limite. As rotas respondem 413 em vez de 400. */
+export class BodyTooLargeError extends Error {
+  constructor() {
+    super("body_too_large");
+    this.name = "BodyTooLargeError";
+  }
+}
+
+/** JSON com tamanho limitado: lança BodyTooLargeError se passar de `max`, ou o erro do parse se for ilegível. */
+export async function readJsonLimited(request: Request, max: number): Promise<unknown> {
+  const raw = await readBodyLimited(request, max);
+  if (raw === null) throw new BodyTooLargeError();
+  return JSON.parse(raw);
+}

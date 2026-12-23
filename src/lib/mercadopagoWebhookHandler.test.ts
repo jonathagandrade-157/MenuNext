@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { BodyTooLargeError } from "./readBodyLimited";
 import { handleMercadoPagoWebhook, type MercadoPagoWebhookDeps, type MercadoPagoWebhookRequest } from "./mercadopagoWebhookHandler";
 import type { MercadoPagoAuthorizedPayment, MercadoPagoPreapproval, MercadoPagoResult } from "./mercadopago";
 import { buildMercadoPagoManifest, computeMercadoPagoSignature } from "./mercadopagoWebhook";
@@ -128,6 +129,20 @@ describe("corpo e eventos que não interessam", () => {
       deps
     );
     expect(res).toEqual({ status: 400, body: { error: "invalid_payload" } });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("corpo acima do limite: 413, sem consultar a API nem gravar", async () => {
+    const { deps, rpc } = makeDeps();
+    const res = await handleMercadoPagoWebhook(
+      signedRequest({
+        readBody: async () => {
+          throw new BodyTooLargeError();
+        },
+      }),
+      deps,
+    );
+    expect(res.status).toBe(413);
     expect(rpc).not.toHaveBeenCalled();
   });
 
