@@ -68,6 +68,11 @@ as $$
 begin
   update public.whatsapp_notices n set state = 'skipped'
    where n.state in ('pending', 'sending') and n.created_at < now() - interval '1 hour';
+  -- O pedido já saiu daquela etapa: mandar agora (1ª vez ou reenvio) só confundiria o cliente.
+  update public.whatsapp_notices n set state = 'skipped'
+    from public.orders o
+   where o.id = n.order_id and o.status::text <> n.status
+     and (n.state = 'pending' or (n.state = 'sending' and n.next_attempt_at <= now()));
   return query
   with due as (
     select n.id from public.whatsapp_notices n

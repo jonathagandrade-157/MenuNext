@@ -29,6 +29,7 @@ cliente acharia que vai receber mensagem.
 
 - Consentimento por pedido, com data (`orders.whatsapp_opt_in_at`). Sem ele nada entra na fila.
 - Um aviso por pedido e status; até 3 tentativas; aviso com mais de 1 hora é descartado.
+- Só sai o aviso do status atual: se o pedido já mudou de etapa, o anterior (inclusive reenvio) é descartado.
 - O envio roda depois da resposta: falha nunca trava o pedido, e o botão manual continua.
 - A fila não guarda telefone, e o telefone não vai para log.
 - `WHATSAPP_NOTICES_ORIGIN` define o endereço do link de acompanhamento (nunca o cabeçalho do visitante).
