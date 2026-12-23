@@ -50,7 +50,7 @@ returns text language sql immutable as $$
   select encode(sha256(convert_to(public.cart_phone(p_phone), 'UTF8')), 'hex');
 $$;
 
--- No máximo uma linha (logo, um lembrete) por telefone e loja a cada 24 horas.
+-- No máximo um lembrete por telefone e loja a cada 24 horas: conta a criação da linha E o envio.
 create or replace function public.save_cart_reminder(p_slug text, p_phone text)
 returns void language plpgsql security definer set search_path to 'public' as $$
 declare
@@ -64,7 +64,8 @@ begin
   if exists (select 1 from public.cart_optouts where restaurant_id = v_store and phone_hash = v_hash) then return; end if;
   perform pg_advisory_xact_lock(hashtextextended(v_store::text || v_hash, 0));
   select id into v_id from public.cart_reminders
-   where restaurant_id = v_store and phone_hash = v_hash and created_at > now() - interval '24 hours'
+   where restaurant_id = v_store and phone_hash = v_hash
+     and (created_at > now() - interval '24 hours' or reminded_at > now() - interval '24 hours')
    order by created_at desc limit 1;
   if v_id is null then
     insert into public.cart_reminders (restaurant_id, phone, phone_hash) values (v_store, v_phone, v_hash);

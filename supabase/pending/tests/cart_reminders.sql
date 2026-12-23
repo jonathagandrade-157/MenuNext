@@ -43,6 +43,14 @@ begin
   select count(*) into n from public.claim_cart_reminders(10);
   if n <> 0 or (select count(*) from public.cart_reminders) <> 1 then fails := fails || 'segundo lembrete'::text; end if;
 
+  total := total + 1;  -- linha com mais de 24h, mas lembrete recente: não nasce outra (nada de 2 lembretes em 24h)
+  update public.cart_reminders set created_at = now() - interval '25 hours', reminded_at = now() - interval '30 minutes' where token = tk;
+  perform public.save_cart_reminder('cr-loja-a', '11988880001');
+  select count(*) into n from public.cart_reminders;
+  if n <> 1 then fails := fails || ('lembrete novo em menos de 24h: ' || n); end if;
+  delete from public.cart_reminders where token <> tk;
+  update public.cart_reminders set created_at = now(), reminded_at = now() where token = tk;
+
   total := total + 1;  -- pediu depois do lembrete: recuperado
   insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, idempotency_key, status)
     values (r_a, 1, 'C1', '11988880001', 'pickup', 'card', 30, 30, 'cr-1', 'received');

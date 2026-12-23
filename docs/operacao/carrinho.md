@@ -15,6 +15,8 @@ Em `next dev`, o Next imprime os argumentos das ações no terminal, inclusive o
 sintéticos ou desligue com `logging.serverFunctions: false`.
 
 ## Antes de envio real
+- **Limpeza agendada é condição para ligar:** hoje o telefone vencido só é apagado quando há movimento no checkout. Em
+  loja parada ele passa das 24 h prometidas no texto de privacidade e no checkout.
 - Agendador (hoje só roda quando há movimento no checkout) e remetente oficial (ver `whatsapp.md`).
 - Confirmar o número (qualquer um pode digitar o telefone de outra pessoa).
 - Custo: referência de **R$ 0,32 por mensagem de marketing** no Brasil, de fonte de terceiro e **não conferida**
