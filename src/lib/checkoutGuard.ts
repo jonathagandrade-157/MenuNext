@@ -1,3 +1,4 @@
+import { ipLimitKey } from "@/lib/clientIp";
 import { checkRateLimit, hashIdentifier, type RateLimitOptions, type RateLimitRule } from "@/lib/rateLimit";
 
 /**
@@ -42,7 +43,7 @@ export function buildOrderLimits(input: { slug: string; ip: string; phone: strin
   if (!slug) return [];
   const specs: LimitSpec[] = [
     // o IP entra no balde só como hash (dado pessoal na menor forma possível; o balde expira em 1 dia)
-    { scope: "pedido:loja-ip", identifier: `${slug}:${hashIdentifier(input.ip)}`, rule: ORDER_LIMITS.storeIp },
+    { scope: "pedido:loja-ip", identifier: `${slug}:${hashIdentifier(ipLimitKey(input.ip))}`, rule: ORDER_LIMITS.storeIp },
     { scope: "pedido:loja", identifier: slug, rule: ORDER_LIMITS.store },
   ];
   const digits = phoneDigits(input.phone);

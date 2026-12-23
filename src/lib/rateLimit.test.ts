@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ipLimitKey } from "./clientIp";
 import { hashIdentifier, pickClientIp, tooManyAttemptsMessage } from "./rateLimit";
 
 describe("pickClientIp", () => {
@@ -20,6 +21,26 @@ describe("pickClientIp", () => {
     expect(pickClientIp("a".repeat(100), null)).toBe("unknown");
     expect(pickClientIp(null, null)).toBe("unknown");
     expect(pickClientIp("", "")).toBe("unknown");
+  });
+});
+
+describe("ipLimitKey", () => {
+  it("IPv4 fica igual, inclusive escrito como IPv6", () => {
+    expect(ipLimitKey("203.0.113.7")).toBe("203.0.113.7");
+    expect(ipLimitKey("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(ipLimitKey("unknown")).toBe("unknown");
+  });
+
+  it("trocar de endereço dentro do mesmo bloco IPv6 não zera o limite", () => {
+    const key = ipLimitKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd");
+    expect(ipLimitKey("2001:db8:1:2::1")).toBe(key);
+    expect(ipLimitKey("2001:0DB8:0001:0002:0:0:0:9")).toBe(key);
+  });
+
+  it("blocos diferentes contam separado", () => {
+    expect(ipLimitKey("2001:db8:1:3::1")).not.toBe(ipLimitKey("2001:db8:1:2::1"));
+    expect(ipLimitKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(ipLimitKey("::1")).toBe("0:0:0:0::/64");
   });
 });
 

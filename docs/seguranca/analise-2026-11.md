@@ -24,6 +24,7 @@ O laboratório confirma que, no estado atual das migrations, `anon` e `authentic
 *Correção pronta e testada só em sintético:* #6 (aplicativo) → migration 1 (guarda de rajada) → migration 2 (revoga o acesso público). **Bloqueada por homologação.** Enquanto isso, o único freio é a validação interna das próprias funções e a idempotência.
 
 **A2. Os limites de tentativas dependem de `SUPABASE_SERVICE_ROLE_KEY` e falham aberto.**
+*Atualização (JON-120):* sem o contador, pedido, cupom, avaliação, cadastro, pedido de nova senha e frete por distância **recusam**; login e gravação da nova senha contam na memória da instância (proteção parcial: cada instância conta a sua). Só leituras públicas e ações protegidas por código aleatório ainda liberam. IPv6 passou a contar por bloco /64. **Continua em aberto:** chamar o Supabase Auth direto com a chave pública não passa por estes limites; dependem dos limites e do CAPTCHA do próprio Supabase (JON-123).
 Sem a variável (ou com o contador fora do ar) login, cadastro, recuperação de senha, cupom e frete ficam **sem limite**, em silêncio (só um `console.error`). *Ação:* confirmar a variável na Vercel; avaliar falhar fechado para login/cadastro/recuperação (hoje a escolha foi priorizar disponibilidade da loja).
 
 ### Média

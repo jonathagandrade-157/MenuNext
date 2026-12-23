@@ -7,7 +7,7 @@ import type { AuthActionState } from "@/lib/form-state";
 import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 import { PASSWORD_MIN_LENGTH, validatePassword } from "@/lib/password";
 import { safeNextPath } from "@/lib/safeRedirect";
-import { checkIpRateLimit, checkRateLimit, hashIdentifier, tooManyAttemptsMessage } from "@/lib/rateLimit";
+import { checkIpRateLimit, checkRateLimit, hashIdentifier, limitDeniedMessage, LOGIN_LIMIT_OPTIONS, SENSITIVE_LIMIT_OPTIONS } from "@/lib/rateLimit";
 import { callPublicRpc } from "@/lib/publicRpc";
 import { humanCheckError } from "@/lib/humanCheck";
 
@@ -67,8 +67,8 @@ export async function signUpAction(
   const termsAccepted = formData.get("terms") === "on";
 
   // Freia criação de contas em massa (cada conta ganha um teste grátis de 30 dias).
-  const signupLimit = await checkIpRateLimit("cadastro:ip", { limit: 5, windowSeconds: 600 });
-  if (!signupLimit.allowed) return { status: "error", message: tooManyAttemptsMessage(signupLimit.retryAfterSeconds) };
+  const signupLimit = await checkIpRateLimit("cadastro:ip", { limit: 5, windowSeconds: 600 }, SENSITIVE_LIMIT_OPTIONS);
+  if (!signupLimit.allowed) return { status: "error", message: limitDeniedMessage(signupLimit) };
   const signupHuman = await humanCheckError(formData, "cadastro");
   if (signupHuman) return { status: "error", message: signupHuman };
 
@@ -154,12 +154,12 @@ export async function signInAction(
   }
 
   // Freia adivinhação de senha: por IP (1 pessoa tentando muitas contas) e por conta (muitos IPs numa conta).
-  const byIp = await checkIpRateLimit("login:ip", { limit: 10, windowSeconds: 60 });
-  if (!byIp.allowed) return { status: "error", message: tooManyAttemptsMessage(byIp.retryAfterSeconds) };
+  const byIp = await checkIpRateLimit("login:ip", { limit: 10, windowSeconds: 60 }, LOGIN_LIMIT_OPTIONS);
+  if (!byIp.allowed) return { status: "error", message: limitDeniedMessage(byIp) };
   const loginHuman = await humanCheckError(formData, "login");
   if (loginHuman) return { status: "error", message: loginHuman };
-  const byAccount = await checkRateLimit("login:conta", hashIdentifier(email), { limit: 10, windowSeconds: 600 });
-  if (!byAccount.allowed) return { status: "error", message: tooManyAttemptsMessage(byAccount.retryAfterSeconds) };
+  const byAccount = await checkRateLimit("login:conta", hashIdentifier(email), { limit: 10, windowSeconds: 600 }, LOGIN_LIMIT_OPTIONS);
+  if (!byAccount.allowed) return { status: "error", message: limitDeniedMessage(byAccount) };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });

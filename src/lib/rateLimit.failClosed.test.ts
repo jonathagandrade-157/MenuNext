@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// F05: o contador de tentativas falha ABERTO por padrão (login, prévia) e FECHADO quando o chamador pede
-// (pedido público, cupom). Aqui o cliente de servidor é simulado; o contador real é testado em rate_limits.sql.
+// F05: o contador de tentativas falha ABERTO por padrão (leituras públicas) e FECHADO quando o chamador pede
+// (pedido, cupom, cadastro, nova senha, frete); o login usa um contador local. Aqui o cliente de servidor é simulado; o contador real é testado em rate_limits.sql.
 const h = vi.hoisted(() => ({ configured: true, rpc: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -45,6 +45,13 @@ describe("checkRateLimit", () => {
         retryAfterSeconds: 0,
         unavailable: true,
       });
+    });
+
+    it(`${name}: localFallback conta na instância e recusa ao estourar`, async () => {
+      arrange();
+      const hit = () => checkRateLimit("local", name, rule, { localFallback: true });
+      for (let i = 0; i < rule.limit; i++) expect(await hit()).toEqual({ allowed: true, retryAfterSeconds: 0 });
+      expect(await hit()).toMatchObject({ allowed: false });
     });
   }
 });

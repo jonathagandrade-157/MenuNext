@@ -11,7 +11,7 @@ import {
   friendlyUpdatePasswordError,
   isPlausibleEmail,
 } from "@/lib/passwordReset";
-import { checkIpRateLimit, checkRateLimit, hashIdentifier, tooManyAttemptsMessage } from "@/lib/rateLimit";
+import { checkIpRateLimit, checkRateLimit, hashIdentifier, limitDeniedMessage, LOGIN_LIMIT_OPTIONS, SENSITIVE_LIMIT_OPTIONS } from "@/lib/rateLimit";
 import { getRequestOrigin } from "@/lib/site-url";
 import { resolvePostAuthPath } from "@/lib/tenant";
 
@@ -32,12 +32,12 @@ export async function requestPasswordResetAction(
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   if (!isPlausibleEmail(email)) return { status: "error", message: "Informe um e-mail válido." };
 
-  const byIp = await checkIpRateLimit("recuperar:ip", { limit: 5, windowSeconds: 600 });
-  if (!byIp.allowed) return { status: "error", message: tooManyAttemptsMessage(byIp.retryAfterSeconds) };
+  const byIp = await checkIpRateLimit("recuperar:ip", { limit: 5, windowSeconds: 600 }, SENSITIVE_LIMIT_OPTIONS);
+  if (!byIp.allowed) return { status: "error", message: limitDeniedMessage(byIp) };
   const human = await humanCheckError(formData, "recuperar");
   if (human) return { status: "error", message: human };
-  const byEmail = await checkRateLimit("recuperar:conta", hashIdentifier(email), { limit: 3, windowSeconds: 600 });
-  if (!byEmail.allowed) return { status: "error", message: tooManyAttemptsMessage(byEmail.retryAfterSeconds) };
+  const byEmail = await checkRateLimit("recuperar:conta", hashIdentifier(email), { limit: 3, windowSeconds: 600 }, SENSITIVE_LIMIT_OPTIONS);
+  if (!byEmail.allowed) return { status: "error", message: limitDeniedMessage(byEmail) };
 
   const supabase = await createClient();
   const origin = await getRequestOrigin();
@@ -74,8 +74,8 @@ export async function updatePasswordAction(
     return { status: "error", message: "Este link expirou. Peça um novo link de redefinição." };
   }
 
-  const byIp = await checkIpRateLimit("redefinir:ip", { limit: 10, windowSeconds: 600 });
-  if (!byIp.allowed) return { status: "error", message: tooManyAttemptsMessage(byIp.retryAfterSeconds) };
+  const byIp = await checkIpRateLimit("redefinir:ip", { limit: 10, windowSeconds: 600 }, LOGIN_LIMIT_OPTIONS);
+  if (!byIp.allowed) return { status: "error", message: limitDeniedMessage(byIp) };
 
   const check = validatePassword(password, { email: user.email ?? undefined });
   if (!check.ok) return { status: "error", message: check.error };
