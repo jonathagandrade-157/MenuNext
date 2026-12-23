@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { trackFunnel } from "@/lib/funnelClient";
 import { ArrowLeft } from "lucide-react";
 import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { useBag } from "@/contexts/BagContext";
@@ -87,12 +88,14 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
     });
     if (captchaOn) setCaptchaAttempt((n) => n + 1);
     if (result.status === "error") {
+      trackFunnel(slug, "failure");
       setError(result.message);
       setLoading(false);
       refresh();
       router.refresh(); // vagas atualizadas
       return;
     }
+    trackFunnel(slug, "order");
     setSent(true);
     clearBag();
     router.push(`/loja/${slug}/pedido/${result.publicId}`);

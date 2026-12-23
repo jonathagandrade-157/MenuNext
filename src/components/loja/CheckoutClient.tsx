@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useBag } from "@/contexts/BagContext";
 import { submitOrderAction } from "@/lib/actions/orders";
+import { isOutOfAreaMessage } from "@/lib/funnel";
+import { trackFunnel } from "@/lib/funnelClient";
 import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { getDeliveryQuoteAction } from "@/lib/actions/delivery-quote";
 import { validateCouponAction } from "@/lib/actions/couponValidate";
@@ -237,6 +239,7 @@ export function CheckoutClient({
       if (result.status === "error") {
         setQuote(null);
         setQuoteError(result.message);
+        if (isOutOfAreaMessage(result.message)) trackFunnel(slug, "out_of_area");
         return;
       }
       setQuote({ distanceKm: result.distanceKm, fee: result.fee });
@@ -364,12 +367,14 @@ export function CheckoutClient({
     if (captchaOn) setCaptchaAttempt((n) => n + 1); // o token foi gasto (com sucesso ou não): pede outro
 
     if (result.status === "error") {
+      trackFunnel(slug, isOutOfAreaMessage(result.message) ? "out_of_area" : "failure");
       setErrorMessage(result.message);
       setLoading(false);
       refreshAvailability(); // se foi item que acabou, o aviso diz qual
       return;
     }
 
+    trackFunnel(slug, "order");
     setRedirecting(true);
     try {
       window.sessionStorage.removeItem(idempotencyStorageKey(slug));

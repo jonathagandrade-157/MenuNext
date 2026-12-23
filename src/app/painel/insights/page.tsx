@@ -6,6 +6,8 @@ import {
   computePeakInsight,
   getInsightOrders,
 } from "@/lib/insights";
+import { FunnelCard } from "@/components/painel/insights/FunnelCard";
+import { getOrderFunnel } from "@/lib/funnelData";
 import { PeakCard } from "@/components/painel/insights/PeakCard";
 import { MarginInsightCard } from "@/components/painel/insights/MarginInsightCard";
 import { ComboSuggestionsCard } from "@/components/painel/insights/ComboSuggestionsCard";
@@ -14,7 +16,8 @@ import { ComboSuggestionsCard } from "@/components/painel/insights/ComboSuggesti
 export default async function InsightsPage() {
   const { supabase, restaurant } = await requireOwnerPage();
 
-  const [orders, products, combos] = await Promise.all([
+  const [funnel, orders, products, combos] = await Promise.all([
+    getOrderFunnel(restaurant.id),
     getInsightOrders(supabase, restaurant.id),
     getProducts(supabase, restaurant.id),
     getCombosWithItems(supabase, restaurant.id),
@@ -33,6 +36,7 @@ export default async function InsightsPage() {
         </p>
       </div>
 
+      {funnel && <FunnelCard funnel={funnel} />}
       <PeakCard peak={peak} />
       <MarginInsightCard insight={margin} />
       <ComboSuggestionsCard suggestions={comboSuggestions} />

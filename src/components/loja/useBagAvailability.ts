@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getBagAvailabilityAction } from "@/lib/actions/bagAvailability";
+import { trackFunnel } from "@/lib/funnelClient";
 import { findBagProblems, type BagAvailability, type BagItem, type BagItemProblem } from "@/lib/bag";
 
 /** Confere a sacola quando os itens mudam, quando o cliente volta para a aba e sempre que `refresh` for chamado. */
@@ -45,5 +46,9 @@ export function useBagAvailability(slug: string, items: BagItem[]): { problems: 
     () => (availability && availability.wanted === wanted ? findBagProblems(items, availability.value) : []),
     [availability, wanted, items]
   );
+  useEffect(() => {
+    if (problems.length > 0) trackFunnel(slug, "unavailable");
+  }, [slug, problems.length]);
+
   return { problems, refresh };
 }
