@@ -194,6 +194,8 @@ export type Order = {
   /** JON-201: prazo prometido ao criar o pedido online; ausente antes da migration e no balcão. */
   promised_min_minutes?: number | null;
   promised_max_minutes?: number | null;
+  /** JON-214: estado do pagamento online (nulo enquanto não houver provedor). */
+  online_payment_status?: string | null;
   /** JON-211: estações que já marcaram a sua parte. */
   stations_done?: string[];
   /** JON-209: entregador atribuído (só entrega). */
