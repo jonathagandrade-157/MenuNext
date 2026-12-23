@@ -9,6 +9,7 @@ import { resolveDeliveryDistanceForOrder } from "@/lib/actions/delivery-quote";
 import { checkIpRateLimit, getClientIp, limitDeniedMessage } from "@/lib/rateLimit";
 import { CHECKOUT_LIMIT_OPTIONS, ORDER_LIMITS, buildOrderLimits, enforceLimits } from "@/lib/checkoutGuard";
 import { callPublicRpc } from "@/lib/publicRpc";
+import { dispatchCartRemindersSoon } from "@/lib/cartReminders";
 import { dispatchWhatsAppSoon, whatsappNoticesEnabled } from "@/lib/whatsappNotices";
 import { isValidOrderShape } from "@/lib/checkoutInput";
 import { humanTokenError } from "@/lib/humanCheck";
@@ -137,6 +138,8 @@ export async function submitOrderAction(input: SubmitOrderInput): Promise<Submit
     await callPublicRpc("set_whatsapp_opt_in", { p_public_id: row.public_id });
     dispatchWhatsAppSoon();
   }
+
+  dispatchCartRemindersSoon(); // JON-216
 
   return { status: "success", publicId: row.public_id, orderNumber: row.order_number };
 }

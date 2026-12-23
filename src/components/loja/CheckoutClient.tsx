@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useBag } from "@/contexts/BagContext";
 import { submitOrderAction } from "@/lib/actions/orders";
+import { setCartReminderAction } from "@/lib/actions/cartReminder";
+import { normalizeBrazilPhone } from "@/lib/whatsappNotify";
 import { isOutOfAreaMessage } from "@/lib/funnel";
 import { trackFunnel } from "@/lib/funnelClient";
 import { TurnstileWidget } from "@/components/security/TurnstileWidget";
@@ -82,6 +84,7 @@ export function CheckoutClient({
   paymentCard,
   loyaltyRule = null,
   whatsappNotices = false,
+  cartReminders = false,
 }: {
   slug: string;
   estimatedMin: number | null;
@@ -98,6 +101,8 @@ export function CheckoutClient({
   loyaltyRule?: LoyaltyStatus | null;
   /** JON-215: avisos automáticos ligados (hoje só simulados). */
   whatsappNotices?: boolean;
+  /** JON-216: lembrete de carrinho ligado (hoje só simulado). */
+  cartReminders?: boolean;
 }) {
   const router = useRouter();
   // O prazo pode mudar com o checkout aberto (pico ligado ou expirado): confere de tempos em tempos.
@@ -149,6 +154,22 @@ export function CheckoutClient({
   const captchaOn = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
+  const [cartConsent, setCartConsent] = useState(false);
+  const remindedPhone = useRef<string | null>(null);
+
+  // JON-216: só guarda o telefone depois de marcado; desmarcar (ou trocar o número) apaga o anterior.
+  useEffect(() => {
+    if (!cartReminders) return;
+    const phone = cartConsent ? normalizeBrazilPhone(customerPhone) : null;
+    if (phone === remindedPhone.current) return;
+    const timer = setTimeout(() => {
+      const previous = remindedPhone.current;
+      remindedPhone.current = phone;
+      if (previous) void setCartReminderAction(slug, previous, false);
+      if (phone) void setCartReminderAction(slug, phone, true);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [cartReminders, cartConsent, customerPhone, slug]);
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
 
   // Cupom de desconto (área "Marketing" do redesign) — preview sem efeito
@@ -589,6 +610,18 @@ export function CheckoutClient({
               <span>
                 Quero receber avisos deste pedido por WhatsApp
                 <span className="block text-body-sm text-text-muted">Opcional. Vale só para este pedido.</span>
+              </span>
+            </label>
+          </section>
+        )}
+
+        {cartReminders && (
+          <section className={SECTION_CARD}>
+            <label className="flex items-start gap-3 text-body-md text-graphite">
+              <input type="checkbox" checked={cartConsent} onChange={(e) => setCartConsent(e.target.checked)} className="mt-1 h-5 w-5 accent-primary" />
+              <span>
+                Se eu não concluir, podem me lembrar uma vez por WhatsApp
+                <span className="block text-body-sm text-text-muted">Opcional. Seu telefone é guardado por até 24 horas para isso.</span>
               </span>
             </label>
           </section>

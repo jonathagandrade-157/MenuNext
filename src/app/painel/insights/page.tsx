@@ -6,6 +6,8 @@ import {
   computePeakInsight,
   getInsightOrders,
 } from "@/lib/insights";
+import { CartReminderCard } from "@/components/painel/insights/CartReminderCard";
+import { cartRemindersEnabled } from "@/lib/cartReminders";
 import { FunnelCard } from "@/components/painel/insights/FunnelCard";
 import { getOrderFunnel } from "@/lib/funnelData";
 import { PeakCard } from "@/components/painel/insights/PeakCard";
@@ -23,6 +25,11 @@ export default async function InsightsPage() {
     getCombosWithItems(supabase, restaurant.id),
   ]);
 
+  // JON-216: só consulta com os lembretes ligados.
+  const reminders = cartRemindersEnabled()
+    ? (((await supabase.rpc("get_cart_reminder_stats", { p_restaurant_id: restaurant.id })).data?.[0] as { sent: number; recovered: number } | undefined) ?? null)
+    : null;
+
   const peak = computePeakInsight(orders);
   const margin = computeMarginInsight(orders, products);
   const comboSuggestions = computeComboSuggestions(orders, products, combos);
@@ -37,6 +44,7 @@ export default async function InsightsPage() {
       </div>
 
       {funnel && <FunnelCard funnel={funnel} />}
+      {reminders && <CartReminderCard sent={Number(reminders.sent)} recovered={Number(reminders.recovered)} />}
       <PeakCard peak={peak} />
       <MarginInsightCard insight={margin} />
       <ComboSuggestionsCard suggestions={comboSuggestions} />
