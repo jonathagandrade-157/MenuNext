@@ -2,6 +2,7 @@
 
 import { friendlyCourierError, isUuid } from "@/lib/courier";
 import { callPublicRpc } from "@/lib/publicRpc";
+import { dispatchWhatsAppSoon } from "@/lib/whatsappNotices";
 import { checkIpRateLimit, limitDeniedMessage } from "@/lib/rateLimit";
 
 export type CourierAdvanceResult = { ok: true } | { ok: false; error: string };
@@ -14,5 +15,6 @@ export async function courierAdvanceAction(token: string, orderId: string, expec
   const limit = await checkIpRateLimit("entregador:ip", { limit: 60, windowSeconds: 60 });
   if (!limit.allowed) return { ok: false, error: limitDeniedMessage(limit) };
   const { error } = await callPublicRpc("courier_advance", { p_token: token, p_order_id: orderId, p_expected_status: expectedStatus });
+  if (!error) dispatchWhatsAppSoon(); // JON-215
   return error ? { ok: false, error: friendlyCourierError(error.message) } : { ok: true };
 }
