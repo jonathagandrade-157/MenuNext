@@ -26,7 +26,28 @@ Quais migrations de `supabase/migrations/` já estão em produção não foi con
 
 ## Rollback
 
-Cada pendente descreve o rollback no cabeçalho, em texto. **Não há scripts e os rollbacks não foram ensaiados**, exceto o de `20261224000000` (reaplicar `20261106000000`). #13 e #18 não têm rollback escrito. Antes de produção: backup confirmado (JON-117) e rollback ensaiado em homologação (JON-116).
+Cada pendente tem um script em `supabase/pending/rollback/`, gerado e conferido por `scripts/homologacao/rollback.mjs`:
+
+```
+node scripts/homologacao/rollback.mjs conferir   # apaga o banco LOCAL; desfaz as pendentes uma a uma e compara o pg_dump
+```
+
+Ensaiado só no banco local: schema `public` idêntico em cada passo, e pendentes reaplicadas em seguida. Não cobre #16/#27 e não há rollback das migrations #13/#18 em `supabase/migrations/`.
+
+Antes de desfazer em um ambiente com dados:
+
+1. Backup confirmado (JON-117) e aplicativo de volta à versão anterior.
+2. **Concluir ou cancelar os pedidos de iFood e de mesa.** Eles são preservados, mas depois do rollback não aceitam nem mudança de status. A consulta abaixo precisa voltar vazia:
+
+```sql
+select order_number, status from public.orders
+ where (fulfillment_type = 'dine_in' or payment_method in ('tab', 'ifood') or channel is not null)
+   and status not in ('delivered', 'picked_up', 'cancelled');
+```
+
+3. Aplicar os `.down.sql` na ordem **inversa** dos nomes, cada um numa transação.
+
+Os dados das tabelas e colunas novas são apagados; o cabeçalho de cada script lista quais. Restrições que os dados já não cumprem ficam `NOT VALID`, com aviso.
 
 ## Obrigatório para o MVP x opcional
 
