@@ -34,6 +34,8 @@ assinatura do MenuNext, não o pedido do cliente.
 - Decidir se o pedido só entra na cozinha depois de pago (recomendado) e o que fazer com pago de pedido cancelado.
 - Estorno parcial e contestação (hoje caem em `amount_mismatch`, para conferência manual).
 
+- Permitir nova tentativa depois de `expired`/`declined`: hoje há um só pagamento por pedido (`order_id` único).
+
 ## Decisões e cadastros do dono
 1. Provedor e tarifas. 2. Cada loja abre conta própria e autoriza? 3. Quem responde por estorno e contestação.
 4. Autorizar um sandbox. 5. Texto de privacidade e termos para pagamento online.
