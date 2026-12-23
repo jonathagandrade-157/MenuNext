@@ -37,7 +37,7 @@ export function parseStatusEnv(text) {
   return out;
 }
 
-function localEnv() {
+export function localEnv() {
   let text;
   try {
     text = execFileSync("supabase", ["status", "-o", "env"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
