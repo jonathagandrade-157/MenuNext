@@ -4,6 +4,7 @@ import {
   CUSTOMER_NAME_MAX_LENGTH,
   buildOrderItemsPayload,
   generateIdempotencyKey,
+  isDeliveryFeeToAgree,
   validateChangeFor,
   validateCheckoutObservation,
   validateCustomerName,
@@ -188,5 +189,13 @@ describe("generateIdempotencyKey", () => {
     const b = generateIdempotencyKey();
     expect(a).not.toBe(b);
     expect(a.length).toBeGreaterThan(0);
+  });
+});
+
+describe("isDeliveryFeeToAgree", () => {
+  it("loja sem taxa configurada: entrega a combinar, não grátis", () => {
+    expect(isDeliveryFeeToAgree(null, 0)).toBe(true);
+    expect(isDeliveryFeeToAgree(0, 0)).toBe(false); // taxa zero informada pela loja é grátis mesmo
+    expect(isDeliveryFeeToAgree(null, 7)).toBe(false); // veio de taxa por bairro
   });
 });

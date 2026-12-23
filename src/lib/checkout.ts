@@ -150,3 +150,9 @@ export function generateIdempotencyKey(): string {
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
+
+/** Loja que ainda não configurou a taxa (vitrine: "A combinar"): a entrega não é grátis, é combinada depois.
+ * `charged` é o valor no pedido; maior que zero significa que veio de uma taxa por bairro. */
+export function isDeliveryFeeToAgree(storeFee: number | null, charged: number): boolean {
+  return storeFee === null && charged === 0;
+}

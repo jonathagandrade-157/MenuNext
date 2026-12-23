@@ -125,7 +125,7 @@ export function DeliveryConfigForm({
                 <span className="block text-body-sm text-text-muted">
                   {geocodingConfigured
                     ? "Valor multiplicado pela distância até o cliente."
-                    : "Indisponível: requer configurar GOOGLE_MAPS_GEOCODING_API_KEY no servidor."}
+                    : "Indisponível no momento: o cálculo de distância está desligado. Fale com o suporte."}
                 </span>
               </span>
             </label>
