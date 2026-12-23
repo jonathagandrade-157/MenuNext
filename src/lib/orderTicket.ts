@@ -84,7 +84,7 @@ export function buildOrderTicketHtml(order: OrderWithItems, storeName: string | 
   .total { font-size: 14px; font-weight: bold; }
 </style></head><body>
   <h1>${storeName ? `${e(storeName)} — ` : ""}Pedido #${order.order_number}</h1>
-  <div class="muted">${e(dateTime(order.created_at))} · ${e(fulfillment)}</div>
+  <div class="muted">${e(dateTime(order.created_at))} · ${e(fulfillment)}${order.channel === "ifood" ? ` · iFood ${e(order.channel_reference ?? "")}` : ""}</div>
   <div class="block"><b>${e(order.customer_name)}</b><div>${e(order.customer_phone)}</div></div>
   ${scheduled}
   ${delivery}

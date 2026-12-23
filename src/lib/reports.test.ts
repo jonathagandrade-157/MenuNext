@@ -80,7 +80,7 @@ describe("CSV", () => {
     expect(csv.startsWith("﻿Pedido;Data;Hora")).toBe(true);
     const line = csv.split("\r\n")[1];
     expect(line).toContain("2026-11-04;12:00;Entregue;Entrega;Pix;40,00;5,00;6,00;41,00;");
-    expect(line.endsWith(";1x =cmd|' /C calc'!A0")).toBe(true); // a célula começa com "1x": não é fórmula
+    expect(line.endsWith(";1x =cmd|' /C calc'!A0;Loja")).toBe(true); // a célula começa com "1x": não é fórmula
     const suco = ordersToCsv([order({ order_items: [{ product_name: "Suco 1.50", quantity: 1, subtotal: 1 }] })]);
     expect(suco).toContain("1x Suco 1.50"); // nomes de produto não são reformatados
     expect(csv.toLowerCase()).not.toMatch(/telefone|cliente/);
@@ -107,5 +107,16 @@ describe("getReportOrders", () => {
     const r = await getReportOrders(client(Array(10).fill(1000)), "rest-1", period);
     expect(r.rows).toHaveLength(10_000);
     expect(r.truncated).toBe(true);
+  });
+});
+
+describe("canal iFood", () => {
+  const rows = [order({ channel: "ifood", payment_method: "ifood", total: 30 }), order({ order_number: 2 })];
+  it("aparece separado no relatório e no CSV", () => {
+    const r = computeSalesReport(rows);
+    expect(r.ifood).toEqual({ orders: 1, revenue: 30 });
+    expect(r.byPayment.ifood).toEqual({ orders: 1, revenue: 30 });
+    expect(ordersToCsv(rows)).toContain(";iFood");
+    expect(ordersToCsv(rows)).toContain(";Loja");
   });
 });

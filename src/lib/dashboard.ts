@@ -171,6 +171,7 @@ export function computePaymentSplit(todayOrders: DashboardTodayOrderRow[]): Paym
     cash: { count: 0, revenue: 0 },
     card: { count: 0, revenue: 0 },
     tab: { count: 0, revenue: 0 },
+    ifood: { count: 0, revenue: 0 },
   };
   for (const order of validOnly(todayOrders)) {
     split[order.payment_method].count += 1;

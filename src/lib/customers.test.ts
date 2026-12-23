@@ -23,6 +23,11 @@ function makeOrder(overrides: Partial<CustomerOrderRow> = {}): CustomerOrderRow 
 }
 
 describe("aggregateCustomers", () => {
+  it("pedido do iFood não vira cliente: o telefone é o 0800 do próprio iFood", () => {
+    const ifood = makeOrder({ id: "o9", channel: "ifood", customer_phone: "0800 000 0000" });
+    expect(aggregateCustomers([ifood, { ...ifood, id: "o10", customer_name: "Outra" }])).toEqual([]);
+  });
+
   it("agrupa pedidos do mesmo telefone (independente de formatação) num único cliente", () => {
     const orders = [
       makeOrder({ id: "o1", customer_phone: "(11) 91234-5678", total: 50 }),

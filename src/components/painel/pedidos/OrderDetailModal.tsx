@@ -95,7 +95,8 @@ export function OrderDetailModal({
         trackingUrl: buildTrackingUrl(origin, storeSlug, order.public_id),
       })
     : "";
-  const whatsappLink = order ? buildWhatsAppLink(order.customer_phone, noticeText) : null;
+  // Pedido do iFood traz um 0800 do próprio iFood: não serve para WhatsApp.
+  const whatsappLink = order && order.channel !== "ifood" ? buildWhatsAppLink(order.customer_phone, noticeText) : null;
 
   function handleClose() {
     setCancelPanelOpen(false);
@@ -213,6 +214,12 @@ export function OrderDetailModal({
                 </button>
               </div>
             </section>
+          )}
+
+          {order.channel === "ifood" && (
+            <p role="note" className="rounded-xl bg-amber/15 px-3.5 py-2.5 text-body-md text-graphite">
+              <b>Pedido do iFood {order.channel_reference}.</b> Confirmar, despachar ou cancelar aqui não avisa o iFood: faça também no Gestor de Pedidos do iFood.
+            </p>
           )}
 
           <section>

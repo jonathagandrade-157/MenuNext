@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { ErrorState } from "@/components/ui/States";
 
 const INPUT = "h-10 rounded-xl border border-border bg-surface px-3 text-body-md text-graphite focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
-const PAYMENT_LABELS = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Mesa (conta aberta)" } as const;
+const PAYMENT_LABELS = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Mesa (conta aberta)", ifood: "Pago no iFood" } as const;
 const FULFILLMENT_LABELS = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão", dine_in: "Mesa" } as const;
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -111,7 +111,7 @@ export default async function RelatoriosPage(props: PageProps<"/painel/relatorio
             <section className="space-y-3" aria-labelledby="formas">
               <h2 id="formas" className="text-headline-sm text-graphite">Pagamento e tipo de pedido</h2>
               <Card className="divide-y divide-border p-0">
-                {(Object.keys(PAYMENT_LABELS) as (keyof typeof PAYMENT_LABELS)[]).map((k) => (
+                {(Object.keys(PAYMENT_LABELS) as (keyof typeof PAYMENT_LABELS)[]).filter((k) => k !== "ifood" || report.byPayment.ifood.orders > 0).map((k) => (
                   <div key={k} className="flex justify-between px-4 py-3 text-body-md">
                     <span className="text-graphite">{PAYMENT_LABELS[k]}</span>
                     <span className="text-text-muted">{report.byPayment[k].orders} ped. · {formatCurrencyBRL(report.byPayment[k].revenue)}</span>
@@ -123,6 +123,12 @@ export default async function RelatoriosPage(props: PageProps<"/painel/relatorio
                     <span className="text-text-muted">{report.byFulfillment[k].orders} ped. · {formatCurrencyBRL(report.byFulfillment[k].revenue)}</span>
                   </div>
                 ))}
+                {report.ifood.orders > 0 && (
+                  <div className="flex justify-between px-4 py-3 text-body-md">
+                    <span className="text-graphite">Canal iFood (incluído acima)</span>
+                    <span className="text-text-muted">{report.ifood.orders} ped. · {formatCurrencyBRL(report.ifood.revenue)}</span>
+                  </div>
+                )}
               </Card>
             </section>
           </div>

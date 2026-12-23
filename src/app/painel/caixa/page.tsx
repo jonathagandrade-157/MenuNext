@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { getAuthedUser, getMyMembership, getMyRestaurant } from "@/lib/tenant";
 import { getPublicCategoriesWithProducts } from "@/lib/store";
 import { getPublicAssetUrl } from "@/lib/storage/assets";
-import { getCashHistory, getCurrentCashSession } from "@/lib/cash";
+import { getCashHistory, getCurrentCashSession, summarizeIfoodSales } from "@/lib/cash";
+import { formatCurrencyBRL } from "@/lib/orders";
 import { CaixaClient } from "@/components/painel/caixa/CaixaClient";
 import { CashSessionBar } from "@/components/painel/caixa/CashSessionBar";
 import { CashHistory } from "@/components/painel/caixa/CashHistory";
@@ -29,6 +30,13 @@ export default async function CaixaPage() {
   ]);
   const history = membership?.role === "OWNER" ? await getCashHistory(supabase, 15) : [];
 
+  // Sem a migração do iFood a coluna não existe: o erro é ignorado e o resumo não aparece.
+  const ifoodRows = cashSession
+    ? (await supabase.from("orders").select("total, payment_method").eq("restaurant_id", restaurant.id)
+        .eq("channel", "ifood").neq("status", "cancelled").gte("created_at", cashSession.openedAt)).data
+    : null;
+  const ifood = summarizeIfoodSales(ifoodRows ?? []);
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <div>
@@ -39,6 +47,13 @@ export default async function CaixaPage() {
       </div>
 
       <CashSessionBar session={cashSession} />
+
+      {ifood.orders > 0 && (
+        <p role="status" className="rounded-xl border border-border bg-surface-card px-4 py-3 text-body-md text-graphite">
+          <b>iFood desde a abertura:</b> {ifood.orders} pedido(s), {formatCurrencyBRL(ifood.total)} ({formatCurrencyBRL(ifood.paidInApp)} pagos no app).
+          Não entram no valor esperado da gaveta.
+        </p>
+      )}
 
       <CaixaClient
         categories={categories}

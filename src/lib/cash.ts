@@ -162,3 +162,11 @@ export function changeToGiveBack(received: number | null, total: number): number
   const cents = Math.round((received - total) * 100);
   return cents >= 0 ? cents / 100 : null;
 }
+
+export type CashIfoodSummary = { orders: number; total: number; paidInApp: number };
+
+/** Vendas do iFood desde a abertura do caixa. São informativas: não entram no valor esperado da gaveta. */
+export function summarizeIfoodSales(rows: { total: number | string; payment_method: string }[]): CashIfoodSummary {
+  const cents = (list: typeof rows) => list.reduce((sum, r) => sum + Math.round(Number(r.total) * 100), 0) / 100;
+  return { orders: rows.length, total: cents(rows), paidInApp: cents(rows.filter((r) => r.payment_method === "ifood")) };
+}

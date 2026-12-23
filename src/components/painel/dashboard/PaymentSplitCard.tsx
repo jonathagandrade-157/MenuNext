@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/Card";
 import type { PaymentSplit } from "@/lib/dashboard";
 
-const LABELS: Record<keyof PaymentSplit, string> = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Mesa (conta aberta)" };
+const LABELS: Record<keyof PaymentSplit, string> = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Mesa (conta aberta)", ifood: "Pago no iFood" };
 
 export function PaymentSplitCard({ split }: { split: PaymentSplit }) {
   const total = split.pix.count + split.cash.count + split.card.count + split.tab.count;
@@ -14,7 +14,7 @@ export function PaymentSplitCard({ split }: { split: PaymentSplit }) {
         <p className="mt-3 text-body-md text-text-muted">Nenhum pedido hoje ainda.</p>
       ) : (
         <div className="mt-3 space-y-2">
-          {(Object.keys(LABELS) as (keyof PaymentSplit)[]).map((method) => {
+          {(Object.keys(LABELS) as (keyof PaymentSplit)[]).filter((method) => method !== "ifood" || split.ifood.count > 0).map((method) => {
             const percent = Math.round((split[method].count / total) * 100);
             return (
               <div key={method}>

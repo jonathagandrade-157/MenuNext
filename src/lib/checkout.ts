@@ -23,11 +23,12 @@ export const FULFILLMENT_TYPE_LABELS: Record<FulfillmentType, string> = {
 };
 
 /** "tab" só existe em pedido de mesa ainda não pago: a forma é escolhida no fechamento da conta. */
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod | "tab", string> = {
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod | "tab" | "ifood", string> = {
   pix: "Pix",
   cash: "Dinheiro",
   card: "Cartão na entrega/retirada",
   tab: "Na conta da mesa",
+  ifood: "Pago no iFood",
 };
 
 /** Rótulos de status — reaproveitados pela tela de confirmação. A máquina de

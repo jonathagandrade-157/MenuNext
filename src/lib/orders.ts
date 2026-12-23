@@ -24,8 +24,8 @@ export type OrderStatus =
   | "cancelled";
 
 export type FulfillmentType = "delivery" | "pickup" | "counter" | "dine_in";
-/** "tab": pedido de mesa na conta, ainda não pago. */
-export type PaymentMethod = "pix" | "cash" | "card" | "tab";
+/** "tab": pedido de mesa na conta, ainda não pago. "ifood": pago dentro do app do iFood. */
+export type PaymentMethod = "pix" | "cash" | "card" | "tab" | "ifood";
 
 /** Mesma sequência da RPC advance_order_status — única fonte de verdade
  * sobre "qual é o próximo passo", replicada aqui só para a UI saber o que
@@ -163,6 +163,9 @@ export type Order = {
   fulfillment_type: FulfillmentType;
   /** Nome da mesa gravado no pedido (só "dine_in"). */
   table_label?: string | null;
+  /** Canal externo do pedido (null = loja). */
+  channel?: "ifood" | null;
+  channel_reference?: string | null;
   delivery_zip: string | null;
   delivery_street: string | null;
   delivery_number: string | null;
