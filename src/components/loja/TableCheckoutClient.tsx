@@ -12,6 +12,7 @@ import { buildOrderItemsPayload, generateIdempotencyKey, validateCheckoutObserva
 import { formatCurrencyBRL } from "@/lib/store";
 import type { TableContext } from "@/lib/tables";
 import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
+import { KIOSK_DONE_MS, resetKiosk } from "./kioskSession";
 import { useBagAvailability } from "./useBagAvailability";
 
 const FIELD =
@@ -26,6 +27,8 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
   const [observation, setObservation] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const kiosk = table.kiosk === true;
+  const [doneNumber, setDoneNumber] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<PromotionPreview>(null);
   const [idempotencyKey] = useState(generateIdempotencyKey);
@@ -49,7 +52,14 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
 
   const discount = promotion?.discountAmount ?? 0;
   const total = totalPrice - discount;
-  const canSubmit = items.length > 0 && problems.length === 0 && !loading && (!captchaOn || captchaToken !== null);
+  // Totem: depois de enviar, mostra o número e volta sozinho ao início.
+  useEffect(() => {
+    if (doneNumber === null) return;
+    const timer = setTimeout(() => resetKiosk(slug), KIOSK_DONE_MS);
+    return () => clearTimeout(timer);
+  }, [doneNumber, slug]);
+
+  const canSubmit = items.length > 0 && problems.length === 0 && (!kiosk || name.trim().length > 0) && !loading && (!captchaOn || captchaToken !== null);
 
   async function handleSubmit() {
     setError(null);
@@ -77,7 +87,27 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
     trackFunnel(slug, "order");
     setSent(true);
     clearBag();
+    if (kiosk) {
+      // O totem não abre a página do pedido: ela ficaria no histórico para o próximo cliente.
+      setName("");
+      setObservation("");
+      setDoneNumber(result.orderNumber);
+      return;
+    }
     router.push(`/loja/${slug}/pedido/${result.publicId}`);
+  }
+
+  if (doneNumber !== null) {
+    return (
+      <div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-headline-md text-graphite">Pedido enviado!</p>
+        <p className="text-[64px] font-extrabold leading-none text-primary">#{doneNumber}</p>
+        <p className="max-w-sm text-body-lg text-text-muted">Guarde o número. Chamaremos pelo seu nome; pague no caixa ao retirar.</p>
+        <button type="button" onClick={() => resetKiosk(slug)} className="h-14 w-full max-w-sm rounded-xl bg-primary text-base font-bold text-white">
+          Novo pedido
+        </button>
+      </div>
+    );
   }
 
   if (items.length === 0) return null;
@@ -93,7 +123,7 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </button>
-        <h1 className="text-headline-sm text-graphite">Pedido na mesa {table.label}</h1>
+        <h1 className="text-headline-sm text-graphite">{kiosk ? "Seu pedido" : `Pedido na mesa ${table.label}`}</h1>
       </div>
 
       <div className="mx-auto max-w-xl space-y-4 px-3.5 py-4">
@@ -102,9 +132,9 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
         <section className={CARD}>
           <div>
             <label className="mb-1 block text-label-md text-graphite" htmlFor="tableName">
-              Seu nome (opcional)
+              {kiosk ? "Seu nome para retirada" : "Seu nome (opcional)"}
             </label>
-            <input id="tableName" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Para chamar quando ficar pronto" className={FIELD} />
+            <input id="tableName" value={name} maxLength={kiosk ? 40 : 120} autoComplete="off" onChange={(e) => setName(e.target.value)} placeholder="Para chamar quando ficar pronto" className={FIELD} />
           </div>
           <div>
             <label className="mb-1 block text-label-md text-graphite" htmlFor="tableObservation">
@@ -136,7 +166,9 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
             <span>Total deste pedido</span>
             <span>{formatCurrencyBRL(total)}</span>
           </div>
-          <p className="text-body-sm text-text-muted">O pagamento é feito no caixa, junto com o restante da conta da mesa.</p>
+          <p className="text-body-sm text-text-muted">
+            {kiosk ? "Pague no caixa quando retirar o pedido." : "O pagamento é feito no caixa, junto com o restante da conta da mesa."}
+          </p>
         </section>
       </div>
 

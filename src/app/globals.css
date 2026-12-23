@@ -114,3 +114,11 @@ body {
     animation: none !important;
   }
 }
+
+/* Totem (JON-213): tudo maior para tocar de pé, e nada que leve para fora da loja. */
+html[data-kiosk] {
+  font-size: 118%;
+}
+html[data-kiosk] :is(a[href^="http"], a[href^="tel:"], a[href^="mailto:"], [data-delivery-info]) {
+  display: none;
+}

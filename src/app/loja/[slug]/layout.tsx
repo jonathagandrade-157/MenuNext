@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { DEFAULT_THEME_COLOR } from "@/lib/pwa";
 import { BagProvider } from "@/contexts/BagContext";
+import { KioskGuard } from "@/components/loja/KioskGuard";
 import { FunnelTracker } from "@/components/loja/FunnelTracker";
 import { StoreNavigationTracker } from "@/components/loja/StoreNavigationTracker";
 import { createClient } from "@/lib/supabase/server";
@@ -76,6 +77,7 @@ export default async function LojaPublicaLayout({ children, params }: LayoutProp
         <TableBanner slug={slug} />
         <BagProvider slug={slug}>
           <FunnelTracker slug={slug} />
+          <KioskGuard slug={slug} />
           {children}
         </BagProvider>
       </div>

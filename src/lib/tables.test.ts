@@ -13,6 +13,11 @@ describe("mesa lembrada no celular", () => {
     expect(parseTableContext(raw, now - 1000)).toBeNull();
   });
 
+  it("o totem não expira", () => {
+    const raw = JSON.stringify({ code: CODE, label: "Totem", at: now, kiosk: true });
+    expect(parseTableContext(raw, now + TABLE_CONTEXT_TTL_MS * 100)?.kiosk).toBe(true);
+  });
+
   it("ignora conteúdo estragado ou forjado", () => {
     expect(parseTableContext("{", now)).toBeNull();
     expect(parseTableContext(JSON.stringify({ code: "3", label: "3", at: now }), now)).toBeNull();

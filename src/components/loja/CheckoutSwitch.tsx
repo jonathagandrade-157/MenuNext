@@ -8,5 +8,9 @@ export function CheckoutSwitch({ slug, storeOpen, children }: { slug: string; st
   const table = useTableContext(slug);
   if (table === undefined) return null;
   if (table && storeOpen) return <TableCheckoutClient slug={slug} table={table} />;
+  // O totem nunca cai no checkout de entrega (que pede endereço e telefone).
+  if (table?.kiosk) {
+    return <p className="px-6 py-24 text-center text-headline-sm text-graphite">A loja não está aceitando pedidos agora. Fale no balcão.</p>;
+  }
   return <>{children}</>;
 }

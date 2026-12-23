@@ -19,7 +19,7 @@ export type SubmitTableOrderInput = {
   captchaToken: string | null;
 };
 
-export type SubmitTableOrderResult = { status: "success"; publicId: string } | { status: "error"; message: string };
+export type SubmitTableOrderResult = { status: "success"; publicId: string; orderNumber: number } | { status: "error"; message: string };
 
 const INVALID = "Não foi possível enviar o pedido. Revise os dados e tente novamente.";
 
@@ -56,7 +56,7 @@ export async function submitTableOrderAction(input: SubmitTableOrderInput): Prom
   );
   if (!storeLimits.allowed) return { status: "error", message: limitDeniedMessage(storeLimits) };
 
-  const { data, error } = await callPublicRpc<{ public_id: string }[]>("create_table_order", {
+  const { data, error } = await callPublicRpc<{ public_id: string; order_number: number }[]>("create_table_order", {
     p_slug: input.slug,
     p_table_code: input.tableCode,
     p_customer_name: input.customerName,
@@ -65,6 +65,8 @@ export async function submitTableOrderAction(input: SubmitTableOrderInput): Prom
     p_observation: input.observation || null,
   });
   if (error) return { status: "error", message: friendlyOrderError(error.message) };
-  const publicId = data?.[0]?.public_id;
-  return publicId ? { status: "success", publicId } : { status: "error", message: INVALID };
+  const order = data?.[0];
+  return order?.public_id
+    ? { status: "success", publicId: order.public_id, orderNumber: order.order_number }
+    : { status: "error", message: INVALID };
 }

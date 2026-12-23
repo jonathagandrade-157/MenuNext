@@ -15,15 +15,17 @@ export function buildTableUrl(origin: string, slug: string, code: string): strin
   return `${origin.replace(/\/+$/, "")}/loja/${slug}/mesa/${code}`;
 }
 
-export type TableContext = { code: string; label: string; at: number };
+/** `kiosk`: o aparelho é o totem da loja (JON-213) — não expira como o celular de um cliente. */
+export type TableContext = { code: string; label: string; at: number; kiosk?: boolean };
 
 export function parseTableContext(raw: string | null, now: number = Date.now()): TableContext | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<TableContext>;
     if (!isTableCode(value.code) || typeof value.label !== "string" || typeof value.at !== "number") return null;
-    if (value.at > now || now - value.at > TABLE_CONTEXT_TTL_MS) return null;
-    return { code: value.code, label: value.label, at: value.at };
+    const kiosk = value.kiosk === true;
+    if (!kiosk && (value.at > now || now - value.at > TABLE_CONTEXT_TTL_MS)) return null;
+    return { code: value.code, label: value.label, at: value.at, ...(kiosk ? { kiosk } : {}) };
   } catch {
     return null;
   }
