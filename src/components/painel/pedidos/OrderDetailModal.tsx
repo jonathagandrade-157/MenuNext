@@ -52,6 +52,7 @@ export function OrderDetailModal({
   order,
   isAdvancing,
   isCancelling,
+  stationsPending = false,
   onClose,
   onAdvance,
   onCancel,
@@ -63,6 +64,8 @@ export function OrderDetailModal({
   isCancelling: boolean;
   onClose: () => void;
   onAdvance: () => void;
+  /** Cozinha por estação (JON-211): quem fecha o preparo são as estações, no cartão. */
+  stationsPending?: boolean;
   onCancel: (reason: string) => void;
   /** Nome da loja na comanda impressa (opcional). */
   storeName?: string | null;
@@ -76,7 +79,7 @@ export function OrderDetailModal({
   const [cancelOtherText, setCancelOtherText] = useState("");
 
   const nextStatus = order ? getNextOrderStatus(order.status, order.fulfillment_type) : null;
-  const actionLabel = nextStatus ? orderActionLabel(nextStatus, order!.fulfillment_type) : null;
+  const actionLabel = nextStatus && !stationsPending ? orderActionLabel(nextStatus, order!.fulfillment_type) : null;
   const canCancel = order ? !isTerminalOrderStatus(order.status, order.fulfillment_type) : false;
 
   // Aviso ao cliente: só abre o WhatsApp com a mensagem do status atual — quem envia é a pessoa no painel.

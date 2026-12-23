@@ -148,6 +148,8 @@ export type OrderItem = {
   quantity: number;
   observation: string | null;
   subtotal: number;
+  /** JON-211: estação da cozinha gravada na venda (nulo em loja sem estações). */
+  station?: string | null;
   order_item_addons: OrderItemAddon[];
 };
 
@@ -192,6 +194,8 @@ export type Order = {
   /** JON-201: prazo prometido ao criar o pedido online; ausente antes da migration e no balcão. */
   promised_min_minutes?: number | null;
   promised_max_minutes?: number | null;
+  /** JON-211: estações que já marcaram a sua parte. */
+  stations_done?: string[];
   /** JON-209: entregador atribuído (só entrega). */
   courier_run_id?: string | null;
   courier_name?: string | null;

@@ -24,6 +24,8 @@ import {
   POLL_WHILE_DISCONNECTED_MS, claimNotification, connectionFromChannelStatus, countPendingOrders, planResync, shouldResync, titleWithPending,
   type ConnectionState,
 } from "@/lib/orderSync";
+import { markStationReadyAction } from "@/lib/actions/stations";
+import { orderStations, parseStation, showsInStation, STATION_LABELS, type Station } from "@/lib/kds";
 import { OrderCard } from "./OrderCard";
 import { isInKitchen } from "@/lib/scheduling";
 import { OrderDetailModal } from "./OrderDetailModal";
@@ -59,6 +61,7 @@ export function KanbanBoard({
   storeName = null,
   storeSlug = null,
   showScheduled = true,
+  stations = [],
 }: {
   restaurantId: string;
   initialOrders: OrderWithItems[];
@@ -82,6 +85,8 @@ export function KanbanBoard({
   storeName?: string | null;
   /** Faixa "Agendados" (fora da fila) — o KDS passa false: a cozinha só vê o pedido na hora. */
   showScheduled?: boolean;
+  /** Estações configuradas nas categorias (JON-211). Só o KDS passa; vazio = cozinha única, como antes. */
+  stations?: Station[];
 }) {
   const [orders, setOrders] = useState<OrderWithItems[]>(initialOrders);
   const [newOrderIds, setNewOrderIds] = useState<Set<string>>(new Set());
@@ -91,6 +96,22 @@ export function KanbanBoard({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [now, setNow] = useState<Date | null>(null);
   const [search, setSearch] = useState("");
+  // Cada tela da cozinha lembra a sua estação (só neste aparelho).
+  const [stationFilter, setStationFilter] = useState<Station | null>(null);
+  const hasStations = stations.length > 0;
+  useEffect(() => {
+    if (!hasStations) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- preferência só existe no navegador
+    setStationFilter(parseStation(window.localStorage.getItem("menunext-kds-estacao")));
+  }, [hasStations]);
+  function chooseStation(next: Station | null) {
+    setStationFilter(next);
+    try {
+      window.localStorage.setItem("menunext-kds-estacao", next ?? "");
+    } catch {
+      // sem armazenamento: vale só até recarregar
+    }
+  }
   const [soundEnabled, setSoundEnabled] = useState(true);
   const soundEnabledRef = useRef(soundEnabled);
   useEffect(() => {
@@ -328,11 +349,33 @@ export function KanbanBoard({
     }
   }, []);
 
+  const handleStationReady = useCallback(async (order: OrderWithItems, station: Station) => {
+    setErrorMessage(null);
+    setAdvancingId(order.id);
+    const result = await markStationReadyAction(order.id, station);
+    setAdvancingId(null);
+    if (!result.ok) {
+      setErrorMessage(result.error);
+      if (result.conflict) void resync(true);
+      return;
+    }
+    const updated = result.order;
+    setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...updated } : o)));
+    if (updated.status === order.status) return;
+    try {
+      const trackingChannel = supabaseRef.current.channel(orderTrackingChannelName(updated.public_id));
+      await trackingChannel.send({ type: "broadcast", event: "status_changed", payload: { status: updated.status } });
+      supabaseRef.current.removeChannel(trackingChannel);
+    } catch {
+      // best-effort — ver comentário equivalente em handleAdvance.
+    }
+  }, [resync]);
+
   const selectedOrder = orders.find((o) => o.id === selectedOrderId) ?? null;
 
   const query = search.trim().toLowerCase();
   const matches = (o: OrderWithItems) => `${o.order_number}`.includes(query) || o.customer_name.toLowerCase().includes(query);
-  const queue = orders.filter((o) => isInKitchen(o, now));
+  const queue = orders.filter((o) => isInKitchen(o, now) && showsInStation(o, stationFilter));
   const visibleOrders = query ? queue.filter(matches) : queue;
   const scheduled = orders
     .filter((o) => !isInKitchen(o, now) && (!query || matches(o)))
@@ -414,6 +457,24 @@ export function KanbanBoard({
         </span>
       </div>
 
+      {hasStations && (
+        <div role="group" aria-label="Estação" className="flex flex-wrap gap-2 px-4 pt-3">
+          {[null, ...stations].map((station) => (
+            <button
+              key={station ?? "all"}
+              type="button"
+              aria-pressed={stationFilter === station}
+              onClick={() => chooseStation(station)}
+              className={`h-10 rounded-xl px-4 text-label-md font-bold transition-colors ${
+                stationFilter === station ? "bg-primary text-white" : "bg-surface-card text-graphite shadow-card"
+              }`}
+            >
+              {station ? STATION_LABELS[station] : "Todas"}
+            </button>
+          ))}
+        </div>
+      )}
+
       {errorMessage && (
         <div className="mx-4 mt-3 rounded-lg border border-red/20 bg-red/10 px-3.5 py-2 text-label-md text-red">
           {errorMessage}
@@ -476,6 +537,8 @@ export function KanbanBoard({
                       elapsedMinutes={elapsedMinutes}
                       isOverdue={isOverdue}
                       accentClass={style.accent}
+                      stationFilter={stationFilter}
+                      onStationReady={hasStations ? (station) => void handleStationReady(order, station) : undefined}
                     />
                   );
                 })}
@@ -490,6 +553,7 @@ export function KanbanBoard({
         storeName={storeName}
         storeSlug={storeSlug}
         isAdvancing={advancingId === selectedOrder?.id}
+        stationsPending={hasStations && selectedOrder?.status === "preparing" && orderStations(selectedOrder).length > 0}
         isCancelling={cancellingId === selectedOrder?.id}
         onClose={() => setSelectedOrderId(null)}
         onAdvance={() => selectedOrder && handleAdvance(selectedOrder)}

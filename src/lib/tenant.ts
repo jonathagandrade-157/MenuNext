@@ -321,6 +321,8 @@ export type Category = {
   description: string | null;
   display_order: number;
   is_active: boolean;
+  /** JON-211: estação da cozinha que prepara os itens desta categoria. */
+  station?: string | null;
   created_at: string;
   updated_at: string;
 };

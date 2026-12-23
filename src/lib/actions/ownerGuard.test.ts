@@ -52,6 +52,7 @@ const OTHER_GUARDS: Record<string, string> = {
   "soldOut.ts": "lista produtos e adicionais da loja do membro logado para pausar no turno; só lê",
   "deliveryDelay.ts": "prazo no pico: operação do turno, STAFF usa (set_delivery_delay exige membro); a leitura do checkout é pública",
   "repeatOrder.ts": "repetir pedido: público, lê o próprio pedido por slug + public_id e o cardápio de agora",
+  "stations.ts": "equipe: marcar estação pronta; mark_station_ready confere o vínculo com a loja",
   "tableOrder.ts": "pedido feito na mesa: público, com limites e anti-robô; mesa e conta são conferidas no banco",
   "scheduleOrder.ts": "retirada agendada: público, com limites e anti-robô; janela e capacidade são conferidas no banco",
   "loyaltyStatus.ts": "fidelidade: público, exige o código aleatório do aparelho, com limite por IP",
