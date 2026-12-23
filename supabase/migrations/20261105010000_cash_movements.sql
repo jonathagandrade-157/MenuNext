@@ -88,7 +88,11 @@ begin
   end if;
 
   if p_kind = 'withdrawal' then
-    select * into t from public._cash_totals(v_restaurant, v_session.opened_at, null);
+    if to_regprocedure('public._cash_session_sales(uuid)') is not null then
+      select * into t from public._cash_session_sales(v_session.id);
+    else
+      select * into t from public._cash_totals(v_restaurant, v_session.opened_at, null);
+    end if;
     select * into m from public._cash_movement_totals(v_session.id);
     v_available := v_session.opening_amount + t.cash_sales + m.supplies - m.withdrawals;
     if p_amount > v_available then
@@ -131,6 +135,15 @@ as $$
    limit 200;
 $$;
 
+-- Só sem o F06: com ele, cash_current/cash_close já somam as movimentações pelo gancho _cash_session_movements, e
+-- redefini-las aqui desfaria o congelamento dos totais. Assim o resultado é o mesmo em qualquer ordem de aplicação.
+do $guard$
+begin
+  if to_regprocedure('public._cash_session_movements(uuid)') is not null then
+    return;
+  end if;
+
+  execute $fn$
 -- cash_current: mesma assinatura; esperado inclui suprimentos e sangrias.
 create or replace function public.cash_current()
 returns table (
@@ -167,7 +180,9 @@ as $$
     cross join lateral public._cash_movement_totals(s.id) mv
    where s.closed_at is null;
 $$;
+  $fn$;
 
+  execute $fn$
 -- cash_close: mesma assinatura; esperado inclui suprimentos e sangrias.
 create or replace function public.cash_close(p_counted_cash numeric, p_notes text default null)
 returns table (
@@ -233,6 +248,9 @@ begin
            v_expected, p_counted_cash, p_counted_cash - v_expected;
 end;
 $$;
+  $fn$;
+end
+$guard$;
 
 revoke all on function public.cash_record_movement(text, numeric, text) from public, anon;
 revoke all on function public.cash_movements_list(uuid) from public, anon;

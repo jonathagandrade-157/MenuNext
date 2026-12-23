@@ -59,9 +59,14 @@ begin
     (r_a, 1, 'B', '11999990001', 'counter', 'cash', 30, 30, 'received',  'ss-1', now()),
     (r_a, 2, 'B', '11999990001', 'counter', 'pix',  20, 20, 'received',  'ss-2', now()),
     (r_a, 3, 'B', '11999990001', 'counter', 'card', 10, 10, 'cancelled', 'ss-3', now()),
-    (r_a, 4, 'B', '11999990001', 'counter', 'cash', 88, 88, 'received',  'ss-4', now() - interval '1 hour'),
     (r_a, 5, 'E', '11999990001', 'pickup', 'cash', 77, 77, 'received', 'ss-5', now()),
     (r_b, 1, 'B', '11999990003', 'counter', 'cash', 55, 55, 'received',  'ss-b1', now());
+
+  -- venda de antes da abertura só existe sem o F06 (com ele, toda venda de balcão pertence à sessão aberta)
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'orders' and column_name = 'cash_session_id') then
+    insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, status, idempotency_key, created_at)
+    values (r_a, 4, 'B', '11999990001', 'counter', 'cash', 88, 88, 'received', 'ss-4', now() - interval '1 hour');
+  end if;
 
   res := pg_temp._runas('authenticated', u_staff_a, 'select count(*)::text from public.cash_session_sales()');
   total := total + 1;
@@ -95,8 +100,6 @@ begin
 
   -- fecha e confere com o histórico
   perform pg_temp._runas('authenticated', u_staff_a, 'select closed_at::text from public.cash_close(130, ''ok'')');
-  insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, status, idempotency_key, created_at)
-  values (r_a, 6, 'B', '11999990001', 'counter', 'cash', 40, 40, 'received', 'ss-6', clock_timestamp() + interval '1 hour');
 
   res := pg_temp._runas('authenticated', u_owner_a, format('select count(*)::text from public.cash_session_sales(%L)', sid));
   total := total + 1;
@@ -109,6 +112,14 @@ begin
   res := pg_temp._runas('authenticated', u_staff_a, 'select count(*)::text from public.cash_session_sales()');
   total := total + 1;
   if res <> '0' then fails := fails || format('sessao fechada nao deve aparecer como atual (%s)', res); end if;
+
+  -- venda posterior: entra num caixa novo (com o F06 não existe venda de balcão sem caixa) e não altera o fechado
+  perform pg_temp._runas('authenticated', u_staff_a, 'select public.cash_open(0)::text');
+  insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, status, idempotency_key, created_at)
+  values (r_a, 6, 'B', '11999990001', 'counter', 'cash', 40, 40, 'received', 'ss-6', clock_timestamp() + interval '1 hour');
+  res := pg_temp._runas('authenticated', u_owner_a, format('select count(*)::text from public.cash_session_sales(%L)', sid));
+  total := total + 1;
+  if res <> '3' then fails := fails || format('venda posterior entrou na sessao fechada (%s)', res); end if;
 
   if array_length(fails, 1) is null then
     raise exception 'RESULTADO: OK | % verificacoes', total;
