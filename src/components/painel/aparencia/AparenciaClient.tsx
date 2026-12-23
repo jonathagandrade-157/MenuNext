@@ -5,12 +5,15 @@ import { useFormStatus } from "react-dom";
 import { CircleCheck, RotateCcw, TriangleAlert } from "lucide-react";
 import { saveBannerAction, saveThemeColorAction, uploadCoverAction, uploadLogoAction } from "@/lib/actions/aparencia";
 import { initialAparenciaState, initialBannerState, initialThemeColorState } from "@/lib/form-state";
+import { withSmallImages } from "@/lib/storage/shrinkImage";
 import { BANNER_MESSAGE_MAX } from "@/lib/banner";
 import { buttonContrast, dominantColors, isHexColor } from "@/lib/colorContrast";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 
 const DEFAULT_PRIMARY_COLOR = "#ab2f00";
+const uploadSmallLogo = withSmallImages(uploadLogoAction, "logo", (message) => ({ status: "error" as const, message }));
+const uploadSmallCover = withSmallImages(uploadCoverAction, "cover", (message) => ({ status: "error" as const, message }));
 
 function getInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -389,7 +392,7 @@ export function AparenciaClient({
           description="Aparece no cabeçalho da sua loja e na área do lojista."
           fieldName="logo"
           currentUrl={logoUrl}
-          action={uploadLogoAction}
+          action={uploadSmallLogo}
           aspectClass="aspect-square max-w-40"
           onPreviewChange={setLogoPreview}
         />
@@ -398,7 +401,7 @@ export function AparenciaClient({
           description="Imagem de destaque no topo da sua loja pública."
           fieldName="cover"
           currentUrl={coverUrl}
-          action={uploadCoverAction}
+          action={uploadSmallCover}
           aspectClass="aspect-[3/1]"
           onPreviewChange={setCoverPreview}
         />
