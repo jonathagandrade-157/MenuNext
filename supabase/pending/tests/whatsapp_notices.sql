@@ -37,27 +37,36 @@ begin
   perform public.set_whatsapp_opt_in(p2);
   if (select whatsapp_opt_in_at from public.orders where id = o2) is not null then fails := fails || 'consentimento tardio'::text; end if;
 
-  total := total + 1;  -- reserva entrega cada aviso uma vez
+  total := total + 1;  -- só o status atual sai: o "em preparo", já ultrapassado, é descartado
   select count(*) into n from public.claim_whatsapp_notices(10) x where x.public_id = p1;
-  if n <> 2 then fails := fails || ('reserva: ' || n); end if;
+  if n <> 1 or (select state from public.whatsapp_notices where order_id = o1 and status = 'preparing') <> 'skipped' then
+    fails := fails || ('reserva: ' || n);
+  end if;
   total := total + 1;
   select count(*) into n from public.claim_whatsapp_notices(10) x where x.public_id = p1;
   if n <> 0 then fails := fails || 'reserva repetida'::text; end if;
 
-  total := total + 1;  -- falha volta para a fila; sucesso encerra
-  perform public.finish_whatsapp_notice(w.id, w.status = 'ready') from public.whatsapp_notices w where w.order_id = o1;
-  if (select state from public.whatsapp_notices where order_id = o1 and status = 'ready') <> 'sent'
-     or (select state from public.whatsapp_notices where order_id = o1 and status = 'preparing') <> 'pending' then
-    fails := fails || 'encerramento'::text;
-  end if;
-  total := total + 1;  -- no máximo 3 tentativas
-  for i in 2..3 loop
+  total := total + 1;  -- falha volta para a fila, no máximo 3 tentativas
+  for i in 1..3 loop
+    perform public.finish_whatsapp_notice(w.id, false) from public.whatsapp_notices w where w.order_id = o1 and w.status = 'ready';
     update public.whatsapp_notices set next_attempt_at = now() where order_id = o1 and state = 'pending';
-    select x.id into c from public.claim_whatsapp_notices(10) x where x.public_id = p1;
-    perform public.finish_whatsapp_notice(c.id, false);
+    perform public.claim_whatsapp_notices(10);
   end loop;
-  select state into st from public.whatsapp_notices where order_id = o1 and status = 'preparing';
+  select state into st from public.whatsapp_notices where order_id = o1 and status = 'ready';
   if st <> 'failed' then fails := fails || ('tentativas: ' || st); end if;
+
+  total := total + 1;  -- reenvio não sai se o pedido já mudou de status
+  update public.orders set status = 'picked_up' where id = o2;
+  update public.orders set whatsapp_opt_in_at = now(), status = 'preparing' where id = o2;
+  select x.id into c from public.claim_whatsapp_notices(10) x where x.public_id = p2 and x.status = 'preparing';
+  perform public.finish_whatsapp_notice(c.id, false);
+  update public.orders set status = 'ready' where id = o2;
+  update public.whatsapp_notices set next_attempt_at = now() where order_id = o2 and state = 'pending';
+  select string_agg(x.status, ',') into st from public.claim_whatsapp_notices(10) x where x.public_id = p2;
+  if st is distinct from 'ready' then fails := fails || ('reenvio ultrapassado: ' || coalesce(st, '-')); end if;
+  total := total + 1;  -- sucesso encerra
+  perform public.finish_whatsapp_notice(w.id, true) from public.whatsapp_notices w where w.order_id = o2 and w.status = 'ready';
+  if (select state from public.whatsapp_notices where order_id = o2 and status = 'ready') <> 'sent' then fails := fails || 'encerramento'::text; end if;
 
   total := total + 1;  -- aviso velho não sai
   update public.orders set status = 'picked_up' where id = o1;
