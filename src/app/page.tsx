@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import { LinkButton } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
+import { getRequestOrigin } from "@/lib/site-url";
 import {
   ArrowForwardIcon,
   BoltIcon,
@@ -14,6 +16,28 @@ import {
   RocketIcon,
   XCircleIcon,
 } from "@/components/ui/icons";
+
+const SHARE_TITLE = "MenuNext — Seu restaurante. Sua loja. Seus pedidos.";
+const SHARE_DESCRIPTION = "Loja online do seu restaurante, com pedidos direto no seu painel e sem comissão por venda.";
+
+/** Prévia do link (WhatsApp, Instagram) só da página inicial: no layout raiz ela vazaria para as lojas sem foto. */
+export async function generateMetadata(): Promise<Metadata> {
+  const origin = await getRequestOrigin();
+  const image = { url: `${origin}/compartilhar.png`, width: 1200, height: 630, alt: "MenuNext: seu restaurante, sua loja, seus pedidos." };
+  return {
+    alternates: { canonical: `${origin}/` },
+    openGraph: {
+      type: "website",
+      locale: "pt_BR",
+      siteName: "MenuNext",
+      url: `${origin}/`,
+      title: SHARE_TITLE,
+      description: SHARE_DESCRIPTION,
+      images: [image],
+    },
+    twitter: { card: "summary_large_image", title: SHARE_TITLE, description: SHARE_DESCRIPTION, images: [image] },
+  };
+}
 
 const QUICK_BENEFITS = [
   { icon: RocketIcon, title: "Canal Próprio", description: "Sua marca, suas regras" },
