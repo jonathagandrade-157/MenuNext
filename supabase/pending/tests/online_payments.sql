@@ -67,6 +67,16 @@ begin
   begin perform public.apply_payment_event('simulado', 'ev-10', 'ref-1', r_a, 'aprovado', 30); fails := fails || 'estado inventado'::text;
   exception when others then if sqlerrm <> 'invalid_payment_event' then fails := fails || sqlerrm; end if; end;
 
+  total := total + 1;  -- estorno que chega antes do "pago": o pago atrasado não ressuscita
+  insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, idempotency_key, status)
+    values (r_a, 4, 'C4', '11999990004', 'pickup', 'card', 20, 20, 'pg-4', 'received') returning id into o3;
+  perform public.create_online_payment(o3, 'simulado', 'ref-4');
+  if public.apply_payment_event('simulado', 'ev-11', 'ref-4', r_a, 'refunded', 20) <> 'applied'
+     or public.apply_payment_event('simulado', 'ev-12', 'ref-4', r_a, 'paid', 20) <> 'ignored' then fails := fails || 'estorno antes do pago'::text; end if;
+  total := total + 1;
+  select online_payment_status into st from public.orders where id = o3;
+  if st is distinct from 'refunded' then fails := fails || 'ressuscitou'::text; end if;
+
   total := total + 1;  -- só o servidor; cada loja vê só o seu
   if has_function_privilege('anon', 'public.apply_payment_event(text,text,text,uuid,text,numeric)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.apply_payment_event(text,text,text,uuid,text,numeric)', 'EXECUTE')

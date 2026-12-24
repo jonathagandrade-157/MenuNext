@@ -50,6 +50,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "Itens pedidos, valores, forma de pagamento, valor do troco, cupom usado e observações escritas por você.",
       "Em entregas, o entregador indicado pela loja vê seu nome, telefone, endereço e forma de pagamento apenas enquanto a entrega está em aberto.",
       "A avaliação (nota e comentário) que você quiser enviar depois do pedido, vista apenas pela loja.",
+      "Se a loja oferecer lembrete de pedido não concluído e você marcar a opção, seu telefone é guardado por até 24 horas para um único lembrete. Se você recusar lembretes, guardamos um código derivado do número para respeitar a recusa naquela loja.",
       "Se a loja oferecer avisos automáticos e você marcar a opção no checkout, seu telefone é usado para avisar o andamento daquele pedido por WhatsApp; guardamos a data do consentimento.",
       "Situação do pedido (recebido, em preparo, entregue etc.) e horários de cada etapa.",
     ],
