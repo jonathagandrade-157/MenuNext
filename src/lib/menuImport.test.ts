@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { MENU_IMPORT_MAX_ROWS, readMenuCsv } from "./menuImport";
+
+const HEADER = "categoria;produto;descricao;preco;grupo;adicional;preco_adicional";
+const read = (...lines: string[]) => {
+  const result = readMenuCsv([HEADER, ...lines].join("\n"));
+  if (!result.ok) throw new Error(result.error);
+  return result;
+};
+
+describe("cabeçalho e limites", () => {
+  it("aceita nomes com acento, maiúscula e espaço, em qualquer ordem", () => {
+    const r = readMenuCsv("Preço,Produto,Categoria,Descrição\n\"19,90\",X-Salada,Lanches,Com salada");
+    expect(r).toMatchObject({ ok: true, errors: [], products: [{ category: "Lanches", name: "X-Salada", price: 19.9, description: "Com salada" }] });
+  });
+  it("diz qual coluna falta", () => {
+    expect(readMenuCsv("categoria;produto\nA;B")).toEqual({ ok: false, error: expect.stringContaining("preco") });
+    expect(readMenuCsv("")).toEqual({ ok: false, error: expect.stringContaining("vazio") });
+  });
+  it("recusa arquivo com aspas abertas ou linhas demais", () => {
+    expect(readMenuCsv(`${HEADER}\nA;"B;;1`)).toEqual({ ok: false, error: expect.stringContaining("linha 2") });
+    const many = Array.from({ length: MENU_IMPORT_MAX_ROWS + 1 }, (_, i) => `A;P${i};;1`);
+    expect(readMenuCsv([HEADER, ...many].join("\n"))).toEqual({ ok: false, error: expect.stringContaining(String(MENU_IMPORT_MAX_ROWS)) });
+  });
+});
+
+describe("produtos e adicionais", () => {
+  it("junta as linhas do mesmo produto e mantém os grupos", () => {
+    const r = read(
+      "Lanches;X-Salada;Pão e carne;19,90;Extras;Bacon;3,50",
+      "Lanches;X-Salada;;;Extras;Queijo;R$ 2,00",
+      "lanches; x-salada ;;19,90;Molhos;Maionese da casa;0",
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.products).toEqual([
+      {
+        line: 2, category: "Lanches", name: "X-Salada", description: "Pão e carne", price: 19.9,
+        groups: [
+          { name: "Extras", items: [{ name: "Bacon", price: 3.5 }, { name: "Queijo", price: 2 }] },
+          { name: "Molhos", items: [{ name: "Maionese da casa", price: 0 }] },
+        ],
+      },
+    ]);
+  });
+  it("o adicional pode vir antes da linha com o preço", () => {
+    const r = read("A;P;;;G;Item;1", "A;P;;10");
+    expect(r.errors).toEqual([]);
+    expect(r.products[0]).toMatchObject({ line: 3, price: 10, groups: [{ name: "G", items: [{ name: "Item", price: 1 }] }] });
+  });
+  it("grupo sem adicional só liga o produto a um grupo; nos dois sentidos dentro do arquivo vale a mesma lista", () => {
+    const r = read("A;P;;10;Extras;Bacon;3", "A;Q;;12;Extras", "A;R;;14;Extras;Bacon;3");
+    expect(r.errors).toEqual([]);
+    expect(r.products.map((p) => p.groups)).toEqual(Array(3).fill([{ name: "Extras", items: [{ name: "Bacon", price: 3 }] }]));
+  });
+});
+
+describe("linha inválida nunca entra", () => {
+  const errorsAt = (r: ReturnType<typeof read>) => r.errors.map((e) => e.line);
+
+  it("produto sem categoria, sem nome ou com preço duvidoso", () => {
+    const r = read(";P;;10", "A;;;10", "A;Q;;abc", "A;R;;0", "A;S;;", "A;T;;1000000", "A;OK;;5");
+    expect(errorsAt(r)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(r.products.map((p) => p.name)).toEqual(["OK"]);
+    expect(r.errors[2].message).toContain("abc");
+  });
+  it("produto com erro não entra nem pelos adicionais", () => {
+    const r = read("A;P;;abc", "A;P;;;G;Item;1");
+    expect(errorsAt(r)).toEqual([2, 3]);
+    expect(r.products).toEqual([]);
+    expect(r.errors[1].message).toContain("linha 2");
+  });
+  it("adicional com erro fica de fora, o produto entra", () => {
+    const r = read("A;P;;10;G;Bom;1", "A;P;;;G;SemPreco;", "A;P;;;;SemGrupo;2", "A;P;;;G;;2", "A;P;;;G;Negativo;-1");
+    expect(errorsAt(r)).toEqual([3, 4, 5, 6]);
+    expect(r.products[0].groups).toEqual([{ name: "G", items: [{ name: "Bom", price: 1 }] }]);
+  });
+  it("não escolhe sozinho entre valores diferentes", () => {
+    const r = read("A;P;um;10", "A;P;;11", "A;P;outra;10", "A;P;;;G;I;1", "A;P;;;G;I;2", "A;P;;10");
+    expect(errorsAt(r)).toEqual([3, 4, 6, 7]);
+    expect(r.products).toEqual([{ line: 2, category: "A", name: "P", description: "um", price: 10, groups: [{ name: "G", items: [{ name: "I", price: 1 }] }] }]);
+  });
+  it("mesmo nome de grupo com listas diferentes não é misturado", () => {
+    const r = read("A;Lanche;;10;Extras;Bacon;3", "A;Pizza;;30;Extras;Borda;8");
+    expect(errorsAt(r)).toEqual([3]);
+    expect(r.errors[0].message).toContain("Lanche");
+    expect(r.products.map((p) => [p.name, p.groups.map((g) => g.name)])).toEqual([["Lanche", ["Extras"]], ["Pizza", []]]);
+  });
+  it("respeita o tamanho dos nomes e da descrição", () => {
+    const r = read(`${"c".repeat(81)};P;;1`, `A;${"p".repeat(121)};;1`, `A;Q;${"d".repeat(501)};1`, `A;R;;1;${"g".repeat(81)};I;1`);
+    expect(errorsAt(r)).toEqual([2, 3, 4, 5]);
+    expect(r.products.map((p) => p.name)).toEqual(["R"]);
+  });
+});
