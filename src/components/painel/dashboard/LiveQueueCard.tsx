@@ -25,8 +25,8 @@ export function LiveQueueCard({ queue }: { queue: LiveQueue }) {
           <p className="text-[11px] font-semibold text-red">Novos</p>
         </div>
         <div className="rounded-lg bg-amber/10 py-2">
-          <p className="text-headline-sm text-amber-strong">{queue.preparando}</p>
-          <p className="text-[11px] font-semibold text-amber-strong">Em preparo</p>
+          <p className="text-headline-sm text-amber-ink">{queue.preparando}</p>
+          <p className="text-[11px] font-semibold text-amber-ink">Em preparo</p>
         </div>
         <div className="rounded-lg bg-emerald/10 py-2">
           <p className="text-headline-sm text-emerald">{queue.prontos}</p>

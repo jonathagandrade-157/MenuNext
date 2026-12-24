@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cepDigits, formatCepInput, isCompleteCep } from "./cep";
+import { cepDigits, formatCepInput, isCompleteCep, fieldAfterCepLookup } from "./cep";
 
 describe("formatCepInput", () => {
   it("formata dígitos como 00000-000 conforme o usuário digita", () => {
@@ -30,5 +30,18 @@ describe("isCompleteCep", () => {
     expect(isCompleteCep("01310100")).toBe(true);
     expect(isCompleteCep("01310")).toBe(false);
     expect(isCompleteCep("")).toBe(false);
+  });
+});
+
+describe("campo depois da busca do CEP", () => {
+  it("o que o CEP traz vale", () => {
+    expect(fieldAfterCepLookup({ found: "Rua Nova", current: "Rua do Celular", previousFromCep: "" })).toBe("Rua Nova");
+  });
+  it("CEP sem rua não apaga o que a pessoa ou o celular preencheu", () => {
+    expect(fieldAfterCepLookup({ found: "", current: "Rua do Celular", previousFromCep: "" })).toBe("Rua do Celular");
+    expect(fieldAfterCepLookup({ found: "", current: "Rua Digitada", previousFromCep: "Rua Antiga" })).toBe("Rua Digitada");
+  });
+  it("rua que veio do CEP anterior não fica sobrando no novo", () => {
+    expect(fieldAfterCepLookup({ found: "", current: "Rua Antiga", previousFromCep: "Rua Antiga" })).toBe("");
   });
 });

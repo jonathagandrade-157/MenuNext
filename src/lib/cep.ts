@@ -73,3 +73,10 @@ export async function lookupCep(cep: string): Promise<CepLookupResult> {
     },
   };
 }
+
+/** Campo do endereço depois da busca: CEP geral de cidade vem sem rua e bairro, e não pode apagar o que a pessoa (ou o
+ * preenchimento automático) já escreveu. O que tinha vindo do CEP anterior, sim, sai. */
+export function fieldAfterCepLookup({ found, current, previousFromCep }: { found: string; current: string; previousFromCep: string }): string {
+  if (found) return found;
+  return current === previousFromCep ? "" : current;
+}

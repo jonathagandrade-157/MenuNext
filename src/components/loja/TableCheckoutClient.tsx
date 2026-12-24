@@ -8,13 +8,14 @@ import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { useBag } from "@/contexts/BagContext";
 import { previewPromotionAction, type PromotionPreview } from "@/lib/actions/promotionPreview";
 import { submitTableOrderAction } from "@/lib/actions/tableOrder";
-import { buildOrderItemsPayload, generateIdempotencyKey, validateCheckoutObservation } from "@/lib/checkout";
+import { buildOrderItemsPayload, validateCheckoutObservation } from "@/lib/checkout";
 import { formatCurrencyBRL } from "@/lib/store";
 import type { TableContext } from "@/lib/tables";
 import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
 import { KIOSK_DONE_MS, resetKiosk } from "./kioskSession";
 import { useBagAvailability } from "./useBagAvailability";
 import { useCheckoutQuote } from "./useCheckoutQuote";
+import { discardIdempotencyKey, idempotencyKeyFor, tableKeyName } from "@/lib/idempotencyStorage";
 import { AlreadyPlacedNotice, TotalNotices } from "./TotalNotices";
 import type { SubmitBlocked } from "@/lib/checkoutQuote";
 
@@ -34,7 +35,8 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
   const [doneNumber, setDoneNumber] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<PromotionPreview>(null);
-  const [idempotencyKey] = useState(generateIdempotencyKey);
+  // PEDIDO-UNICO: a chave é da mesa e fica na aba; sair da tela e voltar reenvia o mesmo pedido.
+  const keyName = tableKeyName(slug, table.code);
   const captchaOn = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
@@ -91,7 +93,7 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
       customerName: name,
       observation,
       items: buildOrderItemsPayload(items),
-      idempotencyKey,
+      idempotencyKey: idempotencyKeyFor(keyName),
       captchaToken: captchaOn ? captchaToken : null,
       expectedTotal: quote?.total ?? null,
     }).catch(() => null);
@@ -108,6 +110,7 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
       return;
     }
     if (result.status === "already_placed") {
+      discardIdempotencyKey(keyName); // o cliente foi avisado: o próximo envio é outro
       setAlreadyPlaced(result);
       setLoading(false);
       return;
@@ -119,6 +122,7 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
       refresh();
       return;
     }
+    discardIdempotencyKey(keyName); // confirmado: a próxima rodada é um pedido novo
     trackFunnel(slug, "order");
     setSent(true);
     clearBag();
@@ -213,9 +217,13 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
             <AlreadyPlacedNotice
               placed={alreadyPlaced}
               contact="chame o atendente"
+              destination={kiosk ? "para retirada no balcão" : undefined}
               actionLabel={kiosk ? "Novo pedido" : "Ver meu pedido"}
               onAction={() => {
-                if (kiosk) return resetKiosk(slug);
+                if (kiosk) {
+                  clearBag();
+                  return resetKiosk(slug);
+                }
                 setSent(true);
                 clearBag();
                 router.push(`/loja/${slug}/pedido/${alreadyPlaced.publicId}`);

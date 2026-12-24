@@ -226,7 +226,7 @@ export function MasterMetricsView({ metrics, period }: { metrics: MasterMetrics;
             <MiniStat label="Expiraram sem assinar" value={formatInt(metrics.trial.expired_unsubscribed)} hint="loja bloqueada" />
           </div>
           {metrics.trial.expiring_7d > 0 && (
-            <p className="rounded-xl bg-amber/10 px-4 py-3 text-label-lg text-amber-strong">
+            <p className="rounded-xl bg-amber/10 px-4 py-3 text-label-lg text-amber-ink">
               {metrics.trial.expiring_7d} {plural(metrics.trial.expiring_7d, "trial termina", "trials terminam")} nos próximos 7 dias.
             </p>
           )}

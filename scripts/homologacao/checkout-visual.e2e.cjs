@@ -136,7 +136,7 @@ async function screen(label, size, prepare) {
     const checkout = await screen("checkout", size, async ({ page, go, add }) => {
       await add();
       await go("/checkout");
-      await page.locator("#neighborhood, input[placeholder='Bairro']").first().fill("Bairro Minimo");
+      await page.locator("#neighborhood").fill("Bairro Minimo");
     });
     ok(`checkout [${size}]: o aviso de pedido mínimo foi medido`, checkout.notices.some((n) => /Pedido mínimo/.test(n.text)), JSON.stringify(checkout.notices));
     await screen("retirada", size, async ({ page, go, add }) => {

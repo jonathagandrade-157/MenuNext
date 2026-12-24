@@ -58,6 +58,13 @@ export function validateCustomerName(rawName: string): FieldValidation {
 }
 
 /** Aceita telefone brasileiro com DDD (10 dígitos fixo, 11 celular), com ou sem formatação. */
+/** O preenchimento automático costuma trazer "+55": tira o código do país e mantém o resto como a pessoa vê. */
+export function toNationalPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 12 || digits.length > 13 || !digits.startsWith("55")) return raw;
+  return raw.replace(/^\D*5\D*5[\s.-]*/, "");
+}
+
 export function validateCustomerPhone(rawPhone: string): FieldValidation {
   const digits = rawPhone.replace(/\D/g, "");
   if (digits.length < 10 || digits.length > 11) {

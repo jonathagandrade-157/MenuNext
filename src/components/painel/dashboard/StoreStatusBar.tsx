@@ -73,11 +73,11 @@ export function StoreStatusBar({
 
       {unavailableProductCount > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-amber/30 bg-amber/10 px-4 py-2.5 text-body-md">
-          <p className="font-medium text-amber-strong">
+          <p className="font-medium text-amber-ink">
             {unavailableProductCount} produto{unavailableProductCount > 1 ? "s" : ""} marcado
             {unavailableProductCount > 1 ? "s" : ""} como indisponíve{unavailableProductCount > 1 ? "is" : "l"} no cardápio
           </p>
-          <Link href="/painel/produtos" className="shrink-0 font-bold text-amber-strong hover:underline">
+          <Link href="/painel/produtos" className="shrink-0 font-bold text-amber-ink hover:underline">
             Ajustar
           </Link>
         </div>

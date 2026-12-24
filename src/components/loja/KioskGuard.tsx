@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useBag } from "@/contexts/BagContext";
+import { hasPendingSend } from "@/lib/idempotencyStorage";
 import { KIOSK_IDLE_MS, KIOSK_WARNING_MS, resetKiosk } from "./kioskSession";
 import { useTableContext } from "./tableContext";
 
@@ -44,7 +45,8 @@ export function KioskGuard({ slug }: { slug: string }) {
   }, [kiosk, pathname, slug]);
 
   useEffect(() => {
-    if (!kiosk || !dirty) return;
+    // Sacola vazia na vitrine ainda pode ter um envio sem confirmação: a chave dele não pode passar ao próximo.
+    if (!kiosk || !(dirty || hasPendingSend(slug))) return;
     lastTouch.current = Date.now();
     const touch = () => {
       lastTouch.current = Date.now();
@@ -62,7 +64,7 @@ export function KioskGuard({ slug }: { slug: string }) {
       clearInterval(timer);
       setWarning(false);
     };
-  }, [kiosk, dirty, reset]);
+  }, [kiosk, dirty, reset, slug]);
 
   if (!kiosk || !warning) return null;
   return (

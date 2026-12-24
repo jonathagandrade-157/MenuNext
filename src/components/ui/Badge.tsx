@@ -2,7 +2,7 @@ type StatusTone = "success" | "warning" | "danger" | "info" | "neutral";
 
 const toneClasses: Record<StatusTone, string> = {
   success: "bg-emerald/10 text-emerald",
-  warning: "bg-amber/10 text-amber-strong",
+  warning: "bg-amber/10 text-amber-ink",
   danger: "bg-red/10 text-red",
   info: "bg-blue/10 text-blue",
   neutral: "bg-surface-subdued text-text-muted",

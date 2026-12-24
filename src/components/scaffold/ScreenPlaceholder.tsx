@@ -29,7 +29,7 @@ export function ScreenPlaceholder({
       )}
       <h1 className="text-2xl font-extrabold text-graphite">{title}</h1>
       <p className="max-w-md text-sm text-text-muted">{description}</p>
-      <p className="text-xs font-semibold uppercase tracking-wide text-amber">
+      <p className="text-xs font-semibold uppercase tracking-wide text-amber-ink">
         Estrutura criada — implementação visual na próxima Sprint
       </p>
       {backHref && (
