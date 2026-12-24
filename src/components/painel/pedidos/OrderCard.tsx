@@ -68,6 +68,10 @@ export function OrderCard({
           </span>
         </div>
 
+        {order.channel === "ifood" && (
+          <p className="mt-1 inline-block rounded-full bg-red/10 px-2 py-0.5 text-label-sm font-bold text-red">iFood {order.channel_reference}</p>
+        )}
+
         {order.courier_name && <p className="mt-1 text-[11px] font-semibold text-graphite">Entregador: {order.courier_name}</p>}
 
         {order.scheduled_for && (

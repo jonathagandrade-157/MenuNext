@@ -28,6 +28,7 @@ export type CustomerOrderRow = {
   delivery_neighborhood: string | null;
   delivery_city: string | null;
   delivery_state: string | null;
+  channel?: "ifood" | null;
 };
 
 export type CustomerOrderSummary = {
@@ -76,6 +77,8 @@ export function aggregateCustomers(orders: CustomerOrderRow[]): CustomerSummary[
   for (const order of orders) {
     // Pedido de mesa não tem telefone: não é um cliente a listar.
     if (order.fulfillment_type === "dine_in") continue;
+    // O iFood manda o mesmo 0800 para todos: agrupar por ele juntaria pessoas diferentes.
+    if (order.channel === "ifood") continue;
     const phone = normalizePhone(order.customer_phone);
     const list = byPhone.get(phone) ?? [];
     list.push(order);
@@ -111,7 +114,7 @@ export function aggregateCustomers(orders: CustomerOrderRow[]): CustomerSummary[
 }
 
 const CUSTOMER_ORDER_SELECT =
-  "id, order_number, customer_name, customer_phone, status, fulfillment_type, payment_method, total, created_at, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_city, delivery_state";
+  "id, order_number, customer_name, customer_phone, status, fulfillment_type, payment_method, total, created_at, delivery_street, delivery_number, delivery_complement, delivery_neighborhood, delivery_city, delivery_state, channel";
 
 /** Todos os pedidos do restaurante, só as colunas necessárias para agregar
  * clientes (sem itens/adicionais — mais leve que getOrderHistory, que serve

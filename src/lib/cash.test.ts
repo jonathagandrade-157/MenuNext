@@ -8,6 +8,7 @@ import {
   parseCashClosing,
   parseCashHistoryRow,
   parseCashSession,
+  summarizeIfoodSales,
   validateCashAmount,
 } from "./cash";
 
@@ -126,5 +127,12 @@ describe("changeToGiveBack", () => {
 
   it("não sofre com ponto flutuante (0.1 + 0.2)", () => {
     expect(changeToGiveBack(10, 9.7)).toBe(0.3);
+  });
+});
+
+describe("summarizeIfoodSales", () => {
+  it("soma em centavos e separa o que foi pago no app", () => {
+    expect(summarizeIfoodSales([{ total: "0.1", payment_method: "ifood" }, { total: 0.2, payment_method: "cash" }])).toEqual({ orders: 2, total: 0.3, paidInApp: 0.1 });
+    expect(summarizeIfoodSales([])).toEqual({ orders: 0, total: 0, paidInApp: 0 });
   });
 });

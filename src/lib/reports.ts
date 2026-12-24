@@ -56,6 +56,7 @@ export type ReportOrder = {
   status: OrderStatus;
   fulfillment_type: FulfillmentType;
   payment_method: PaymentMethod;
+  channel?: "ifood" | null;
   subtotal: number;
   discount_amount: number;
   delivery_fee: number;
@@ -75,6 +76,8 @@ export type SalesReport = {
   deliveryFees: number;
   byPayment: Record<PaymentMethod, { orders: number; revenue: number }>;
   byFulfillment: Record<FulfillmentType, { orders: number; revenue: number }>;
+  /** Vendas do canal iFood (já incluídas no faturamento). */
+  ifood: { orders: number; revenue: number };
   daily: { date: string; orders: number; revenue: number }[];
   topProducts: { name: string; quantity: number; revenue: number }[];
 };
@@ -82,13 +85,14 @@ export type SalesReport = {
 export function computeSalesReport(rows: ReportOrder[], topLimit = 10): SalesReport {
   const sold = rows.filter((r) => r.status !== "cancelled");
   const cancelled = rows.length - sold.length;
-  const byPayment = { pix: { orders: 0, revenue: 0 }, cash: { orders: 0, revenue: 0 }, card: { orders: 0, revenue: 0 }, tab: { orders: 0, revenue: 0 } };
+  const byPayment = { pix: { orders: 0, revenue: 0 }, cash: { orders: 0, revenue: 0 }, card: { orders: 0, revenue: 0 }, tab: { orders: 0, revenue: 0 }, ifood: { orders: 0, revenue: 0 } };
   const byFulfillment = { delivery: { orders: 0, revenue: 0 }, pickup: { orders: 0, revenue: 0 }, counter: { orders: 0, revenue: 0 }, dine_in: { orders: 0, revenue: 0 } };
   const days = new Map<string, { orders: number; revenue: number }>();
   const products = new Map<string, { quantity: number; revenue: number }>();
   let revenue = 0;
   let discounts = 0;
   let deliveryFees = 0;
+  const ifood = { orders: 0, revenue: 0 };
 
   for (const o of sold) {
     const total = Number(o.total);
@@ -102,6 +106,10 @@ export function computeSalesReport(rows: ReportOrder[], topLimit = 10): SalesRep
     if (byFulfillment[o.fulfillment_type]) {
       byFulfillment[o.fulfillment_type].orders += 1;
       byFulfillment[o.fulfillment_type].revenue += total;
+    }
+    if (o.channel === "ifood") {
+      ifood.orders += 1;
+      ifood.revenue += total;
     }
     const day = localDateString(new Date(o.created_at));
     const d = days.get(day) ?? { orders: 0, revenue: 0 };
@@ -127,6 +135,7 @@ export function computeSalesReport(rows: ReportOrder[], topLimit = 10): SalesRep
     deliveryFees: round2(deliveryFees),
     byPayment,
     byFulfillment,
+    ifood: { orders: ifood.orders, revenue: round2(ifood.revenue) },
     daily: [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, orders: v.orders, revenue: round2(v.revenue) })),
     topProducts: [...products.entries()]
       .map(([name, v]) => ({ name, quantity: v.quantity, revenue: round2(v.revenue) }))
@@ -150,11 +159,11 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   out_for_delivery: "Saiu para entrega", delivered: "Entregue", picked_up: "Retirado", cancelled: "Cancelado",
 };
 const FULFILLMENT_LABEL: Record<FulfillmentType, string> = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão", dine_in: "Mesa" };
-const PAYMENT_LABEL: Record<PaymentMethod, string> = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Na conta (mesa)" };
+const PAYMENT_LABEL: Record<PaymentMethod, string> = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Na conta (mesa)", ifood: "Pago no iFood" };
 
 /** Uma linha por pedido. Sem nome nem telefone do cliente de propósito (minimização de dados pessoais). */
 export function ordersToCsv(rows: ReportOrder[]): string {
-  const header = ["Pedido", "Data", "Hora", "Status", "Tipo", "Pagamento", "Subtotal", "Desconto", "Taxa de entrega", "Total", "Itens"];
+  const header = ["Pedido", "Data", "Hora", "Status", "Tipo", "Pagamento", "Subtotal", "Desconto", "Taxa de entrega", "Total", "Itens", "Canal"];
   const lines = [header.map(csvCell).join(";")];
   for (const o of rows) {
     const when = new Date(o.created_at);
@@ -166,7 +175,7 @@ export function ordersToCsv(rows: ReportOrder[]): string {
       [
         String(o.order_number), date, time, STATUS_LABEL[o.status] ?? o.status, FULFILLMENT_LABEL[o.fulfillment_type] ?? o.fulfillment_type,
         PAYMENT_LABEL[o.payment_method] ?? o.payment_method,
-        money(o.subtotal), money(o.discount_amount), money(o.delivery_fee), money(o.total), items,
+        money(o.subtotal), money(o.discount_amount), money(o.delivery_fee), money(o.total), items, o.channel === "ifood" ? "iFood" : "Loja",
       ]
         .map(csvCell)
         .join(";"),
@@ -176,7 +185,7 @@ export function ordersToCsv(rows: ReportOrder[]): string {
 }
 
 const SELECT =
-  "order_number, created_at, status, fulfillment_type, payment_method, subtotal, discount_amount, delivery_fee, total, order_items(product_name, quantity, subtotal)";
+  "order_number, created_at, status, fulfillment_type, payment_method, channel, subtotal, discount_amount, delivery_fee, total, order_items(product_name, quantity, subtotal)";
 
 export type ReportData = { rows: ReportOrder[]; truncated: boolean };
 
