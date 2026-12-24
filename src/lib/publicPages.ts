@@ -18,6 +18,12 @@ const PRIVATE_PATHS = [
   "/loja/*/sacola",
   "/loja/*/checkout",
   "/loja/*/pedido",
+  "/loja/*/agendar",
+  // QR da mesa e link do entregador: o endereço é o próprio segredo.
+  "/loja/*/mesa",
+  "/loja/*/totem",
+  "/loja/*/lembrete",
+  "/entregas/",
 ];
 
 const INDEXED_PATHS = ["/", "/termos", "/privacidade"];

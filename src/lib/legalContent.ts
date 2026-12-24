@@ -48,6 +48,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       "Nome e telefone (WhatsApp) informados no pedido.",
       "Para entrega: CEP, rua, número, complemento, bairro, cidade, UF e ponto de referência. A partir do endereço calculamos coordenadas geográficas para estimar a distância e a taxa de entrega.",
       "Itens pedidos, valores, forma de pagamento, valor do troco, cupom usado e observações escritas por você.",
+      "Em entregas, o entregador indicado pela loja vê seu nome, telefone, endereço e forma de pagamento apenas enquanto a entrega está em aberto.",
       "A avaliação (nota e comentário) que você quiser enviar depois do pedido, vista apenas pela loja.",
       "Situação do pedido (recebido, em preparo, entregue etc.) e horários de cada etapa.",
     ],

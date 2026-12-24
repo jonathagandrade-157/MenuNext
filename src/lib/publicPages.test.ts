@@ -17,7 +17,7 @@ function isBlocked(path: string): boolean {
 
 describe("robots.txt", () => {
   it("bloqueia áreas internas e páginas da compra de uma pessoa", () => {
-    for (const path of ["/painel", "/painel/pedidos", "/master", "/onboarding/passo-1", "/api/webhooks/asaas", "/convite/abc", "/loja/cantina/checkout", "/loja/cantina/sacola", "/loja/cantina/pedido/123"]) {
+    for (const path of ["/painel", "/painel/pedidos", "/master", "/onboarding/passo-1", "/api/webhooks/asaas", "/convite/abc", "/loja/cantina/checkout", "/loja/cantina/sacola", "/loja/cantina/pedido/123", "/entregas/abc", "/loja/cantina/mesa/abc", "/loja/cantina/agendar", "/loja/cantina/totem/abc", "/loja/cantina/lembrete/abc"]) {
       expect(isBlocked(path), path).toBe(true);
     }
   });

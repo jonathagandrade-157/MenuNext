@@ -192,6 +192,9 @@ export type Order = {
   /** JON-201: prazo prometido ao criar o pedido online; ausente antes da migration e no balcão. */
   promised_min_minutes?: number | null;
   promised_max_minutes?: number | null;
+  /** JON-209: entregador atribuído (só entrega). */
+  courier_run_id?: string | null;
+  courier_name?: string | null;
   /** JON-206: retirada agendada; `kitchen_at` é quando o pedido entra na fila da cozinha. */
   scheduled_for?: string | null;
   scheduled_until?: string | null;
