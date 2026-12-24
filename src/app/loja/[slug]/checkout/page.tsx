@@ -7,6 +7,7 @@ import { CheckoutSwitch } from "@/components/loja/CheckoutSwitch";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
 import { getPublicLoyalty } from "@/lib/loyaltyPublic";
+import { whatsappNoticesEnabled } from "@/lib/whatsappNotices";
 
 export default async function Page({ params }: PageProps<"/loja/[slug]/checkout">) {
   const { slug } = await params;
@@ -71,6 +72,7 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
       paymentCash={restaurant.payment_cash}
       paymentCard={restaurant.payment_card}
       loyaltyRule={loyaltyRule}
+      whatsappNotices={whatsappNoticesEnabled()}
     />
     </CheckoutSwitch>
   );

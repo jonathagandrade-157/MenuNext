@@ -81,6 +81,7 @@ export function CheckoutClient({
   paymentCash,
   paymentCard,
   loyaltyRule = null,
+  whatsappNotices = false,
 }: {
   slug: string;
   estimatedMin: number | null;
@@ -95,6 +96,8 @@ export function CheckoutClient({
   paymentCard: boolean;
   /** JON-207: null = loja sem fidelidade. */
   loyaltyRule?: LoyaltyStatus | null;
+  /** JON-215: avisos automáticos ligados (hoje só simulados). */
+  whatsappNotices?: boolean;
 }) {
   const router = useRouter();
   // O prazo pode mudar com o checkout aberto (pico ligado ou expirado): confere de tempos em tempos.
@@ -145,6 +148,7 @@ export function CheckoutClient({
   const [loyalty, setLoyalty] = useState<LoyaltyChoice>({ token: null, status: null, redeem: false });
   const captchaOn = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
 
   // Cupom de desconto (área "Marketing" do redesign) — preview sem efeito
@@ -363,6 +367,7 @@ export function CheckoutClient({
       couponCode: couponApplied?.code ?? null,
       loyalty: loyaltyRule && loyalty.token ? { token: loyalty.token, redeem: loyaltyDiscount > 0 } : null,
       captchaToken: captchaOn ? captchaToken : null,
+      whatsappOptIn: whatsappNotices && whatsappOptIn,
     });
     if (captchaOn) setCaptchaAttempt((n) => n + 1); // o token foi gasto (com sucesso ou não): pede outro
 
@@ -574,6 +579,18 @@ export function CheckoutClient({
                 />
               </div>
             )}
+          </section>
+        )}
+
+        {whatsappNotices && (
+          <section className={SECTION_CARD}>
+            <label className="flex items-start gap-3 text-body-md text-graphite">
+              <input type="checkbox" checked={whatsappOptIn} onChange={(e) => setWhatsappOptIn(e.target.checked)} className="mt-1 h-5 w-5 accent-primary" />
+              <span>
+                Quero receber avisos deste pedido por WhatsApp
+                <span className="block text-body-sm text-text-muted">Opcional. Vale só para este pedido.</span>
+              </span>
+            </label>
           </section>
         )}
 

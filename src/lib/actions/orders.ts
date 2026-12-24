@@ -9,6 +9,7 @@ import { resolveDeliveryDistanceForOrder } from "@/lib/actions/delivery-quote";
 import { checkIpRateLimit, getClientIp, limitDeniedMessage } from "@/lib/rateLimit";
 import { CHECKOUT_LIMIT_OPTIONS, ORDER_LIMITS, buildOrderLimits, enforceLimits } from "@/lib/checkoutGuard";
 import { callPublicRpc } from "@/lib/publicRpc";
+import { dispatchWhatsAppSoon, whatsappNoticesEnabled } from "@/lib/whatsappNotices";
 import { isValidOrderShape } from "@/lib/checkoutInput";
 import { humanTokenError } from "@/lib/humanCheck";
 import { isLoyaltyToken } from "@/lib/loyalty";
@@ -40,6 +41,8 @@ export type SubmitOrderInput = {
   captchaToken?: string | null;
   /** JON-207: código aleatório do aparelho e se o benefício deve ser usado. */
   loyalty?: { token: string; redeem: boolean } | null;
+  /** JON-215: o cliente marcou que quer os avisos por WhatsApp. */
+  whatsappOptIn?: boolean;
 };
 
 export type SubmitOrderResult =
@@ -129,6 +132,12 @@ export async function submitOrderAction(input: SubmitOrderInput): Promise<Submit
     return { status: "error", message: "Não foi possível finalizar o pedido. Seus itens continuam na sacola. Tente novamente." };
   }
 
+  // JON-215: consentimento registrado depois de criado; se falhar, o pedido vale do mesmo jeito.
+  if (input.whatsappOptIn === true && whatsappNoticesEnabled()) {
+    await callPublicRpc("set_whatsapp_opt_in", { p_public_id: row.public_id });
+    dispatchWhatsAppSoon();
+  }
+
   return { status: "success", publicId: row.public_id, orderNumber: row.order_number };
 }
 
@@ -175,6 +184,7 @@ export async function advanceOrderStatusAction(orderId: string, expectedStatus: 
   if (!data) return { status: "error", message: "Pedido não encontrado." };
 
   revalidatePath("/painel/pedidos");
+  dispatchWhatsAppSoon();
   return {
     status: "success",
     order: {
@@ -220,6 +230,7 @@ export async function cancelOrderAction(orderId: string, reason: string): Promis
   if (!data) return { status: "error", message: "Pedido não encontrado." };
 
   revalidatePath("/painel/pedidos");
+  dispatchWhatsAppSoon();
   return {
     status: "success",
     order: {
