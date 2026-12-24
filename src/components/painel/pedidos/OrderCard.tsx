@@ -3,6 +3,7 @@
 import { formatScheduled } from "@/lib/scheduling";
 import { Bike, Clock, ShoppingBag, Store } from "lucide-react";
 import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/checkout";
+import { isStationDone, itemsForStation, orderStations, STATION_LABELS, type Station } from "@/lib/kds";
 import { formatCurrencyBRL, formatOrderTime, getNextOrderStatus, orderActionLabel, type OrderWithItems } from "@/lib/orders";
 
 export function OrderCard({
@@ -14,6 +15,8 @@ export function OrderCard({
   elapsedMinutes,
   isOverdue = false,
   accentClass = "border-l-primary",
+  stationFilter = null,
+  onStationReady,
 }: {
   order: OrderWithItems;
   isNew: boolean;
@@ -26,9 +29,15 @@ export function OrderCard({
    * operacional de /painel/pedidos, que não passa esta prop. */
   elapsedMinutes?: number;
   isOverdue?: boolean;
+  /** Cozinha por estação (JON-211): mostra só os itens da estação escolhida. */
+  stationFilter?: Station | null;
+  /** Presente só no KDS: em preparo, o "pronto" passa a ser por estação. */
+  onStationReady?: (station: Station) => void;
 }) {
   const nextStatus = getNextOrderStatus(order.status, order.fulfillment_type);
-  const actionLabel = nextStatus ? orderActionLabel(nextStatus, order.fulfillment_type) : null;
+  const stations = orderStations(order);
+  const byStation = Boolean(onStationReady) && order.status === "preparing" && stations.length > 0;
+  const actionLabel = nextStatus && !byStation ? orderActionLabel(nextStatus, order.fulfillment_type) : null;
 
   return (
     <div
@@ -79,7 +88,7 @@ export function OrderCard({
         )}
 
         <div className="mt-2 space-y-0.5">
-          {order.order_items.map((item) => (
+          {itemsForStation(order.order_items, stationFilter).map((item) => (
             <div key={item.id} className="text-[11px] text-text-muted">
               <span className="font-semibold text-graphite">{item.quantity}x</span> {item.product_name}
               {item.order_item_addons.length > 0 && (
@@ -104,6 +113,36 @@ export function OrderCard({
           <span className="text-body-lg font-bold text-graphite">{formatCurrencyBRL(order.total)}</span>
         </div>
       </button>
+
+      {byStation && (
+        <div className="mt-2.5 space-y-1.5">
+          {stations.map((station) => {
+            const done = isStationDone(order, station);
+            if (stationFilter && station !== stationFilter) {
+              return (
+                <p key={station} className="text-center text-label-sm text-text-muted">
+                  {STATION_LABELS[station]}: {done ? "pronto ✓" : "em preparo"}
+                </p>
+              );
+            }
+            return done ? (
+              <p key={station} className="flex h-9 items-center justify-center rounded-lg bg-emerald/10 text-label-md font-bold text-emerald">
+                {STATION_LABELS[station]}: pronto ✓
+              </p>
+            ) : (
+              <button
+                key={station}
+                type="button"
+                onClick={() => onStationReady?.(station)}
+                disabled={isAdvancing}
+                className="flex h-9 w-full items-center justify-center rounded-lg bg-primary text-label-md font-bold text-white hover:bg-primary-container disabled:opacity-50"
+              >
+                Pronto: {STATION_LABELS[station]}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {actionLabel && (
         <button

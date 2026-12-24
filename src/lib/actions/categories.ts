@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import type { CategoryActionState } from "@/lib/form-state";
+import { parseStation } from "@/lib/kds";
 import {
   CATEGORY_NAME_MAX_LENGTH,
   CATEGORY_DESCRIPTION_MAX_LENGTH,
@@ -49,13 +50,19 @@ export async function createCategoryAction(
   const descriptionValidation = validateCategoryDescription(description);
   if (!descriptionValidation.ok) return { status: "error", message: descriptionValidation.error };
 
-  const { error } = await supabase.rpc("create_category", {
+  const { data: created, error } = await supabase.rpc("create_category", {
     p_restaurant_id: restaurant.id,
     p_name: name,
     p_description: description || null,
   });
 
   if (error) return { status: "error", message: friendlyCategoryError(error.message) };
+
+  const station = parseStation(formData.get("station"));
+  if (station && created) {
+    const saved = await supabase.from("categories").update({ station }).eq("id", (created as { id: string }).id);
+    if (saved.error) return { status: "error", message: "Categoria criada, mas a estação não foi salva. Edite e tente de novo." };
+  }
 
   revalidatePath(CATEGORIES_PATH);
   return { status: "success" };
@@ -92,6 +99,13 @@ export async function updateCategoryAction(
   // RLS filtra silenciosamente: 0 linhas = categoria inexistente ou de outro
   // restaurante — nos dois casos a resposta certa é a mesma, sem vazar qual.
   if (!data || data.length === 0) return { status: "error", message: "Categoria não encontrada." };
+
+  // Só grava quando muda, para a edição continuar funcionando antes de a migration ser aplicada.
+  const station = parseStation(formData.get("station"));
+  if (station !== parseStation(formData.get("previousStation"))) {
+    const saved = await supabase.from("categories").update({ station }).eq("id", categoryId);
+    if (saved.error) return { status: "error", message: "Não foi possível salvar a estação. Tente novamente." };
+  }
 
   revalidatePath(CATEGORIES_PATH);
   return { status: "success" };

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAuthedUser, getMyRestaurant } from "@/lib/tenant";
 import { getActiveOrdersForKanban, getDashboardOrderMetrics, KDS_COLUMNS } from "@/lib/orders";
+import { getConfiguredStations } from "@/lib/kdsData";
 import { KanbanBoard } from "@/components/painel/pedidos/KanbanBoard";
 import { DelayShortcut } from "@/components/painel/pedidos/DelayShortcut";
 import { SoldOutShortcut } from "@/components/painel/pedidos/SoldOutShortcut";
@@ -20,7 +21,8 @@ export default async function KdsPage() {
   const restaurant = await getMyRestaurant(supabase);
   if (!restaurant) redirect("/onboarding/passo-1");
 
-  const [initialOrders, metrics] = await Promise.all([
+  const [stations, initialOrders, metrics] = await Promise.all([
+    getConfiguredStations(supabase, restaurant.id),
     getActiveOrdersForKanban(supabase, restaurant.id),
     getDashboardOrderMetrics(supabase, restaurant.id),
   ]);
@@ -45,6 +47,7 @@ export default async function KdsPage() {
         </p>
       </div>
       <KanbanBoard
+        stations={stations}
         showScheduled={false}
         restaurantId={restaurant.id}
         initialOrders={initialOrders}
