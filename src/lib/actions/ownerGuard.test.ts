@@ -38,6 +38,7 @@ const OWNER_ONLY: Record<string, { exempt: string[] }> = {
   "promotions.ts": { exempt: [] },
   "scheduling.ts": { exempt: [] },
   "loyalty.ts": { exempt: [] },
+  "menuImport.ts": { exempt: [] },
   // fechar conta de mesa é operação do turno (table_bill_close exige membro da loja); cadastro de mesas é do OWNER
   "tables.ts": { exempt: ["closeTableBillAction"] },
 };

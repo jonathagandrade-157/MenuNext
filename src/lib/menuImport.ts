@@ -3,7 +3,7 @@
  * linha em linguagem simples. Uma linha é um produto, um adicional de um produto, ou os dois juntos. O que já existe
  * na loja é decidido no banco (função import_menu), não aqui.
  */
-import { parseCsv, parsePriceBR } from "./csv";
+import { decodeCsvBytes, parseCsv, parsePriceBR } from "./csv";
 import { CATEGORY_NAME_MAX_LENGTH } from "./categories";
 import { PRODUCT_DESCRIPTION_MAX_LENGTH, PRODUCT_NAME_MAX_LENGTH } from "./products";
 
@@ -49,6 +49,32 @@ function price(raw: string, label: string): number | string {
   if (value === null) return `${label} "${raw}" não foi entendido. Use, por exemplo, 19,90.`;
   if (value > MAX_PRICE) return `${label} "${raw}" é alto demais.`;
   return value;
+}
+
+/** O que a função import_menu devolve: na prévia, o que faria; na gravação, o que fez. */
+export type MenuImportResult = {
+  created: { line: number; category: string; name: string; price: number }[];
+  existing: { line: number; category: string; name: string }[];
+  categories: number;
+  groups: number;
+  addons: number;
+  reused_groups: string[];
+  missing_groups: { line: number; group: string }[];
+};
+export type MenuImportState =
+  | { status: "idle" }
+  | { status: "error"; message: string }
+  | { status: "preview" | "done"; result: MenuImportResult; errors: RowError[] };
+
+export function readMenuBytes(bytes: Uint8Array): MenuFile {
+  if (bytes.length > MENU_IMPORT_MAX_BYTES) {
+    return { ok: false, error: `O arquivo passa de ${MENU_IMPORT_MAX_BYTES / 1024} KB. Divida em arquivos menores.` };
+  }
+  // .xlsx e .ods são arquivos compactados (começam com "PK"): ler como texto daria lixo.
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    return { ok: false, error: "Este é um arquivo de planilha, não um CSV. No Excel: Salvar como > CSV UTF-8." };
+  }
+  return readMenuCsv(decodeCsvBytes(bytes));
 }
 
 export function readMenuCsv(text: string): MenuFile {

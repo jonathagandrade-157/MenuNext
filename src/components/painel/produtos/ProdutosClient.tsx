@@ -173,6 +173,13 @@ export function ProdutosClient({
           </p>
         </div>
         {canEdit && (
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link
+            href="/painel/produtos/importar"
+            className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-card px-4 text-label-lg text-graphite hover:border-primary"
+          >
+            Importar planilha
+          </Link>
           <Link
             href="/painel/produtos/novo"
             className="inline-flex h-11 shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-primary px-5 text-label-lg text-white shadow-[0_8px_20px_-4px_rgba(171,47,0,0.35)] transition-all hover:bg-primary-container sm:self-auto"
@@ -180,6 +187,7 @@ export function ProdutosClient({
             <Plus className="h-4 w-4" aria-hidden />
             Novo produto
           </Link>
+          </div>
         )}
       </div>
 
@@ -189,9 +197,14 @@ export function ProdutosClient({
           description={canEdit ? "Cadastre o primeiro produto do seu cardápio." : "O responsável pela loja ainda não cadastrou produtos."}
           action={
             canEdit ? (
-              <Link href="/painel/produtos/novo" className="mt-2 text-label-lg text-primary hover:underline">
-                Novo produto →
-              </Link>
+              <>
+                <Link href="/painel/produtos/novo" className="mt-2 text-label-lg text-primary hover:underline">
+                  Novo produto →
+                </Link>
+                <Link href="/painel/produtos/importar" className="mt-2 text-label-lg text-primary hover:underline">
+                  Já tenho o cardápio numa planilha →
+                </Link>
+              </>
             ) : undefined
           }
         />

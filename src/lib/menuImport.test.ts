@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MENU_IMPORT_MAX_ROWS, readMenuCsv } from "./menuImport";
+import fs from "node:fs";
+import { MENU_IMPORT_MAX_BYTES, MENU_IMPORT_MAX_ROWS, readMenuBytes, readMenuCsv } from "./menuImport";
 
 const HEADER = "categoria;produto;descricao;preco;grupo;adicional;preco_adicional";
 const read = (...lines: string[]) => {
@@ -89,5 +90,23 @@ describe("linha inválida nunca entra", () => {
     const r = read(`${"c".repeat(81)};P;;1`, `A;${"p".repeat(121)};;1`, `A;Q;${"d".repeat(501)};1`, `A;R;;1;${"g".repeat(81)};I;1`);
     expect(errorsAt(r)).toEqual([2, 3, 4, 5]);
     expect(r.products.map((p) => p.name)).toEqual(["R"]);
+  });
+});
+
+describe("o arquivo enviado", () => {
+  it("o modelo para baixar não tem erro nenhum", () => {
+    const r = readMenuBytes(new Uint8Array(fs.readFileSync("public/modelo-cardapio.csv")));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.errors).toEqual([]);
+    expect(r.products.map((p) => [p.name, p.groups.map((g) => `${g.name}:${g.items.length}`).join()])).toEqual([
+      ["Sanduíche da casa", "Extras:2"],
+      ["Sanduíche de frango", "Extras:2"],
+      ["Suco de laranja 300 ml", ""],
+      ["Pudim", ""],
+    ]);
+  });
+  it("explica quando é uma pasta do Excel ou grande demais", () => {
+    expect(readMenuBytes(new Uint8Array([0x50, 0x4b, 3, 4]))).toEqual({ ok: false, error: expect.stringContaining("CSV") });
+    expect(readMenuBytes(new Uint8Array(MENU_IMPORT_MAX_BYTES + 1))).toEqual({ ok: false, error: expect.stringContaining("KB") });
   });
 });
