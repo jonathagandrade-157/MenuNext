@@ -111,7 +111,13 @@ const CASES = [
     await c.go("");
     const text = await c.body();
     ok(`vitrine com retirada: o mínimo é dito para a entrega [${size}]`, /Pedido mínimo na entrega/i.test(text), text.match(/Pedido mínimo[^$]*/i)?.[0].slice(0, 80) ?? "sem mínimo");
+    const fee = () => c.body().then((t) => t.match(/Taxa de entrega \| [^|]*/i)?.[0] ?? "sem taxa");
+    ok(`vitrine com bairros próprios: a taxa padrão não vale para todos [${size}]`, /Conforme o bairro/.test(await fee()), await fee());
     if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/vitrine-${size}.png` });
+    sql(`update public.delivery_zones set is_active = false where restaurant_id = ${STORE}`);
+    await c.go("");
+    ok(`vitrine sem bairros: continua com a taxa da loja [${size}]`, (await fee()).includes("R$ 5,00"), await fee());
+    sql(`update public.delivery_zones set is_active = true where restaurant_id = ${STORE}`);
     await c.browser.close();
   }
 

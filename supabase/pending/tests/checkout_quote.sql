@@ -274,6 +274,15 @@ begin
     update public.products set price = price0 where id = prod_a;
   end loop;
 
+  -- ---------- vitrine: há bairro com taxa própria? ----------
+  total := total + 1;
+  if public.has_neighborhood_delivery_fee('cq-loja-a') is not true then fails := fails || 'loja com bairros'::text; end if;
+  total := total + 1;
+  if public.has_neighborhood_delivery_fee('cq-loja-km') is not false then fails := fails || 'loja sem bairros'::text; end if;
+  total := total + 1;  -- bairro desativado não conta
+  update public.delivery_zones set is_active = false where restaurant_id = r_a;
+  if public.has_neighborhood_delivery_fee('cq-loja-a') is not false then fails := fails || 'bairro desativado'::text; end if;
+
   -- ---------- permissões e só leitura ----------
   total := total + 1;
   if exists (
@@ -281,7 +290,8 @@ begin
       'public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean)',
       'public.create_checkout_order(numeric, jsonb, text, boolean)',
       'public._delivery_charge(uuid, text, numeric, numeric)',
-      'public._checkout_order_differs(uuid, jsonb, numeric)']) f, unnest(array['anon', 'authenticated']) who
+      'public._checkout_order_differs(uuid, jsonb, numeric)',
+      'public.has_neighborhood_delivery_fee(text)']) f, unnest(array['anon', 'authenticated']) who
     where has_function_privilege(who, f, 'EXECUTE')
   ) or not has_function_privilege('service_role', 'public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean)', 'EXECUTE')
   then

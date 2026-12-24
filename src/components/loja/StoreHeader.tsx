@@ -18,6 +18,7 @@ export function StoreHeader({
   openState,
   serviceDelivery,
   deliveryFee,
+  neighborhoodFees = false,
   deliveryRadiusKm,
   estimatedDeliveryMinMinutes,
   estimatedDeliveryMaxMinutes,
@@ -32,6 +33,8 @@ export function StoreHeader({
   openState: StoreOpenState;
   serviceDelivery: boolean;
   deliveryFee: number | null;
+  /** Há bairro com taxa própria: a taxa padrão não vale para todos. */
+  neighborhoodFees?: boolean;
   deliveryRadiusKm: number | null;
   estimatedDeliveryMinMinutes: number | null;
   estimatedDeliveryMaxMinutes: number | null;
@@ -48,9 +51,10 @@ export function StoreHeader({
     info.push({ label: busyKitchen ? "Tempo estimado (movimento alto)" : "Tempo estimado", value: `${estimatedDeliveryMinMinutes}–${estimatedDeliveryMaxMinutes} min`, icon: Clock, tint: "bg-primary/10 text-primary" });
   }
   if (serviceDelivery) {
+    const fee = neighborhoodFees ? "Conforme o bairro" : deliveryFee !== null ? formatCurrencyBRL(deliveryFee) : "A combinar";
     info.push({
       label: "Taxa de entrega",
-      value: `${deliveryFee !== null ? formatCurrencyBRL(deliveryFee) : "A combinar"}${deliveryRadiusKm !== null ? ` · até ${deliveryRadiusKm} km` : ""}`,
+      value: `${fee}${deliveryRadiusKm !== null ? ` · até ${deliveryRadiusKm} km` : ""}`,
       icon: Bike,
       tint: "bg-emerald/10 text-emerald",
     });

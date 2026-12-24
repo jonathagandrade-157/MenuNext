@@ -290,6 +290,25 @@ $$;
 revoke all on function public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean) from public, anon, authenticated;
 grant execute on function public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean) to service_role;
 
+-- Vitrine: havendo bairro ativo com taxa própria, a taxa padrão não vale para todos (as zonas não são públicas).
+create function public.has_neighborhood_delivery_fee(p_slug text)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select exists (
+    select 1 from public.delivery_zones dz
+      join public.restaurants r on r.id = dz.restaurant_id
+     where r.slug = lower(trim(p_slug)) and r.status = 'active' and r.onboarding_completed is true
+       and dz.is_active and dz.delivery_fee is not null
+  );
+$$;
+
+revoke all on function public.has_neighborhood_delivery_fee(text) from public, anon, authenticated;
+grant execute on function public.has_neighborhood_delivery_fee(text) to service_role;
+
 -- Depois de todos os descontos (orders_e_loyalty): se o total a gravar não é o que o cliente viu, nada é gravado.
 create function public.orders_check_expected_total()
 returns trigger

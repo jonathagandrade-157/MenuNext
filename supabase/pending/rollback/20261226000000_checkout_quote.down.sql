@@ -11,6 +11,7 @@ drop trigger orders_f_expected_total on public.orders;
 drop function public._checkout_order_differs(uuid,jsonb,numeric);
 drop function public._delivery_charge(uuid,text,numeric,numeric);
 drop function public.create_checkout_order(numeric,jsonb,text,boolean);
+drop function public.has_neighborhood_delivery_fee(text);
 drop function public.orders_check_expected_total();
 drop function public.quote_checkout(text,text,jsonb,text,numeric,text,text,boolean);
 CREATE OR REPLACE FUNCTION public.create_order(p_slug text, p_customer_name text, p_customer_phone text, p_fulfillment_type text, p_payment_method text, p_items jsonb, p_idempotency_key text, p_delivery_zip text DEFAULT NULL::text, p_delivery_street text DEFAULT NULL::text, p_delivery_number text DEFAULT NULL::text, p_delivery_complement text DEFAULT NULL::text, p_delivery_neighborhood text DEFAULT NULL::text, p_delivery_city text DEFAULT NULL::text, p_delivery_state text DEFAULT NULL::text, p_delivery_reference text DEFAULT NULL::text, p_change_for numeric DEFAULT NULL::numeric, p_observation text DEFAULT NULL::text, p_delivery_distance_km numeric DEFAULT NULL::numeric, p_coupon_code text DEFAULT NULL::text)
