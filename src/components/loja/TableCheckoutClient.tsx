@@ -19,7 +19,7 @@ import { AlreadyPlacedNotice, TotalNotices } from "./TotalNotices";
 import type { SubmitBlocked } from "@/lib/checkoutQuote";
 
 const FIELD =
-  "w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
+  "w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
 const CARD = "space-y-3 rounded-2xl border border-border bg-surface-card p-4 shadow-card";
 
 export function TableCheckoutClient({ slug, table }: { slug: string; table: TableContext }) {
@@ -154,7 +154,7 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
           type="button"
           onClick={() => router.push(`/loja/${slug}/sacola`)}
           aria-label="Voltar para a sacola"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-graphite hover:bg-surface-subdued"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-graphite hover:bg-surface-subdued"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </button>

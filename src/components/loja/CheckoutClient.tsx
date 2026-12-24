@@ -484,7 +484,7 @@ export function CheckoutClient({
           type="button"
           onClick={() => router.push(`/loja/${slug}/sacola`)}
           aria-label="Voltar para a sacola"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-graphite hover:bg-surface-subdued"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-graphite hover:bg-surface-subdued"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </button>
@@ -495,12 +495,12 @@ export function CheckoutClient({
       <div className="space-y-5">
         <BagAvailabilityNotice slug={slug} problems={problems} onResolve={() => setErrorMessage(null)} />
         {availablePaymentMethods.length === 0 && (
-          <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber">
+          <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber-ink">
             Esta loja ainda não concluiu a configuração de pagamento. Tente novamente mais tarde.
           </div>
         )}
         {effectiveMinimum !== null && subtotal < effectiveMinimum && (
-          <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber">
+          <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber-ink">
             {canChoose
               ? `Pedido mínimo de ${formatCurrencyBRL(effectiveMinimum)} para entrega. Adicione mais itens à sacola ou escolha Retirar no local.`
               : `Pedido mínimo de ${formatCurrencyBRL(effectiveMinimum)}. Adicione mais itens à sacola para continuar.`}
@@ -518,7 +518,7 @@ export function CheckoutClient({
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Seu nome"
-              className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
             />
           </div>
           <div>
@@ -531,7 +531,7 @@ export function CheckoutClient({
               onChange={(e) => setCustomerPhone(e.target.value)}
               placeholder="(11) 91234-5678"
               inputMode="tel"
-              className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
             />
           </div>
         </section>
@@ -616,7 +616,7 @@ export function CheckoutClient({
                 placeholder="CEP"
                 inputMode="numeric"
                 maxLength={9}
-                className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               {cepStatus === "loading" && <p className="mt-1 text-xs text-text-muted">Buscando endereço...</p>}
               {cepStatus === "found" && <p className="mt-1 text-xs font-semibold text-emerald">✓ Endereço encontrado.</p>}
@@ -635,44 +635,44 @@ export function CheckoutClient({
                 value={street}
                 onChange={(e) => setStreet(e.target.value)}
                 placeholder="Rua"
-                className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="col-span-2 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={number}
                 onChange={(e) => setNumber(e.target.value)}
                 placeholder="Número"
-                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={complement}
                 onChange={(e) => setComplement(e.target.value)}
                 placeholder="Complemento (opcional)"
-                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={neighborhood}
                 onChange={(e) => setNeighborhood(e.target.value)}
                 placeholder="Bairro"
-                className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="col-span-2 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="Cidade"
-                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={state}
                 onChange={(e) => setState(e.target.value)}
                 placeholder="UF"
                 maxLength={2}
-                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
                 placeholder="Referência (opcional)"
-                className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="col-span-2 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
             </div>
 
@@ -682,7 +682,7 @@ export function CheckoutClient({
               </p>
             )}
             {quoteResult?.status === "unavailable" && (
-              <p className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-sm font-medium text-amber">
+              <p className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-sm font-medium text-amber-ink">
                 A taxa de entrega deste endereço será confirmada pela loja.
               </p>
             )}
@@ -709,7 +709,7 @@ export function CheckoutClient({
                     }`}
                   >
                     <Icon className="h-5 w-5" aria-hidden />
-                    {PAYMENT_METHOD_LABELS[method]}
+                    {method === "card" ? (isPickup ? "Cartão na retirada" : "Cartão na entrega") : PAYMENT_METHOD_LABELS[method]}
                   </button>
                 );
               })}
@@ -725,7 +725,7 @@ export function CheckoutClient({
                   onChange={(e) => setChangeForInput(e.target.value)}
                   placeholder="Ex.: 50,00"
                   inputMode="decimal"
-                  className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                  className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
                 />
               </div>
             )}
@@ -766,7 +766,7 @@ export function CheckoutClient({
             onChange={(e) => setObservation(e.target.value)}
             rows={2}
             placeholder="Ex.: interfone quebrado, deixar na portaria..."
-            className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+            className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
           />
         </section>
 
@@ -784,7 +784,7 @@ export function CheckoutClient({
                       : "Sem desconto neste pedido"}
                 </p>
               </div>
-              <button type="button" onClick={handleRemoveCoupon} className="text-xs font-semibold text-red hover:underline">
+              <button type="button" onClick={handleRemoveCoupon} className="min-h-11 min-w-11 text-xs font-semibold text-red hover:underline">
                 Remover
               </button>
             </div>
@@ -797,13 +797,13 @@ export function CheckoutClient({
                   setCouponError(null);
                 }}
                 placeholder="Código do cupom"
-                className="flex-1 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 placeholder:normal-case focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="flex-1 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 placeholder:normal-case focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <button
                 type="button"
                 disabled={!couponInput.trim() || couponValidating}
                 onClick={handleApplyCoupon}
-                className="shrink-0 rounded-xl border border-border px-4 text-sm font-bold text-graphite transition-colors hover:bg-surface-subdued disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-11 shrink-0 rounded-xl border border-border px-4 text-sm font-bold text-graphite transition-colors hover:bg-surface-subdued disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {couponValidating ? "..." : "Aplicar"}
               </button>

@@ -27,9 +27,9 @@ import { AlreadyPlacedNotice, TotalNotices } from "./TotalNotices";
 import type { SubmitBlocked } from "@/lib/checkoutQuote";
 
 const FIELD =
-  "w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
+  "w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
 const CARD = "space-y-3 rounded-2xl border border-border bg-surface-card p-4 shadow-card";
-const CHOICE = (on: boolean) => `rounded-xl border-2 px-3 py-2 text-label-md ${on ? "border-primary bg-primary/5 text-primary" : "border-border text-graphite"}`;
+const CHOICE = (on: boolean) => `min-h-11 rounded-xl border-2 px-3 py-2 text-label-md ${on ? "border-primary bg-primary/5 text-primary" : "border-border text-graphite"}`;
 
 export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; days: SlotDay[]; methods: PaymentMethod[] }) {
   const router = useRouter();
@@ -141,7 +141,7 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
   return (
     <div className={captchaOn ? "pb-52" : "pb-32"}>
       <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-surface-card/95 px-3.5 py-3 backdrop-blur-md">
-        <Link href={`/loja/${slug}/sacola`} aria-label="Voltar para a sacola" className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-graphite">
+        <Link href={`/loja/${slug}/sacola`} aria-label="Voltar para a sacola" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-graphite">
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </Link>
         <h1 className="text-headline-sm text-graphite">Agendar retirada</h1>
