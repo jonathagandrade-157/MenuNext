@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { CadastroForm } from "@/components/cadastro/CadastroForm";
+import { CadastroIndisponivel } from "@/components/cadastro/CadastroIndisponivel";
 import { CheckCircleIcon } from "@/components/ui/icons";
+import { isAuthServiceDown } from "@/lib/authHealth";
 import { getAuthedUser, resolvePostAuthPath } from "@/lib/tenant";
 import { safeNextPath } from "@/lib/safeRedirect";
 
@@ -25,6 +27,7 @@ export default async function CadastroPage(props: PageProps<"/cadastro">) {
   if (user) {
     redirect(next ?? (await resolvePostAuthPath(supabase)));
   }
+  const unavailable = await isAuthServiceDown();
 
   return (
     <div className="min-h-screen bg-surface md:grid md:grid-cols-2">
@@ -55,7 +58,11 @@ export default async function CadastroPage(props: PageProps<"/cadastro">) {
 
       <div className="flex items-center justify-center p-6 md:p-12">
         <div className="w-full max-w-md rounded-2xl border border-border bg-surface-card p-8 shadow-[var(--shadow-modal)]">
-          <CadastroForm mode={mode} next={next} defaultEmail={defaultEmail} />
+          {unavailable ? (
+            <CadastroIndisponivel mode={mode} next={next} email={defaultEmail} />
+          ) : (
+            <CadastroForm mode={mode} next={next} defaultEmail={defaultEmail} />
+          )}
         </div>
       </div>
     </div>
