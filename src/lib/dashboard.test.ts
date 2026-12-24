@@ -67,7 +67,7 @@ describe("computeEstimatedMargin", () => {
   it("calcula receita, custo e margem % quando todo item tem custo cadastrado", () => {
     const items = [{ product_id: "p1", product_name: "X", quantity: 2, subtotal: 100 }];
     const costById = new Map([["p1", 20]]);
-    expect(computeEstimatedMargin(items, costById)).toEqual({ revenue: 100, cost: 40, marginPercent: 60 });
+    expect(computeEstimatedMargin(items, costById)).toEqual({ revenue: 100, cost: 40, marginPercent: 60, uncostedRevenue: 0, uncostedProducts: [] });
   });
 
   it("retorna null quando nenhum item vendido hoje tem custo cadastrado", () => {
@@ -75,14 +75,24 @@ describe("computeEstimatedMargin", () => {
     expect(computeEstimatedMargin(items, new Map())).toBeNull();
   });
 
-  it("soma receita/custo só dos itens com custo, mas ainda retorna resultado (custo parcial)", () => {
+  it("item sem custo não entra como margem cheia: fica fora da conta e é apontado", () => {
     const items = [
       { product_id: "p1", product_name: "X", quantity: 1, subtotal: 50 },
       { product_id: "p2", product_name: "Y", quantity: 1, subtotal: 30 },
+      { product_id: null, product_name: "Removido", quantity: 1, subtotal: 5 },
     ];
-    const costById = new Map([["p1", 10]]);
-    const result = computeEstimatedMargin(items, costById);
-    expect(result).toEqual({ revenue: 80, cost: 10, marginPercent: (70 / 80) * 100 });
+    expect(computeEstimatedMargin(items, new Map([["p1", 10]]))).toEqual({
+      revenue: 50,
+      cost: 10,
+      marginPercent: 80,
+      uncostedRevenue: 35,
+      uncostedProducts: ["Removido", "Y"],
+    });
+  });
+
+  it("custo zero é um custo informado", () => {
+    const items = [{ product_id: "p1", product_name: "Brinde", quantity: 1, subtotal: 2 }];
+    expect(computeEstimatedMargin(items, new Map([["p1", 0]]))?.marginPercent).toBe(100);
   });
 });
 

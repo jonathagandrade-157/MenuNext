@@ -27,7 +27,19 @@ export function MarginCard({ margin }: { margin: EstimatedMargin | null }) {
           <p className="mt-1 text-body-sm text-text-muted">
             Faturamento com custo: {formatCurrencyBRL(margin.revenue)} • Custo: {formatCurrencyBRL(margin.cost)}
           </p>
-          <p className="mt-2 text-[11px] text-text-muted">Estimativa com base no custo cadastrado atual dos produtos.</p>
+          {margin.uncostedProducts.length > 0 && (
+            <p role="note" className="mt-3 rounded-xl bg-amber/10 px-3 py-2 text-body-sm text-graphite">
+              <strong>Fora da conta, sem custo:</strong> {formatCurrencyBRL(margin.uncostedRevenue)} em{" "}
+              {margin.uncostedProducts.slice(0, 5).join(", ")}
+              {margin.uncostedProducts.length > 5 ? ` e mais ${margin.uncostedProducts.length - 5}` : ""}.{" "}
+              <a href="/painel/produtos" className="font-semibold text-primary hover:underline">
+                Cadastrar custo
+              </a>
+            </p>
+          )}
+          <p className="mt-2 text-[11px] text-text-muted">
+            Estimativa: usa o custo cadastrado hoje e não desconta cupom, taxa nem adicionais à parte.
+          </p>
         </>
       )}
     </Card>
