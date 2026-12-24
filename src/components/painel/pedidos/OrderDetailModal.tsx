@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/ui/Badge";
 import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/checkout";
 import { buildOrderTicketHtml } from "@/lib/orderTicket";
 import { discountLines } from "@/lib/promotions";
+import { onlinePaymentLabel } from "@/lib/onlinePayment";
 import { CourierSection } from "./CourierSection";
 import { buildOrderNoticeText, buildTrackingUrl, buildWhatsAppLink } from "@/lib/whatsappNotify";
 import {
@@ -278,6 +279,11 @@ export function OrderDetailModal({
                 </p>
               )}
             </div>
+            {onlinePaymentLabel(order.online_payment_status) && (
+              <p role="status" className="mt-2 rounded-xl bg-surface px-3.5 py-2.5 text-body-md font-bold text-graphite">
+                {onlinePaymentLabel(order.online_payment_status)}
+              </p>
+            )}
             {order.fulfillment_type === "delivery" && canCancel && <CourierSection key={order.id} order={order} />}
           </section>
 
