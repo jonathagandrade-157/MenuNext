@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { ErrorState } from "@/components/ui/States";
+import { shrinkImage } from "@/lib/storage/shrinkImage";
 import { removeComboImageAction, uploadComboImageAction } from "@/lib/actions/combos";
 
 /** Imagem única do combo (não é galeria): selecionar, pré-visualizar, substituir, remover. */
@@ -15,7 +16,8 @@ export function ComboImageManager({ comboId, imageUrl }: { comboId: string; imag
     if (!file) return;
     setError(null);
     startTransition(async () => {
-      const result = await uploadComboImageAction(comboId, file);
+      const small = await shrinkImage(file);
+      const result = small.ok ? await uploadComboImageAction(comboId, small.file) : small;
       if (!result.ok) setError(result.error ?? "Não foi possível salvar a imagem.");
       if (fileInputRef.current) fileInputRef.current.value = "";
     });
