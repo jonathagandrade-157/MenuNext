@@ -2,6 +2,7 @@
 -- Gerado por scripts/homologacao/rollback.mjs e conferido no banco local. Aplicar na ordem INVERSA das pendentes,
 -- numa transação, depois de voltar o aplicativo à versão anterior. Exige backup confirmado.
 -- APAGA DADOS: coluna public.orders.loyalty_card_id, coluna public.orders.loyalty_discount, tabela public.loyalty_cards, tabela public.loyalty_settings.
+-- Aplicar uma única vez.
 
 set local check_function_bodies = off;
 set local search_path = '';

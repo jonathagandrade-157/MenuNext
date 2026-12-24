@@ -2,10 +2,12 @@
 -- Gerado por scripts/homologacao/rollback.mjs e conferido no banco local. Aplicar na ordem INVERSA das pendentes,
 -- numa transação, depois de voltar o aplicativo à versão anterior. Exige backup confirmado.
 -- Não remove tabelas nem colunas.
+-- Pode ser aplicado mais de uma vez.
 
 set local check_function_bodies = off;
 set local search_path = '';
 
+drop function if exists public.cash_session_totals(uuid);
 CREATE OR REPLACE FUNCTION public.cash_session_sales(p_session uuid DEFAULT NULL::uuid)
  RETURNS TABLE(order_id uuid, order_number integer, created_at timestamp with time zone, payment_method text, status text, total numeric)
  LANGUAGE sql

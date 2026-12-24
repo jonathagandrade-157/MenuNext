@@ -2,6 +2,7 @@
 -- Gerado por scripts/homologacao/rollback.mjs e conferido no banco local. Aplicar na ordem INVERSA das pendentes,
 -- numa transação, depois de voltar o aplicativo à versão anterior. Exige backup confirmado.
 -- APAGA DADOS: coluna public.orders.whatsapp_opt_in_at, tabela public.whatsapp_notices.
+-- Aplicar uma única vez.
 
 set local check_function_bodies = off;
 set local search_path = '';

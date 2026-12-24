@@ -2,11 +2,12 @@
 -- Gerado por scripts/homologacao/rollback.mjs e conferido no banco local. Aplicar na ordem INVERSA das pendentes,
 -- numa transação, depois de voltar o aplicativo à versão anterior. Exige backup confirmado.
 -- Não remove tabelas nem colunas.
+-- Pode ser aplicado mais de uma vez.
 
 set local check_function_bodies = off;
 set local search_path = '';
 
-drop function public._restaurant_open_at(uuid,timestamp with time zone,text);
+drop function if exists public._restaurant_open_at(uuid,timestamp with time zone,text);
 CREATE OR REPLACE FUNCTION public.create_order(p_slug text, p_customer_name text, p_customer_phone text, p_fulfillment_type text, p_payment_method text, p_items jsonb, p_idempotency_key text, p_delivery_zip text DEFAULT NULL::text, p_delivery_street text DEFAULT NULL::text, p_delivery_number text DEFAULT NULL::text, p_delivery_complement text DEFAULT NULL::text, p_delivery_neighborhood text DEFAULT NULL::text, p_delivery_city text DEFAULT NULL::text, p_delivery_state text DEFAULT NULL::text, p_delivery_reference text DEFAULT NULL::text, p_change_for numeric DEFAULT NULL::numeric, p_observation text DEFAULT NULL::text, p_delivery_distance_km numeric DEFAULT NULL::numeric, p_coupon_code text DEFAULT NULL::text)
  RETURNS TABLE(public_id uuid, order_number integer, status text, fulfillment_type text, payment_method text, subtotal numeric, delivery_fee numeric, total numeric, created_at timestamp with time zone)
  LANGUAGE plpgsql

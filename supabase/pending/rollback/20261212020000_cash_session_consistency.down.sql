@@ -2,6 +2,7 @@
 -- Gerado por scripts/homologacao/rollback.mjs e conferido no banco local. Aplicar na ordem INVERSA das pendentes,
 -- numa transação, depois de voltar o aplicativo à versão anterior. Exige backup confirmado.
 -- APAGA DADOS: coluna public.cash_sessions.frozen_card_sales, coluna public.cash_sessions.frozen_cash_sales, coluna public.cash_sessions.frozen_orders_count, coluna public.cash_sessions.frozen_pix_sales, coluna public.cash_sessions.frozen_supplies, coluna public.cash_sessions.frozen_total_sales, coluna public.cash_sessions.frozen_withdrawals, coluna public.orders.cash_session_id, tabela public.cash_cancellations.
+-- Aplicar uma única vez.
 
 set local check_function_bodies = off;
 set local search_path = '';

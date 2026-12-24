@@ -2,6 +2,7 @@
 -- Gerado por scripts/homologacao/rollback.mjs e conferido no banco local. Aplicar na ordem INVERSA das pendentes,
 -- numa transação, depois de voltar o aplicativo à versão anterior. Exige backup confirmado.
 -- APAGA DADOS: coluna public.orders.table_bill_id, coluna public.orders.table_id, coluna public.orders.table_label, tabela public.restaurant_tables, tabela public.table_bills.
+-- Aplicar uma única vez.
 
 set local check_function_bodies = off;
 set local search_path = '';

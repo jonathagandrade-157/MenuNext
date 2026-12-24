@@ -171,17 +171,23 @@ export function downSql(before, after) {
   return { statements: out, lost };
 }
 
+// Só funções e permissões: aplicar de novo dá o mesmo resultado. Restrições, colunas e tabelas não entram nessa conta.
+const REPEATABLE = /^(drop function|create or replace function|revoke|grant)\b/i;
+
 function render(name, { statements, lost }) {
+  const repeatable = statements.every((s) => REPEATABLE.test(s));
+  const lines = repeatable ? statements.map((s) => s.replace(/^drop function /, "drop function if exists ")) : statements;
   return [
     `-- Rollback de supabase/pending/${name}`,
     "-- Gerado por scripts/homologacao/rollback.mjs e conferido no banco local. Aplicar na ordem INVERSA das pendentes,",
     "-- numa transação, depois de voltar o aplicativo à versão anterior. Exige backup confirmado.",
     lost.length ? `-- APAGA DADOS: ${lost.join(", ")}.` : "-- Não remove tabelas nem colunas.",
+    repeatable ? "-- Pode ser aplicado mais de uma vez." : "-- Aplicar uma única vez.",
     "",
     "set local check_function_bodies = off;",
     "set local search_path = '';",
     "",
-    ...statements,
+    ...lines,
     "",
   ].join("\n");
 }
