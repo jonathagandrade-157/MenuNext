@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- script de navegador, roda com o Playwright global */
 // TOTAL-CHECKOUT: o total mostrado ao cliente tem de ser igual ao total gravado. Só no ambiente LOCAL.
 //
 //   node scripts/homologacao/local-supabase.mjs reset --confirm-reset && ... pending, users, seed
@@ -105,6 +106,15 @@ const CASES = [
   const placed = [];
   let phone = 11970000000;
 
+  for (const size of ["360", "pc"]) {
+    const c = await customer(size);
+    await c.go("");
+    const text = await c.body();
+    ok(`vitrine com retirada: o mínimo é dito para a entrega [${size}]`, /Pedido mínimo na entrega/i.test(text), text.match(/Pedido mínimo[^$]*/i)?.[0].slice(0, 80) ?? "sem mínimo");
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/vitrine-${size}.png` });
+    await c.browser.close();
+  }
+
   for (const [index, scenario] of CASES.entries()) {
     const size = index % 2 === 0 ? "360" : "pc";
     sql(`update public.restaurants set free_delivery_threshold = ${scenario.threshold ?? 45} where slug = 'lanchonete-teste'`);
@@ -128,6 +138,10 @@ const CASES = [
     ok(`(${scenario.id}) ${scenario.name}: tela = gravado [${size}]`, saved !== undefined && shown === brl(saved) && Number(saved) === scenario.expected,
       `tela ${shown}, gravado ${saved ?? "nada"}, esperado ${brl(scenario.expected)}`);
     if (publicId) {
+      // Página do pedido (acompanhamento do cliente): mostra o total. O rastreamento e a cozinha não mostram valores.
+      await c.go(`/pedido/${publicId}`);
+      const receipt = await c.body();
+      ok(`(${scenario.id}) página do pedido: ${brl(saved)}`, receipt.includes(`Total | ${brl(saved)}`), receipt.match(/Total[^A-Z]{0,30}/g)?.join(" ") ?? "sem total");
       await c.go(`/pedido/${publicId}/rastreamento`);
       const tracking = await c.body();
       placed.push({ id: scenario.id, number, saved: Number(saved), tracking: tracking.includes(`#${number}`) });
@@ -252,7 +266,7 @@ const CASES = [
         ok(`(${order.id}) ${where}: pedido #${order.number}${where === "pedidos" ? ` com ${brl(order.saved)}` : ""}`, good, card.slice(0, 200) || "não encontrado");
       }
     }
-    for (const order of placed) ok(`(${order.id}) acompanhamento: pedido #${order.number}`, order.tracking);
+    for (const order of placed) ok(`(${order.id}) rastreamento: pedido #${order.number}`, order.tracking);
     await browser.close();
   }
 
