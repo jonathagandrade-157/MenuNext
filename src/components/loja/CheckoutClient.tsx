@@ -14,7 +14,7 @@ import type { CheckoutQuoteRequest } from "@/lib/checkoutQuote";
 import { validateCouponAction } from "@/lib/actions/couponValidate";
 import { previewPromotionAction, type PromotionPreview } from "@/lib/actions/promotionPreview";
 import { pickBestDiscount } from "@/lib/promotions";
-import { formatCepInput, isCompleteCep, lookupCep } from "@/lib/cep";
+import { formatCepInput, isCompleteCep, lookupCep, fieldAfterCepLookup } from "@/lib/cep";
 import {
   PAYMENT_METHOD_LABELS,
   buildOrderItemsPayload,
@@ -216,6 +216,9 @@ export function CheckoutClient({
   const [cepStatus, setCepStatus] = useState<"idle" | "loading" | "found" | "not_found" | "error">("idle");
   const cepRequestId = useRef(0);
 
+  /** O que a última busca do CEP escreveu. */
+  const addressFromCep = useRef({ street: "", neighborhood: "" });
+
   function handleZipChange(value: string) {
     const formatted = formatCepInput(value);
     setZip(formatted);
@@ -237,8 +240,10 @@ export function CheckoutClient({
         return;
       }
       setCepStatus("found");
-      setStreet(result.address.street);
-      setNeighborhood(result.address.neighborhood);
+      const previous = addressFromCep.current;
+      addressFromCep.current = { street: result.address.street, neighborhood: result.address.neighborhood };
+      setStreet((current) => fieldAfterCepLookup({ found: result.address.street, current, previousFromCep: previous.street }));
+      setNeighborhood((current) => fieldAfterCepLookup({ found: result.address.neighborhood, current, previousFromCep: previous.neighborhood }));
       setCity(result.address.city);
       setState(result.address.state);
     }, 400);
@@ -497,6 +502,7 @@ export function CheckoutClient({
             </label>
             <input
               id="customerName"
+              autoComplete="name"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Seu nome"
@@ -509,6 +515,7 @@ export function CheckoutClient({
             </label>
             <input
               id="customerPhone"
+              autoComplete="tel"
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
               placeholder="(11) 91234-5678"
@@ -592,7 +599,7 @@ export function CheckoutClient({
           ) : (
             <>
             <div>
-              <AddressField id="zip" label="CEP" value={zip} onChange={(e) => handleZipChange(e.target.value)} placeholder="00000-000" inputMode="numeric" maxLength={9} />
+              <AddressField id="zip" label="CEP" autoComplete="postal-code" value={zip} onChange={(e) => handleZipChange(e.target.value)} placeholder="00000-000" inputMode="numeric" maxLength={9} />
               {cepStatus === "loading" && <p className="mt-1 text-xs text-text-muted">Buscando endereço...</p>}
               {cepStatus === "found" && <p className="mt-1 text-xs font-semibold text-emerald">✓ Endereço encontrado.</p>}
               {cepStatus === "not_found" && (
@@ -607,13 +614,13 @@ export function CheckoutClient({
 
             {/* Rótulo sempre à vista: o texto de exemplo some ao digitar. */}
             <div className="grid grid-cols-3 gap-2">
-              <AddressField id="street" label="Rua" wrapper="col-span-3" value={street} onChange={(e) => setStreet(e.target.value)} />
-              <AddressField id="number" label="Número" value={number} onChange={(e) => setNumber(e.target.value)} />
-              <AddressField id="complement" label="Complemento (opcional)" wrapper="col-span-2" value={complement} onChange={(e) => setComplement(e.target.value)} />
-              <AddressField id="neighborhood" label="Bairro" wrapper="col-span-3" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} />
-              <AddressField id="city" label="Cidade" wrapper="col-span-2" value={city} onChange={(e) => setCity(e.target.value)} />
-              <AddressField id="state" label="UF" value={state} onChange={(e) => setState(e.target.value)} maxLength={2} className="uppercase" />
-              <AddressField id="reference" label="Referência (opcional)" wrapper="col-span-3" value={reference} onChange={(e) => setReference(e.target.value)} />
+              <AddressField id="street" label="Rua" autoComplete="address-line1" wrapper="col-span-3" value={street} onChange={(e) => setStreet(e.target.value)} />
+              <AddressField id="number" label="Número" autoComplete="off" value={number} onChange={(e) => setNumber(e.target.value)} />
+              <AddressField id="complement" label="Complemento (opcional)" autoComplete="address-line2" wrapper="col-span-2" value={complement} onChange={(e) => setComplement(e.target.value)} />
+              <AddressField id="neighborhood" label="Bairro" autoComplete="address-level3" wrapper="col-span-3" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} />
+              <AddressField id="city" label="Cidade" autoComplete="address-level2" wrapper="col-span-2" value={city} onChange={(e) => setCity(e.target.value)} />
+              <AddressField id="state" label="UF" autoComplete="address-level1" value={state} onChange={(e) => setState(e.target.value)} maxLength={2} className="uppercase" />
+              <AddressField id="reference" label="Referência (opcional)" autoComplete="off" wrapper="col-span-3" value={reference} onChange={(e) => setReference(e.target.value)} />
             </div>
 
             {quote && quote.distanceKm !== null && (

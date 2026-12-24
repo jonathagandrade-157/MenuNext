@@ -174,11 +174,11 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
           <label className="block text-label-md text-graphite" htmlFor="scheduleName">
             Nome
           </label>
-          <input id="scheduleName" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" className={FIELD} />
+          <input id="scheduleName" autoComplete="name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" className={FIELD} />
           <label className="block text-label-md text-graphite" htmlFor="schedulePhone">
             WhatsApp/telefone
           </label>
-          <input id="schedulePhone" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder="(11) 91234-5678" className={FIELD} />
+          <input id="schedulePhone" autoComplete="tel" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder="(11) 91234-5678" className={FIELD} />
           <label className="block text-label-md text-graphite" htmlFor="scheduleObservation">
             Observações
           </label>
