@@ -17,6 +17,15 @@ create index menu_import_keys_product_idx on public.menu_import_keys (product_id
 alter table public.menu_import_keys enable row level security;
 revoke all on public.menu_import_keys from public, anon, authenticated;
 
+-- Comparação de nomes: sem diferença de maiúsculas nem de espaços repetidos.
+create or replace function public._menu_key(p_name text)
+returns text
+language sql
+immutable
+set search_path to 'public'
+as $$ select lower(btrim(regexp_replace(p_name, '\s+', ' ', 'g'))) $$;
+revoke all on function public._menu_key(text) from public, anon, authenticated;
+
 -- p_products: [{line, category, name, description, price, groups: [{name, items: [{name, price}]}]}]
 -- p_dry_run: faz tudo e desfaz, devolvendo o que faria (é a prévia da tela, pela mesma regra da gravação).
 create or replace function public.import_menu(p_restaurant_id uuid, p_products jsonb, p_dry_run boolean default true)
@@ -60,14 +69,14 @@ begin
     for v_item in select value from jsonb_array_elements(p_products) loop
       v_category := btrim(v_item->>'category');
       v_name := btrim(v_item->>'name');
-      v_key := lower(v_category) || chr(10) || lower(v_name);
+      v_key := public._menu_key(v_category) || chr(10) || public._menu_key(v_name);
 
       select product_id into v_product_id from public.menu_import_keys
        where restaurant_id = p_restaurant_id and import_key = v_key;
       if v_product_id is null then
         select p.id into v_product_id
           from public.products p join public.categories c on c.id = p.category_id
-         where p.restaurant_id = p_restaurant_id and lower(btrim(p.name)) = lower(v_name) and lower(btrim(c.name)) = lower(v_category)
+         where p.restaurant_id = p_restaurant_id and public._menu_key(p.name) = public._menu_key(v_name) and public._menu_key(c.name) = public._menu_key(v_category)
          limit 1;
       end if;
       if v_product_id is not null then
@@ -76,7 +85,8 @@ begin
       end if;
 
       select id into v_category_id from public.categories
-       where restaurant_id = p_restaurant_id and lower(btrim(name)) = lower(v_category);
+       where restaurant_id = p_restaurant_id and public._menu_key(name) = public._menu_key(v_category)
+       order by display_order limit 1;
       if v_category_id is null then
         select coalesce(max(display_order), 0) + 1 into v_order from public.categories where restaurant_id = p_restaurant_id;
         insert into public.categories (restaurant_id, name, display_order)
@@ -98,7 +108,7 @@ begin
         v_group_name := btrim(v_group->>'name');
         v_items := jsonb_array_length(coalesce(v_group->'items', '[]'));
         select id into v_group_id from public.addon_groups
-         where restaurant_id = p_restaurant_id and lower(btrim(name)) = lower(v_group_name)
+         where restaurant_id = p_restaurant_id and public._menu_key(name) = public._menu_key(v_group_name)
          order by created_at, display_order limit 1;
         if v_group_id is null then
           if v_items = 0 then

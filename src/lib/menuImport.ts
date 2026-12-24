@@ -74,7 +74,7 @@ export function readMenuBytes(bytes: Uint8Array): MenuFile {
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     return { ok: false, error: "Este é um arquivo de planilha, não um CSV. No Excel: Salvar como > CSV UTF-8." };
   }
-  return readMenuCsv(decodeCsvBytes(bytes));
+  return readMenuCsv(decodeCsvBytes(bytes).normalize("NFC"));
 }
 
 export function readMenuCsv(text: string): MenuFile {

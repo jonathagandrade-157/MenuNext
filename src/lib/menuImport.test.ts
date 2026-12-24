@@ -105,6 +105,10 @@ describe("o arquivo enviado", () => {
       ["Pudim", ""],
     ]);
   });
+  it("junta o acento decomposto (arquivo gerado no Mac) para não repetir o que já existe", () => {
+    const r = readMenuBytes(new TextEncoder().encode("categoria;produto;preco\nPa\u0303es;Cafe\u0301;5"));
+    expect(r).toMatchObject({ ok: true, products: [{ category: "Pães", name: "Café" }] });
+  });
   it("explica quando é uma pasta do Excel ou grande demais", () => {
     expect(readMenuBytes(new Uint8Array([0x50, 0x4b, 3, 4]))).toEqual({ ok: false, error: expect.stringContaining("CSV") });
     expect(readMenuBytes(new Uint8Array(MENU_IMPORT_MAX_BYTES + 1))).toEqual({ ok: false, error: expect.stringContaining("KB") });

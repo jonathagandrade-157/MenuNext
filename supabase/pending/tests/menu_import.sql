@@ -116,6 +116,17 @@ begin
     fails := fails || format('grupo/produto existente: %s', res);
   end if;
 
+  -- espaço repetido no nome cadastrado à mão não vira outro item
+  update public.products set name = 'X-Novo   especial' where restaurant_id = r_a and name = 'X-Novo';
+  update public.categories set name = 'Bebidas  geladas' where restaurant_id = r_a and name = 'Bebidas';
+  antes := pg_temp.retrato(r_a);
+  set local role authenticated;
+  res := public.import_menu(r_a, '[{"line":2,"category":"Sanduíches","name":"x-novo especial","price":1,"groups":[]},
+    {"line":3,"category":"bebidas geladas","name":"Água","price":4,"groups":[]}]');
+  reset role;
+  total := total + 1;
+  if jsonb_array_length(res->'existing') <> 1 or res->>'categories' <> '0' then fails := fails || format('espacos: %s', res); end if;
+
   -- falha no meio não deixa metade: a segunda linha é inválida
   antes := pg_temp.retrato(r_a);
   set local role authenticated;
