@@ -1,5 +1,6 @@
 "use client";
 
+import { formatScheduled } from "@/lib/scheduling";
 import { Bike, Clock, ShoppingBag, Store } from "lucide-react";
 import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/checkout";
 import { formatCurrencyBRL, formatOrderTime, getNextOrderStatus, orderActionLabel, type OrderWithItems } from "@/lib/orders";
@@ -57,6 +58,12 @@ export function OrderCard({
             {order.table_label ? ` ${order.table_label}` : ""}
           </span>
         </div>
+
+        {order.scheduled_for && (
+          <p className="mt-1.5 inline-block rounded-full bg-amber/15 px-2 py-0.5 text-label-sm font-bold text-graphite">
+            Retirar {formatScheduled(order.scheduled_for)}
+          </p>
+        )}
 
         {elapsedMinutes !== undefined && (
           <p

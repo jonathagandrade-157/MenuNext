@@ -5,6 +5,8 @@ import type { BagItem } from "@/lib/bag";
 
 type BagContextValue = {
   items: BagItem[];
+  /** Falso até a sacola salva no navegador ser lida — antes disso, "vazia" não quer dizer nada. */
+  hydrated: boolean;
   addItem: (item: BagItem) => void;
   removeItem: (key: string) => void;
   /** Troca uma linha por outra (ex.: sem o adicional que acabou), somando se já existir uma igual. */
@@ -112,8 +114,9 @@ export function BagProvider({ slug, children }: { slug: string; children: React.
   const totalPrice = useMemo(() => items.reduce((sum, i) => sum + i.subtotal, 0), [items]);
 
   const value = useMemo(
-    () => ({ items, addItem, removeItem, replaceItem, replaceBag, updateItemQuantity, clearBag, totalItemCount, totalPrice }),
-    [items, addItem, removeItem, replaceItem, replaceBag, updateItemQuantity, clearBag, totalItemCount, totalPrice]
+    () => ({ items,
+      hydrated, addItem, removeItem, replaceItem, replaceBag, updateItemQuantity, clearBag, totalItemCount, totalPrice }),
+    [items, hydrated, addItem, removeItem, replaceItem, replaceBag, updateItemQuantity, clearBag, totalItemCount, totalPrice]
   );
 
   return <BagContext.Provider value={value}>{children}</BagContext.Provider>;

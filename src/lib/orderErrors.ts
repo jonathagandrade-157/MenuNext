@@ -21,6 +21,10 @@ export function friendlyOrderError(message: string): string {
   if (normalized.includes("table_pending_limit")) {
     return "Esta mesa já tem pedidos esperando confirmação. Aguarde a loja confirmar antes de enviar outro.";
   }
+  if (normalized.includes("slot_full")) return "Este horário acabou de lotar. Escolha outro.";
+  if (normalized.includes("invalid_schedule") || normalized.includes("schedule_unavailable")) {
+    return "Este horário não está mais disponível. Escolha outro.";
+  }
   if (normalized.includes("cash_session_mismatch")) return "Esta venda não pertence ao caixa aberto desta loja.";
   if (normalized.includes("order_rate_limited")) {
     return "Recebemos muitos pedidos em pouco tempo. Aguarde alguns minutos e tente novamente.";

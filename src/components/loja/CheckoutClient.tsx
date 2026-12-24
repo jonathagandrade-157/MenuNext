@@ -105,7 +105,7 @@ export function CheckoutClient({
     };
   }, [slug]);
   const estimate = adjustEstimate(estimatedMin, estimatedMax, delay);
-  const { items, totalPrice, clearBag } = useBag();
+  const { items, hydrated, totalPrice, clearBag } = useBag();
   const { problems, refresh: refreshAvailability } = useBagAvailability(slug, items);
 
   const availablePaymentMethods = useMemo<PaymentMethod[]>(() => {
@@ -252,10 +252,10 @@ export function CheckoutClient({
   // para a confirmação, e não queremos que este efeito "sequestre" essa
   // navegação de volta para a sacola).
   useEffect(() => {
-    if (items.length === 0 && !redirecting) {
+    if (hydrated && items.length === 0 && !redirecting) {
       router.replace(`/loja/${slug}/sacola`);
     }
-  }, [items.length, redirecting, router, slug]);
+  }, [hydrated, items.length, redirecting, router, slug]);
 
   const effectiveDeliveryFee = needsDeliveryQuote ? quote?.fee ?? null : (deliveryFee ?? 0);
   const appliedDiscount = pickBestDiscount(

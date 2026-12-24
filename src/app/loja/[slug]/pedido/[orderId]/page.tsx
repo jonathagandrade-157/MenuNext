@@ -12,6 +12,8 @@ import { discountLabel } from "@/lib/promotions";
 import { RepeatOrderButton } from "@/components/loja/RepeatOrderButton";
 import { promisedUntil } from "@/lib/deliveryDelay";
 import { getPublicOrderPromise } from "@/lib/deliveryDelayPublic";
+import { formatScheduled } from "@/lib/scheduling";
+import { getOrderSchedule } from "@/lib/schedulePublic";
 
 const FULFILLMENT_LABEL: Record<string, string> = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão", dine_in: "Na mesa" };
 
@@ -41,7 +43,10 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
     );
   }
 
-  const promise = await getPublicOrderPromise(slug, orderId);
+  const [promise, scheduledFor] = await Promise.all([
+    getPublicOrderPromise(slug, orderId),
+    order.fulfillment_type === "pickup" ? getOrderSchedule(slug, orderId) : Promise.resolve(null),
+  ]);
 
   return (
     <div className="pb-10">
@@ -51,13 +56,19 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
         </span>
         <h1 className="text-headline-md text-graphite md:text-display">Pedido recebido com sucesso!</h1>
         <p className="max-w-md text-body-md text-text-muted">
-          Seu pedido foi enviado direto para a cozinha de <span className="font-semibold text-graphite">{order.restaurant_name}</span>.
+          {scheduledFor ? "Seu pedido foi agendado em " : "Seu pedido foi enviado direto para a cozinha de "}
+          <span className="font-semibold text-graphite">{order.restaurant_name}</span>.
         </p>
         <p className="mt-1 text-text-muted">
           <span className="text-label-sm uppercase">Pedido</span>{" "}
           <span className="text-headline-md text-primary">#{order.order_number}</span>
         </p>
         <OrderStatusBadgeLive publicId={order.public_id} initialStatus={order.status as OrderStatus} fulfillmentType={order.fulfillment_type} />
+        {scheduledFor && order.status !== "cancelled" && (
+          <p className="text-body-md text-graphite">
+            Retirada agendada: <strong>{formatScheduled(scheduledFor)}</strong>
+          </p>
+        )}
         {promise && !["cancelled", "delivered", "picked_up"].includes(order.status) && (
           <p className="text-body-md text-graphite">
             Prazo prometido:{" "}
