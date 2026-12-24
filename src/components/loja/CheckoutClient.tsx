@@ -18,7 +18,6 @@ import { formatCepInput, isCompleteCep, lookupCep } from "@/lib/cep";
 import {
   PAYMENT_METHOD_LABELS,
   buildOrderItemsPayload,
-  generateIdempotencyKey,
   validateChangeFor,
   validateCheckoutObservation,
   validateCustomerName,
@@ -34,32 +33,13 @@ import { formatCurrencyBRL } from "@/lib/store";
 import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
 import { useBagAvailability } from "./useBagAvailability";
 import { useCheckoutQuote } from "./useCheckoutQuote";
+import { checkoutKeyName, discardIdempotencyKey, idempotencyKeyFor } from "@/lib/idempotencyStorage";
 import { AlreadyPlacedNotice, TotalNotices } from "./TotalNotices";
 import { getCheckoutDelayAction } from "@/lib/actions/deliveryDelay";
 import { adjustEstimate, type DeliveryDelay } from "@/lib/deliveryDelay";
 import { ArrowLeft, Banknote, Bike, CreditCard, QrCode, Store, type LucideIcon } from "lucide-react";
 import { LoyaltySection, type LoyaltyChoice } from "./LoyaltySection";
 import { loyaltyDiscountFor, type LoyaltyStatus } from "@/lib/loyalty";
-
-function idempotencyStorageKey(slug: string): string {
-  return `menunext-checkout-idem-${slug}`;
-}
-
-/** Lê a chave de idempotência da sessão (sobrevive a reload da página
- * durante o mesmo checkout) ou gera uma nova. Nunca regenerada só porque o
- * componente remontou — só quando o pedido anterior foi concluído (ver
- * limpeza no sucesso, abaixo). */
-function readOrCreateIdempotencyKey(slug: string): string {
-  try {
-    const existing = window.sessionStorage.getItem(idempotencyStorageKey(slug));
-    if (existing) return existing;
-    const created = generateIdempotencyKey();
-    window.sessionStorage.setItem(idempotencyStorageKey(slug), created);
-    return created;
-  } catch {
-    return generateIdempotencyKey();
-  }
-}
 
 const PAYMENT_ICONS: Record<string, LucideIcon> = { pix: QrCode, cash: Banknote, card: CreditCard };
 
@@ -172,7 +152,6 @@ export function CheckoutClient({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   /** Total que estava na tela quando o banco recusou por ter mudado, e o pedido a que ele se referia. */
   const [alreadyPlaced, setAlreadyPlaced] = useState<Extract<SubmitOrderResult, { status: "already_placed" }> | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   // Anti-robô (Turnstile): só existe quando a chave pública está configurada. Token de uso único: a cada tentativa o
   // widget é reiniciado e o botão espera o token novo.
   const [loyalty, setLoyalty] = useState<LoyaltyChoice>({ token: null, status: null, redeem: false });
@@ -251,14 +230,6 @@ export function CheckoutClient({
 
     return () => clearTimeout(timeoutId);
   }, [zip]);
-
-  useEffect(() => {
-    // sessionStorage só existe no client — não dá pra usar isso num
-    // useState(() => ...) porque o SSR não tem acesso a window (mesmo
-    // motivo da hidratação da sacola em BagContext.tsx).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIdempotencyKey(readOrCreateIdempotencyKey(slug));
-  }, [slug]);
 
   // Sacola vazia não deve chegar ao checkout — exceto durante o próprio
   // redirecionamento de sucesso (clearBag esvazia a sacola antes de navegar
@@ -380,12 +351,7 @@ export function CheckoutClient({
 
   function finishOrder(publicId: string) {
     setRedirecting(true);
-    try {
-      window.sessionStorage.removeItem(idempotencyStorageKey(slug));
-    } catch {
-      // sessionStorage indisponível — sem impacto: a próxima chave só seria
-      // reaproveitada dentro da mesma aba de qualquer forma.
-    }
+    discardIdempotencyKey(checkoutKeyName(slug));
     clearBag();
     router.push(`/loja/${slug}/pedido/${publicId}`);
   }
@@ -393,7 +359,7 @@ export function CheckoutClient({
   async function handleSubmit() {
     setErrorMessage(null);
 
-    if (!paymentMethod || !idempotencyKey) return;
+    if (!paymentMethod) return;
 
     const nameValidation = validateCustomerName(customerName);
     if (!nameValidation.ok) return setErrorMessage(nameValidation.error);
@@ -438,7 +404,7 @@ export function CheckoutClient({
       changeFor: paymentMethod === "cash" ? changeForValue : null,
       observation,
       items: buildOrderItemsPayload(items),
-      idempotencyKey,
+      idempotencyKey: idempotencyKeyFor(checkoutKeyName(slug)),
       couponCode: couponApplied?.code ?? null,
       loyalty: loyaltyRule && loyalty.token ? { token: loyalty.token, redeem: loyaltyDiscount > 0 } : null,
       captchaToken: captchaOn ? captchaToken : null,
@@ -459,6 +425,7 @@ export function CheckoutClient({
       return;
     }
     if (result.status === "already_placed") {
+      discardIdempotencyKey(checkoutKeyName(slug)); // o cliente foi avisado: a próxima compra é outra
       setAlreadyPlaced(result);
       setLoading(false);
       return;

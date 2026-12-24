@@ -12,7 +12,6 @@ import { submitScheduledOrderAction } from "@/lib/actions/scheduleOrder";
 import {
   PAYMENT_METHOD_LABELS,
   buildOrderItemsPayload,
-  generateIdempotencyKey,
   validateCheckoutObservation,
   validateCustomerName,
   validateCustomerPhone,
@@ -23,6 +22,7 @@ import { formatCurrencyBRL } from "@/lib/store";
 import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
 import { useBagAvailability } from "./useBagAvailability";
 import { useCheckoutQuote } from "./useCheckoutQuote";
+import { discardIdempotencyKey, idempotencyKeyFor, scheduleKeyName } from "@/lib/idempotencyStorage";
 import { AlreadyPlacedNotice, TotalNotices } from "./TotalNotices";
 import type { SubmitBlocked } from "@/lib/checkoutQuote";
 
@@ -45,7 +45,7 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<PromotionPreview>(null);
-  const [idempotencyKey] = useState(generateIdempotencyKey);
+  const keyName = scheduleKeyName(slug);
   const captchaOn = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
@@ -101,7 +101,7 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
       paymentMethod: method,
       observation,
       items: buildOrderItemsPayload(items),
-      idempotencyKey,
+      idempotencyKey: idempotencyKeyFor(keyName),
       captchaToken: captchaOn ? captchaToken : null,
       expectedTotal: quote?.total ?? null,
     }).catch(() => null);
@@ -118,6 +118,7 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
       return;
     }
     if (result.status === "already_placed") {
+      discardIdempotencyKey(keyName); // o cliente foi avisado: o próximo envio é outro
       setAlreadyPlaced(result);
       setLoading(false);
       return;
@@ -130,6 +131,7 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
       router.refresh(); // vagas atualizadas
       return;
     }
+    discardIdempotencyKey(keyName);
     trackFunnel(slug, "order");
     setSent(true);
     clearBag();
