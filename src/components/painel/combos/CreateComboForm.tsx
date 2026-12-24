@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/States";
 import { createComboAction } from "@/lib/actions/combos";
 import { formatCurrencyBRL } from "@/lib/combos";
+import { withSmallImages } from "@/lib/storage/shrinkImage";
 import { initialComboState } from "@/lib/form-state";
 import type { Product } from "@/lib/tenant";
 
@@ -18,6 +19,8 @@ function SubmitButton() {
   );
 }
 
+const createWithSmallImage = withSmallImages(createComboAction, "image", (message) => ({ status: "error" as const, message }));
+
 const inputClass =
   "h-11 w-full rounded-lg border border-border bg-surface-card px-3 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
 
@@ -26,7 +29,7 @@ type DraftItem = { productId: string; quantity: number };
 /** Formulário de criação de combo: campos base + composição + imagem, tudo
  * enviado numa única submissão (createComboAction cria tudo atomicamente). */
 export function CreateComboForm({ products, onSuccess }: { products: Product[]; onSuccess: () => void }) {
-  const [state, formAction] = useActionState(createComboAction, initialComboState);
+  const [state, formAction] = useActionState(createWithSmallImage, initialComboState);
   const [items, setItems] = useState<DraftItem[]>([]);
   const [pickedProductId, setPickedProductId] = useState("");
   const [pickedQuantity, setPickedQuantity] = useState("1");

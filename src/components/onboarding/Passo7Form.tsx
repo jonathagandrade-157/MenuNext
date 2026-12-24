@@ -2,14 +2,16 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { savePasso7Action, skipOnboardingStepAction } from "@/lib/actions/onboarding";
+import { withSmallImages } from "@/lib/storage/shrinkImage";
 import { initialStepState } from "@/lib/form-state";
 import { FieldLabel, inputClass, ErrorMessage, StepNavigation } from "@/components/onboarding/OnboardingShell";
 import type { Category } from "@/lib/tenant";
 
+const saveWithSmallImage = withSmallImages(savePasso7Action, "image", (message) => ({ status: "error" as const, message }));
 const skipStep7 = skipOnboardingStepAction.bind(null, 7);
 
 export function Passo7Form({ categories }: { categories: Category[] }) {
-  const [state, formAction] = useActionState(savePasso7Action, initialStepState);
+  const [state, formAction] = useActionState(saveWithSmallImage, initialStepState);
   const [preview, setPreview] = useState<string | null>(null);
 
   useEffect(() => {
