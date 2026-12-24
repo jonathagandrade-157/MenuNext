@@ -4,8 +4,7 @@ import type { CreateOrderItemPayload, PaymentMethod } from "@/lib/checkout";
 import { CHECKOUT_LIMIT_OPTIONS, ORDER_LIMITS, buildOrderLimits, enforceLimits } from "@/lib/checkoutGuard";
 import { isValidOrderShape } from "@/lib/checkoutInput";
 import { humanTokenError } from "@/lib/humanCheck";
-import { friendlyOrderError } from "@/lib/orderErrors";
-import { callPublicRpc } from "@/lib/publicRpc";
+import { createWithExpectedTotal, type ConfirmedOrderResult } from "@/lib/checkoutSubmit";
 import { checkIpRateLimit, getClientIp, limitDeniedMessage } from "@/lib/rateLimit";
 
 export type SubmitScheduledOrderInput = {
@@ -18,9 +17,11 @@ export type SubmitScheduledOrderInput = {
   items: CreateOrderItemPayload[];
   idempotencyKey: string;
   captchaToken: string | null;
+  /** Total que a tela está mostrando; se o banco chegar a outro, nada é criado. */
+  expectedTotal?: number | null;
 };
 
-export type SubmitScheduledOrderResult = { status: "success"; publicId: string } | { status: "error"; message: string };
+export type SubmitScheduledOrderResult = ConfirmedOrderResult;
 
 const INVALID = "Não foi possível agendar. Revise os dados e tente novamente.";
 
@@ -42,17 +43,22 @@ export async function submitScheduledOrderAction(input: SubmitScheduledOrderInpu
   );
   if (!storeLimits.allowed) return { status: "error", message: limitDeniedMessage(storeLimits) };
 
-  const { data, error } = await callPublicRpc<{ public_id: string }[]>("create_scheduled_order", {
-    p_slug: input.slug,
-    p_scheduled_for: input.scheduledFor,
-    p_customer_name: input.customerName,
-    p_customer_phone: input.customerPhone,
-    p_payment_method: input.paymentMethod,
-    p_items: input.items,
-    p_idempotency_key: input.idempotencyKey,
-    p_observation: input.observation || null,
+  return createWithExpectedTotal({
+    expectedTotal: input.expectedTotal,
+    create: {
+      name: "create_scheduled_order",
+      args: {
+        p_slug: input.slug,
+        p_scheduled_for: input.scheduledFor,
+        p_customer_name: input.customerName,
+        p_customer_phone: input.customerPhone,
+        p_payment_method: input.paymentMethod,
+        p_items: input.items,
+        p_idempotency_key: input.idempotencyKey,
+        p_observation: input.observation || null,
+      },
+    },
+    check: { p_fulfillment_type: "pickup" },
+    invalidMessage: INVALID,
   });
-  if (error) return { status: "error", message: friendlyOrderError(error.message) };
-  const publicId = data?.[0]?.public_id;
-  return publicId ? { status: "success", publicId } : { status: "error", message: INVALID };
 }

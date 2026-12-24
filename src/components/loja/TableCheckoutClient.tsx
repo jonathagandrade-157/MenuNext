@@ -14,6 +14,9 @@ import type { TableContext } from "@/lib/tables";
 import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
 import { KIOSK_DONE_MS, resetKiosk } from "./kioskSession";
 import { useBagAvailability } from "./useBagAvailability";
+import { useCheckoutQuote } from "./useCheckoutQuote";
+import { AlreadyPlacedNotice, TotalNotices } from "./TotalNotices";
+import type { SubmitBlocked } from "@/lib/checkoutQuote";
 
 const FIELD =
   "w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
@@ -50,8 +53,23 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
     };
   }, [slug, totalPrice]);
 
-  const discount = promotion?.discountAmount ?? 0;
-  const total = totalPrice - discount;
+  const [alreadyPlaced, setAlreadyPlaced] = useState<Extract<SubmitBlocked, { status: "already_placed" }> | null>(null);
+  // O total é o que o banco vai gravar (mesma cotação do checkout); a soma da sacola só vale enquanto a função não existe.
+  const {
+    result: quoteResult,
+    quote,
+    totalChangedFrom,
+    retry: retryQuote,
+    markTotalChanged,
+  } = useCheckoutQuote(
+    items.length > 0
+      ? { slug, fulfillmentType: "dine_in", items: buildOrderItemsPayload(items), delivery: null, couponCode: null, loyalty: null }
+      : null,
+  );
+  const discount = quote ? quote.discountAmount : (promotion?.discountAmount ?? 0);
+  const promotionName = quote ? quote.promotionName : promotion?.name;
+  const total = quote ? quote.total : totalPrice - discount;
+  const totalLabel = quoteResult === null ? "Calculando..." : formatCurrencyBRL(total);
   // Totem: depois de enviar, mostra o número e volta sozinho ao início.
   useEffect(() => {
     if (doneNumber === null) return;
@@ -59,7 +77,7 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
     return () => clearTimeout(timer);
   }, [doneNumber, slug]);
 
-  const canSubmit = items.length > 0 && problems.length === 0 && (!kiosk || name.trim().length > 0) && !loading && (!captchaOn || captchaToken !== null);
+  const canSubmit = items.length > 0 && problems.length === 0 && (!kiosk || name.trim().length > 0) && !loading && quoteResult !== null && quoteResult.status !== "error" && (!captchaOn || captchaToken !== null);
 
   async function handleSubmit() {
     setError(null);
@@ -75,8 +93,25 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
       items: buildOrderItemsPayload(items),
       idempotencyKey,
       captchaToken: captchaOn ? captchaToken : null,
-    });
+      expectedTotal: quote?.total ?? null,
+    }).catch(() => null);
     if (captchaOn) setCaptchaAttempt((n) => n + 1);
+    if (result === null) {
+      setError("Não recebemos a confirmação do envio. Toque em enviar de novo: o mesmo pedido não é criado duas vezes.");
+      setLoading(false);
+      return;
+    }
+    if (result.status === "total_changed") {
+      markTotalChanged(total);
+      setLoading(false);
+      refresh();
+      return;
+    }
+    if (result.status === "already_placed") {
+      setAlreadyPlaced(result);
+      setLoading(false);
+      return;
+    }
     if (result.status === "error") {
       trackFunnel(slug, "failure");
       setError(result.message);
@@ -147,24 +182,24 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
         <section className="space-y-2 rounded-2xl border border-border bg-surface-subdued/60 p-4">
           <h2 className="text-body-lg font-bold text-graphite">Resumo</h2>
           <div className="space-y-1 text-xs">
-            {items.map((item) => (
+            {items.map((item, index) => (
               <div key={item.key} className="flex justify-between gap-2 text-text-muted">
                 <span className="truncate">
                   {item.quantity}x {item.name}
                 </span>
-                <span className="shrink-0 font-semibold text-graphite">{formatCurrencyBRL(item.subtotal)}</span>
+                <span className="shrink-0 font-semibold text-graphite">{formatCurrencyBRL(quote?.itemSubtotals[index] ?? item.subtotal)}</span>
               </div>
             ))}
           </div>
           {discount > 0 && (
             <div className="flex justify-between border-t border-border pt-2 text-sm text-emerald">
-              <span>Promoção {promotion?.name}</span>
+              <span>Promoção {promotionName}</span>
               <span className="font-semibold">-{formatCurrencyBRL(discount)}</span>
             </div>
           )}
           <div className="flex items-baseline justify-between border-t border-border pt-2 text-headline-sm text-graphite">
             <span>Total deste pedido</span>
-            <span>{formatCurrencyBRL(total)}</span>
+            <span>{totalLabel}</span>
           </div>
           <p className="text-body-sm text-text-muted">
             {kiosk ? "Pague no caixa quando retirar o pedido." : "O pagamento é feito no caixa, junto com o restante da conta da mesa."}
@@ -174,16 +209,39 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
 
       <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center border-t border-border bg-surface-card px-3.5 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
         <div className="w-full max-w-xl space-y-2">
-          {error && <p className="text-center text-xs font-semibold text-red">{error}</p>}
-          {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} />}
-          <button
-            type="button"
-            disabled={!canSubmit}
-            onClick={handleSubmit}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {loading ? "Enviando pedido..." : "Enviar para a cozinha"}
-          </button>
+          {alreadyPlaced ? (
+            <AlreadyPlacedNotice
+              placed={alreadyPlaced}
+              contact="chame o atendente"
+              actionLabel={kiosk ? "Novo pedido" : "Ver meu pedido"}
+              onAction={() => {
+                if (kiosk) return resetKiosk(slug);
+                setSent(true);
+                clearBag();
+                router.push(`/loja/${slug}/pedido/${alreadyPlaced.publicId}`);
+              }}
+            />
+          ) : (
+            <>
+              {error && <p className="text-center text-xs font-semibold text-red">{error}</p>}
+              <TotalNotices changedFrom={totalChangedFrom} total={quote ? total : null} result={quoteResult} onRetry={retryQuote} />
+              {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} />}
+              <button
+                type="button"
+                disabled={!canSubmit}
+                onClick={handleSubmit}
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loading
+                  ? "Enviando pedido..."
+                  : quoteResult === null
+                    ? "Calculando total..."
+                    : totalChangedFrom !== null
+                      ? `Confirmar pedido · ${formatCurrencyBRL(total)}`
+                      : "Enviar para a cozinha"}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

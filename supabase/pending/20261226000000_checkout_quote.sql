@@ -195,7 +195,7 @@ begin
   if v_restaurant is null then
     raise exception 'restaurant_unavailable' using errcode = '22023';
   end if;
-  if p_fulfillment_type not in ('delivery', 'pickup') then
+  if p_fulfillment_type not in ('delivery', 'pickup', 'dine_in') then
     raise exception 'invalid_fulfillment_type' using errcode = '22023';
   end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 100 then
@@ -326,7 +326,12 @@ as $$
     o.fulfillment_type is distinct from p_order ->> 'p_fulfillment_type'
     or o.payment_method is distinct from p_order ->> 'p_payment_method'
     or o.total is distinct from p_expected_total
-    or o.customer_name is distinct from trim(p_order ->> 'p_customer_name')
+    -- mesa sem nome: o create_table_order grava "Mesa N"
+    or o.customer_name is distinct from coalesce(nullif(trim(p_order ->> 'p_customer_name'), ''), 'Mesa ' || o.table_label)
+    or o.scheduled_for is distinct from (p_order ->> 'p_scheduled_for')::timestamptz
+    or o.table_id is distinct from (
+         select t.id from public.restaurant_tables t
+          where t.restaurant_id = o.restaurant_id and t.code = (p_order ->> 'p_table_code')::uuid)
     or o.customer_phone is distinct from trim(p_order ->> 'p_customer_phone')
     or o.observation is distinct from nullif(trim(coalesce(p_order ->> 'p_observation', '')), '')
     or o.change_for is distinct from
@@ -365,8 +370,8 @@ $$;
 
 revoke all on function public._checkout_order_differs(uuid, jsonb, numeric) from public, anon, authenticated;
 
--- Pedido do site: o mesmo create_order / create_loyalty_order, com o total visto pelo cliente. Devolve o que
--- ficou GRAVADO; `differs` = a chave de idempotência já tinha um pedido diferente do que foi enviado agora.
+-- Pedido do site, da mesa (p_table_code) ou agendado (p_scheduled_for): as mesmas funções de criação, com o
+-- total visto pelo cliente. Devolve o que ficou GRAVADO; `differs` = a chave de idempotência já tinha um pedido diferente do que foi enviado agora.
 create function public.create_checkout_order(
   p_expected_total numeric, p_order jsonb, p_loyalty_token text default null, p_redeem boolean default false
 )
@@ -386,7 +391,20 @@ begin
   end if;
   perform set_config('menunext.expected_total', p_expected_total::text, true);
 
-  if p_loyalty_token is not null then
+  if p_order ? 'p_table_code' then
+    select c.public_id into v_public_id from public.create_table_order(
+      p_slug => p_order ->> 'p_slug', p_table_code => (p_order ->> 'p_table_code')::uuid,
+      p_customer_name => p_order ->> 'p_customer_name', p_items => p_order -> 'p_items',
+      p_idempotency_key => p_order ->> 'p_idempotency_key', p_observation => p_order ->> 'p_observation'
+    ) c;
+  elsif p_order ? 'p_scheduled_for' then
+    select c.public_id into v_public_id from public.create_scheduled_order(
+      p_slug => p_order ->> 'p_slug', p_scheduled_for => (p_order ->> 'p_scheduled_for')::timestamptz,
+      p_customer_name => p_order ->> 'p_customer_name', p_customer_phone => p_order ->> 'p_customer_phone',
+      p_payment_method => p_order ->> 'p_payment_method', p_items => p_order -> 'p_items',
+      p_idempotency_key => p_order ->> 'p_idempotency_key', p_observation => p_order ->> 'p_observation'
+    ) c;
+  elsif p_loyalty_token is not null then
     select c.public_id into v_public_id from public.create_loyalty_order(
       p_token => p_loyalty_token, p_redeem => p_redeem,
       p_slug => p_order ->> 'p_slug', p_customer_name => p_order ->> 'p_customer_name',

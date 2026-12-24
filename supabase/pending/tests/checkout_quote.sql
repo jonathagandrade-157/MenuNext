@@ -15,6 +15,7 @@ declare
   token text := gen_random_uuid()::text;
   prod_b uuid; add_b uuid; full_order jsonb; full_items jsonb; k text; v jsonb;
   items jsonb; one jsonb; two jsonb; with_addon jsonb; one_k jsonb; base jsonb;
+  t_a uuid; t_b uuid; slot_a timestamptz; slot_b timestamptz; mesa jsonb; agenda jsonb; t0 numeric; price0 numeric;
   fails text[] := '{}'; total int := 0;
 begin
   insert into auth.users (id, email, raw_user_meta_data) values
@@ -220,6 +221,57 @@ begin
     total := total + 1;
     select * into rec from public.create_checkout_order(84.5, full_order || v);
     if rec.public_id <> o1 or not rec.differs then fails := fails || format('mesma chave, %s trocado: differs=%s', k, rec.differs); end if;
+  end loop;
+
+  -- ---------- mesa e retirada agendada: mesma cotação, mesma confirmação ----------
+  insert into public.restaurant_tables (restaurant_id, label) values (r_a, 'M1') returning code into t_a;
+  insert into public.restaurant_tables (restaurant_id, label) values (r_a, 'M2') returning code into t_b;
+  insert into public.scheduling_settings (restaurant_id, enabled, slot_minutes, capacity, min_notice_minutes, max_days_ahead, kitchen_lead_minutes)
+    values (r_a, true, 30, 20, 60, 2, 30);
+  select slot_start into slot_a from public._scheduling_slots(r_a, now()) order by slot_start limit 1;
+  select slot_start into slot_b from public._scheduling_slots(r_a, now()) order by slot_start offset 1 limit 1;
+  select price into price0 from public.products where id = prod_a;
+  full_items := jsonb_build_array(jsonb_build_object('product_id', prod_a, 'quantity', 2, 'addon_ids', jsonb_build_array(add_a)));
+  mesa := jsonb_build_object('p_slug', 'cq-loja-a', 'p_table_code', t_a, 'p_customer_name', '', 'p_customer_phone', '',
+    'p_fulfillment_type', 'dine_in', 'p_payment_method', 'tab', 'p_items', full_items, 'p_idempotency_key', 'cq-mesa');
+  agenda := jsonb_build_object('p_slug', 'cq-loja-a', 'p_scheduled_for', slot_a, 'p_customer_name', 'Caio',
+    'p_customer_phone', pg_temp.fone(), 'p_fulfillment_type', 'pickup', 'p_payment_method', 'card', 'p_items', full_items,
+    'p_idempotency_key', 'cq-agenda');
+
+  for k, base in select * from (values ('mesa', mesa), ('agendado', agenda)) t(name, body) loop
+    select * into q from public.quote_checkout('cq-loja-a', base ->> 'p_fulfillment_type', full_items);
+    t0 := q.total;
+    update public.products set price = price0 + 1 where id = prod_a;
+    total := total + 1;  -- preço mudou depois da tela: nada é criado
+    select count(*) into n from public.orders where restaurant_id = r_a;
+    begin
+      perform public.create_checkout_order(t0, base);
+      fails := fails || format('%s: criou com total antigo', k);
+    exception when others then if sqlerrm <> 'total_changed' then fails := fails || format('%s: %s', k, sqlerrm); end if; end;
+    if (select count(*) from public.orders where restaurant_id = r_a) <> n then fails := fails || format('%s: gravou mesmo recusando', k); end if;
+
+    total := total + 1;  -- com o novo total confirmado: gravado = cotado
+    select * into q from public.quote_checkout('cq-loja-a', base ->> 'p_fulfillment_type', full_items);
+    select * into rec from public.create_checkout_order(q.total, base);
+    if q.total = t0 or rec.total <> q.total or q.delivery_fee <> 0 or rec.differs
+       or rec.fulfillment_type <> base ->> 'p_fulfillment_type' then
+      fails := fails || format('%s: cotado %s, gravado %s', k, q.total, rec);
+    end if;
+    o1 := rec.public_id;
+
+    total := total + 1;  -- repetir o mesmo envio
+    select * into rec from public.create_checkout_order(q.total, base);
+    if rec.public_id <> o1 or rec.differs then fails := fails || format('%s: repeticao %s', k, rec); end if;
+
+    total := total + 1;  -- mesma chave com outra quantidade
+    select * into rec from public.create_checkout_order(q.total, jsonb_set(base, '{p_items,0,quantity}', '1'));
+    if rec.public_id <> o1 or not rec.differs then fails := fails || format('%s: itens trocados %s', k, rec.differs); end if;
+
+    total := total + 1;  -- mesma chave em outra mesa / outro horário
+    select * into rec from public.create_checkout_order(q.total, base ||
+      case when k = 'mesa' then jsonb_build_object('p_table_code', t_b) else jsonb_build_object('p_scheduled_for', slot_b) end);
+    if rec.public_id <> o1 or not rec.differs then fails := fails || format('%s: destino trocado %s', k, rec.differs); end if;
+    update public.products set price = price0 where id = prod_a;
   end loop;
 
   -- ---------- permissões e só leitura ----------

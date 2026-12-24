@@ -4,8 +4,7 @@ import type { CreateOrderItemPayload } from "@/lib/checkout";
 import { CHECKOUT_LIMIT_OPTIONS, ORDER_LIMITS, buildOrderLimits, enforceLimits } from "@/lib/checkoutGuard";
 import { CHECKOUT_LIMITS, isValidItemsShape } from "@/lib/checkoutInput";
 import { humanTokenError } from "@/lib/humanCheck";
-import { friendlyOrderError } from "@/lib/orderErrors";
-import { callPublicRpc } from "@/lib/publicRpc";
+import { createWithExpectedTotal, type ConfirmedOrderResult } from "@/lib/checkoutSubmit";
 import { checkIpRateLimit, getClientIp, limitDeniedMessage } from "@/lib/rateLimit";
 import { isTableCode } from "@/lib/tables";
 
@@ -17,9 +16,11 @@ export type SubmitTableOrderInput = {
   items: CreateOrderItemPayload[];
   idempotencyKey: string;
   captchaToken: string | null;
+  /** Total que a tela está mostrando; se o banco chegar a outro, nada é criado. */
+  expectedTotal?: number | null;
 };
 
-export type SubmitTableOrderResult = { status: "success"; publicId: string; orderNumber: number } | { status: "error"; message: string };
+export type SubmitTableOrderResult = ConfirmedOrderResult;
 
 const INVALID = "Não foi possível enviar o pedido. Revise os dados e tente novamente.";
 
@@ -56,17 +57,20 @@ export async function submitTableOrderAction(input: SubmitTableOrderInput): Prom
   );
   if (!storeLimits.allowed) return { status: "error", message: limitDeniedMessage(storeLimits) };
 
-  const { data, error } = await callPublicRpc<{ public_id: string; order_number: number }[]>("create_table_order", {
-    p_slug: input.slug,
-    p_table_code: input.tableCode,
-    p_customer_name: input.customerName,
-    p_items: input.items,
-    p_idempotency_key: input.idempotencyKey,
-    p_observation: input.observation || null,
+  return createWithExpectedTotal({
+    expectedTotal: input.expectedTotal,
+    create: {
+      name: "create_table_order",
+      args: {
+        p_slug: input.slug,
+        p_table_code: input.tableCode,
+        p_customer_name: input.customerName,
+        p_items: input.items,
+        p_idempotency_key: input.idempotencyKey,
+        p_observation: input.observation || null,
+      },
+    },
+    check: { p_customer_phone: "", p_fulfillment_type: "dine_in", p_payment_method: "tab" },
+    invalidMessage: INVALID,
   });
-  if (error) return { status: "error", message: friendlyOrderError(error.message) };
-  const order = data?.[0];
-  return order?.public_id
-    ? { status: "success", publicId: order.public_id, orderNumber: order.order_number }
-    : { status: "error", message: INVALID };
 }

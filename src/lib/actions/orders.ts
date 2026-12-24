@@ -14,7 +14,7 @@ import { dispatchWhatsAppSoon, whatsappNoticesEnabled } from "@/lib/whatsappNoti
 import { isValidOrderShape } from "@/lib/checkoutInput";
 import { humanTokenError } from "@/lib/humanCheck";
 import { isLoyaltyToken } from "@/lib/loyalty";
-import { isMissingFunctionError } from "@/lib/checkoutQuote";
+import { isMissingFunctionError, type SubmitBlocked } from "@/lib/checkoutQuote";
 import { getPublicOrder } from "@/lib/store";
 
 export type SubmitOrderDeliveryInput = {
@@ -52,10 +52,7 @@ export type SubmitOrderInput = {
 
 export type SubmitOrderResult =
   | { status: "success"; publicId: string; orderNumber: number }
-  /** O total mudou desde que a tela foi montada: nada foi criado, o cliente confirma o novo. */
-  | { status: "total_changed" }
-  /** A chave deste envio já tinha um pedido diferente do enviado agora (resposta anterior perdida). */
-  | { status: "already_placed"; publicId: string; orderNumber: number; fulfillmentType: string; total: number }
+  | SubmitBlocked
   | { status: "error"; message: string };
 
 type CheckoutOrderRow = {
