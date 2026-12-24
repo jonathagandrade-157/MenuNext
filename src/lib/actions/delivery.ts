@@ -107,7 +107,7 @@ export async function saveDeliveryConfigAction(
       return {
         status: "error",
         message:
-          "Não foi possível ativar o delivery: falta configurar a variável de ambiente GOOGLE_MAPS_GEOCODING_API_KEY no servidor para calcular a área de entrega.",
+          "Não foi possível ativar o delivery agora: o cálculo de distância está indisponível. Você pode continuar sem ele e falar com o suporte.",
       };
     }
     if (!restaurant.address_street || !restaurant.address_number || !restaurant.address_city) {

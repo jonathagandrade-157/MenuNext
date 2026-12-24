@@ -3,7 +3,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getPublicOrder, formatCurrencyBRL } from "@/lib/store";
 import { getCachedPublicRestaurant } from "@/lib/storeRestaurant";
-import { PAYMENT_METHOD_LABELS } from "@/lib/checkout";
+import { isDeliveryFeeToAgree, PAYMENT_METHOD_LABELS } from "@/lib/checkout";
 import type { OrderStatus } from "@/lib/orders";
 import { CopyButton } from "@/components/loja/CopyButton";
 import { OrderStatusBadgeLive } from "@/components/loja/OrderStatusBadge";
@@ -125,7 +125,9 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
             {order.fulfillment_type === "delivery" && (
               <div className="flex justify-between text-text-muted">
                 <span>Taxa de entrega</span>
-                <span className="font-semibold text-graphite">{formatCurrencyBRL(order.delivery_fee)}</span>
+                <span className="font-semibold text-graphite">
+                  {isDeliveryFeeToAgree(restaurant.delivery_fee, order.delivery_fee) ? "A combinar" : formatCurrencyBRL(order.delivery_fee)}
+                </span>
               </div>
             )}
             <div className="flex items-baseline justify-between text-headline-sm text-graphite">

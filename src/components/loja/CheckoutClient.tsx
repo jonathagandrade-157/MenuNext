@@ -26,6 +26,7 @@ import {
   validateDeliveryAddress,
   validateMinimumOrder,
   type PaymentMethod,
+  isDeliveryFeeToAgree,
 } from "@/lib/checkout";
 import { parseMoneyInput } from "@/lib/products";
 import { formatCurrencyBRL } from "@/lib/store";
@@ -299,6 +300,7 @@ export function CheckoutClient({
   const discountAmount = appliedDiscount.amount;
   const loyaltyDiscount = loyaltyDiscountFor(loyalty.status, loyalty.redeem, totalPrice, discountAmount);
   const total = totalPrice - discountAmount - loyaltyDiscount + (effectiveDeliveryFee ?? 0);
+  const feeToAgree = !needsDeliveryQuote && isDeliveryFeeToAgree(deliveryFee, 0);
   const changeForValue = changeForInput.trim() ? parseMoneyInput(changeForInput) : null;
 
   useEffect(() => {
@@ -731,11 +733,11 @@ export function CheckoutClient({
             <div className="flex justify-between text-text-muted">
               <span>Taxa de entrega</span>
               <span className="font-semibold text-graphite">
-                {effectiveDeliveryFee !== null ? formatCurrencyBRL(effectiveDeliveryFee) : "—"}
+                {feeToAgree ? "A combinar" : effectiveDeliveryFee !== null ? formatCurrencyBRL(effectiveDeliveryFee) : "—"}
               </span>
             </div>
             <div className="flex items-baseline justify-between text-headline-sm text-graphite">
-              <span>Total</span>
+              <span>{feeToAgree ? "Total sem a entrega" : "Total"}</span>
               <span>{formatCurrencyBRL(total)}</span>
             </div>
           </div>
@@ -760,7 +762,7 @@ export function CheckoutClient({
             onClick={handleSubmit}
             className="flex h-12 w-full items-center justify-center rounded-xl bg-primary md:ml-auto md:w-96 px-4 text-sm font-bold text-white shadow-[0_8px_20px_-4px_rgba(171,47,0,0.35)] transition-all hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Enviando pedido..." : captchaOn && !captchaToken ? "Verificando segurança..." : `Finalizar pedido · ${formatCurrencyBRL(total)}`}
+            {loading ? "Enviando pedido..." : captchaOn && !captchaToken ? "Verificando segurança..." : `Finalizar pedido · ${formatCurrencyBRL(total)}${feeToAgree ? " + entrega" : ""}`}
           </button>
         </div>
       </div>
