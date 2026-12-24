@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { trackFunnel } from "@/lib/funnelClient";
 import { ArrowLeft } from "lucide-react";
 import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { useBag } from "@/contexts/BagContext";
@@ -67,11 +68,13 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
     });
     if (captchaOn) setCaptchaAttempt((n) => n + 1);
     if (result.status === "error") {
+      trackFunnel(slug, "failure");
       setError(result.message);
       setLoading(false);
       refresh();
       return;
     }
+    trackFunnel(slug, "order");
     setSent(true);
     clearBag();
     router.push(`/loja/${slug}/pedido/${result.publicId}`);
