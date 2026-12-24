@@ -157,8 +157,11 @@ export function computeChannelSplit(todayOrders: DashboardTodayOrderRow[]): Chan
     dine_in: { count: 0, revenue: 0 },
   };
   for (const order of validOnly(todayOrders)) {
-    split[order.fulfillment_type].count += 1;
-    split[order.fulfillment_type].revenue += order.total;
+    // Tipo desconhecido (pedido de uma versão mais nova, depois de uma reversão) não derruba o painel: fica fora da divisão.
+    const slot = split[order.fulfillment_type];
+    if (!slot) continue;
+    slot.count += 1;
+    slot.revenue += order.total;
   }
   return split;
 }
@@ -173,8 +176,10 @@ export function computePaymentSplit(todayOrders: DashboardTodayOrderRow[]): Paym
     tab: { count: 0, revenue: 0 },
   };
   for (const order of validOnly(todayOrders)) {
-    split[order.payment_method].count += 1;
-    split[order.payment_method].revenue += order.total;
+    const slot = split[order.payment_method];
+    if (!slot) continue;
+    slot.count += 1;
+    slot.revenue += order.total;
   }
   return split;
 }
