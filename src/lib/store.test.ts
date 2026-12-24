@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeStoreOpenState, formatCurrencyBRL, type StoreOpenState } from "./store";
+import { computeStoreOpenState, deliveryFeeLabel, formatCurrencyBRL, type StoreOpenState } from "./store";
 import type { BusinessHour } from "./tenant";
 
 function hour(overrides: Partial<BusinessHour> & { day_of_week: number }): BusinessHour {
@@ -130,5 +130,21 @@ describe("formatCurrencyBRL", () => {
     expect(formatCurrencyBRL(89.9)).toBe(
       (89.9).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
     );
+  });
+});
+
+describe("taxa de entrega na vitrine", () => {
+  const brl = (s: string) => s.replace(/\u00a0/g, " ");
+  it("loja por km mostra o valor por km, não uma taxa fechada", () => {
+    expect(brl(deliveryFeeLabel({ fee: 2.5, method: "per_km", neighborhoodFees: false }))).toBe("R$ 2,50 por km");
+  });
+  it("taxa fixa segue como valor fechado", () => {
+    expect(brl(deliveryFeeLabel({ fee: 8, method: "fixed", neighborhoodFees: false }))).toBe("R$ 8,00");
+  });
+  it("com bairro de taxa própria, não anuncia a padrão", () => {
+    expect(deliveryFeeLabel({ fee: 2.5, method: "per_km", neighborhoodFees: true })).toBe("Conforme o bairro");
+  });
+  it("sem taxa configurada, a combinar", () => {
+    expect(deliveryFeeLabel({ fee: null, method: "per_km", neighborhoodFees: false })).toBe("A combinar");
   });
 });

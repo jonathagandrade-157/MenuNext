@@ -330,6 +330,13 @@ export function formatCurrencyBRL(value: number): string {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+/** Texto da taxa de entrega na vitrine: nunca anuncia como fechado um valor que depende do bairro ou da distância. */
+export function deliveryFeeLabel({ fee, method, neighborhoodFees }: { fee: number | null; method: "fixed" | "per_km"; neighborhoodFees: boolean }): string {
+  if (neighborhoodFees) return "Conforme o bairro";
+  if (fee === null) return "A combinar";
+  return method === "per_km" ? `${formatCurrencyBRL(fee)} por km` : formatCurrencyBRL(fee);
+}
+
 /** Banner da loja: só devolve quando está ligado e tem texto (a RLS já limita a lojas publicadas). */
 export async function getPublicBanner(supabase: SupabaseClient, restaurantId: string): Promise<{ message: string } | null> {
   const { data, error } = await supabase

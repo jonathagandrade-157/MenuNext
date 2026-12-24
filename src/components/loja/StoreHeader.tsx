@@ -1,6 +1,6 @@
 import { Bike, Clock, ShoppingBag, Store, Wallet } from "lucide-react";
 import type { StoreOpenState } from "@/lib/store";
-import { formatCurrencyBRL } from "@/lib/store";
+import { deliveryFeeLabel, formatCurrencyBRL } from "@/lib/store";
 import { StoreOpenBadge } from "./StoreOpenBadge";
 
 function getInitials(name: string): string {
@@ -18,6 +18,7 @@ export function StoreHeader({
   openState,
   serviceDelivery,
   deliveryFee,
+  deliveryFeeMethod,
   neighborhoodFees = false,
   deliveryRadiusKm,
   estimatedDeliveryMinMinutes,
@@ -33,6 +34,7 @@ export function StoreHeader({
   openState: StoreOpenState;
   serviceDelivery: boolean;
   deliveryFee: number | null;
+  deliveryFeeMethod: "fixed" | "per_km";
   /** Há bairro com taxa própria: a taxa padrão não vale para todos. */
   neighborhoodFees?: boolean;
   deliveryRadiusKm: number | null;
@@ -51,7 +53,7 @@ export function StoreHeader({
     info.push({ label: busyKitchen ? "Tempo estimado (movimento alto)" : "Tempo estimado", value: `${estimatedDeliveryMinMinutes}–${estimatedDeliveryMaxMinutes} min`, icon: Clock, tint: "bg-primary/10 text-primary" });
   }
   if (serviceDelivery) {
-    const fee = neighborhoodFees ? "Conforme o bairro" : deliveryFee !== null ? formatCurrencyBRL(deliveryFee) : "A combinar";
+    const fee = deliveryFeeLabel({ fee: deliveryFee, method: deliveryFeeMethod, neighborhoodFees });
     info.push({
       label: "Taxa de entrega",
       value: `${fee}${deliveryRadiusKm !== null ? ` · até ${deliveryRadiusKm} km` : ""}`,

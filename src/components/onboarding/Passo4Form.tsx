@@ -26,7 +26,7 @@ export function Passo4Form({ restaurant }: { restaurant: Restaurant }) {
   return (
     <form action={formAction} className="space-y-5">
       <div>
-        <FieldLabel>Taxa de entrega (R$) *</FieldLabel>
+        <FieldLabel>{restaurant.delivery_fee_method === "per_km" ? "Valor por km (R$/km) *" : "Taxa de entrega (R$) *"}</FieldLabel>
         <input
           name="delivery_fee"
           type="text"
@@ -36,7 +36,11 @@ export function Passo4Form({ restaurant }: { restaurant: Restaurant }) {
           required
           className={inputClass}
         />
-        <p className="mt-1.5 text-body-sm text-text-muted">Valor fixo cobrado em toda entrega. Depois você pode criar taxas por bairro ou por km em Delivery.</p>
+        <p className="mt-1.5 text-body-sm text-text-muted">
+          {restaurant.delivery_fee_method === "per_km"
+            ? "Multiplicado pela distância de cada entrega."
+            : "Valor fixo cobrado em toda entrega. Depois você pode criar taxas por bairro ou por km em Delivery."}
+        </p>
       </div>
 
       <div>

@@ -87,6 +87,7 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
         openState={openState}
         serviceDelivery={restaurant.service_delivery}
         deliveryFee={restaurant.delivery_fee}
+        deliveryFeeMethod={restaurant.delivery_fee_method}
         neighborhoodFees={neighborhoodFees}
         deliveryRadiusKm={restaurant.delivery_radius_km}
         estimatedDeliveryMinMinutes={estimate?.min ?? null}
