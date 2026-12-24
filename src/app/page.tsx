@@ -52,14 +52,14 @@ const STEPS = [
     number: "01",
     title: "Crie sua loja",
     description:
-      "Cadastre seu restaurante em menos de 2 minutos. Defina nome comercial, logotipo, horários e dados para entregas ou retiradas.",
+      "Cadastre seu restaurante em menos de 2 minutos. Defina nome comercial, logotipo, horários e dados de entrega.",
     note: "Tempo estimado: ~2 min",
   },
   {
     number: "02",
     title: "Monte seu cardápio",
     description:
-      "Adicione categorias com fotos reais, grupos de adicionais, combos promocionais, tamanhos e observações detalhadas com total autonomia.",
+      "Adicione categorias com fotos reais, grupos de adicionais, combos promocionais e observações detalhadas com total autonomia.",
     note: "Passo a passo, sem complicação",
   },
   {
@@ -72,9 +72,9 @@ const STEPS = [
 ];
 
 const MODULES = [
-  { title: "Cardápio Digital Interativo", description: "Fotos, variações de tamanhos, grupos de adicionais obrigatórios ou opcionais e combos." },
+  { title: "Cardápio Digital Interativo", description: "Fotos, categorias, grupos de adicionais obrigatórios ou opcionais e combos." },
   { title: "Pedidos em Tempo Real", description: "Alerta sonoro para você nunca perder um pedido. Painel visual em Kanban para agilizar o despacho." },
-  { title: "Delivery Próprio & Bairros", description: "Configure taxa fixa, cálculo por bairro atendido ou retirada no balcão sem cobrança de frete." },
+  { title: "Delivery Próprio & Bairros", description: "Configure taxa fixa, por distância ou por bairro atendido, com pedido mínimo e prazo de entrega." },
   { title: "Pix direto na sua chave", description: "Seu cliente paga com Pix Copia e Cola na sua chave e o valor vai direto para a sua conta, sem intermediários retendo recebíveis. Você confere o recebimento no seu banco." },
   { title: "Cupons & Campanhas", description: "Crie cupons de porcentagem ou de desconto fixo e promoções automáticas para atrair e fidelizar clientes." },
   { title: "Base de Clientes Própria", description: "Nome, telefone e histórico de pedidos de cada cliente que já comprou de você." },
@@ -103,7 +103,7 @@ const MARKETPLACE_DISADVANTAGES = [
 const INCLUDED_FEATURES = [
   "Cardápio digital com fotos, categorias, adicionais e combos",
   "Pedidos em tempo real, com alerta sonoro e painel Kanban",
-  "Delivery com taxa por distância ou por zona, e retirada no balcão",
+  "Delivery com taxa fixa, por distância ou por bairro",
   "Pix direto na sua chave, dinheiro e cartão na entrega",
   "Cupons de desconto e base de clientes com histórico",
   "Horários de funcionamento e pausa de emergência com um clique",
@@ -132,8 +132,8 @@ const FAQ_ITEMS = [
     answer: "Sim! Logotipo, banner de capa, cores predominantes, bio descritiva e organização das categorias.",
   },
   {
-    question: "Posso trabalhar com entrega (delivery) e retirada no local?",
-    answer: "Sim! O sistema permite ativar Delivery (taxa fixa ou por bairro) e Retirada no Balcão.",
+    question: "Posso receber pedidos para entrega e para retirada no local?",
+    answer: "Pela loja online, hoje os pedidos são para entrega, com taxa fixa, por distância ou por bairro. A retirada ainda não é uma opção para o cliente na loja. As vendas feitas no balcão você registra no caixa do painel.",
   },
   {
     question: "Como funciona o pagamento por Pix?",
