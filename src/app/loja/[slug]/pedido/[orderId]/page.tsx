@@ -15,6 +15,7 @@ import { getReviewState } from "@/lib/reviewPublic";
 import { RepeatOrderButton } from "@/components/loja/RepeatOrderButton";
 import { promisedUntil } from "@/lib/deliveryDelay";
 import { getPublicOrderPromise } from "@/lib/deliveryDelayPublic";
+import { getPublicPickupAddress } from "@/lib/pickupAddressPublic";
 import { formatScheduled } from "@/lib/scheduling";
 import { getOrderSchedule } from "@/lib/schedulePublic";
 
@@ -46,11 +47,12 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
     );
   }
 
-  const [promise, scheduledFor, loyaltyDiscount, reviewState] = await Promise.all([
+  const [promise, scheduledFor, loyaltyDiscount, reviewState, pickupAddress] = await Promise.all([
     getPublicOrderPromise(slug, orderId),
     order.fulfillment_type === "pickup" ? getOrderSchedule(slug, orderId) : Promise.resolve(null),
     order.discount_amount > 0 ? getPublicOrderLoyalty(slug, orderId) : Promise.resolve(0),
     getReviewState(slug, orderId),
+    order.fulfillment_type === "pickup" ? getPublicPickupAddress(slug) : Promise.resolve(null),
   ]);
 
   return (
@@ -156,6 +158,12 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
           ) : (
             <p className="text-sm text-text-muted">
               {order.fulfillment_type === "dine_in" ? "Seu pedido será servido na mesa." : "Retire seu pedido diretamente no restaurante."}
+              {pickupAddress && (
+                <>
+                  <br />
+                  <span className="font-semibold text-graphite">{pickupAddress}</span>
+                </>
+              )}
             </p>
           )}
         </section>

@@ -9,6 +9,8 @@ import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
 import { getPublicLoyalty } from "@/lib/loyaltyPublic";
 import { cartRemindersEnabled } from "@/lib/cartReminders";
 import { whatsappNoticesEnabled } from "@/lib/whatsappNotices";
+import { fulfillmentOptions } from "@/lib/checkout";
+import { getPublicPickupAddress } from "@/lib/pickupAddressPublic";
 
 export default async function Page({ params }: PageProps<"/loja/[slug]/checkout">) {
   const { slug } = await params;
@@ -24,11 +26,7 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
   // já bloqueia adicionar produto à sacola (ProdutoPublicoPage). Nunca
   // renderiza o formulário se a RPC create_order já vai recusar de
   // qualquer forma.
-  //
-  // Delivery-first (Fase 4.1): o MVP não oferece retirada como opção ao
-  // cliente — se a loja não tem delivery ativo, não há um checkout possível
-  // aqui, mesmo com service_pickup = true no banco (retirada não é
-  // destruída, só deixou de ser um fluxo do cliente nesta fase).
+  // JON-231: basta a loja ter entrega OU retirada; a tela oferece o que estiver ligado.
   const reason =
     openState.status === "paused"
       ? "Esta loja está pausada temporariamente e não está aceitando pedidos agora."
@@ -36,8 +34,8 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
         ? "Esta loja está encerrada e não está aceitando pedidos."
         : openState.status !== "open"
           ? "Esta loja está fechada no momento. Volte durante o horário de funcionamento para finalizar o pedido."
-          : !restaurant.service_delivery
-            ? "Esta loja não está com o delivery disponível no momento."
+          : fulfillmentOptions(restaurant.service_delivery, restaurant.service_pickup).length === 0
+            ? "Esta loja não está recebendo pedidos pela internet no momento. Fale com a loja para fazer o seu pedido."
             : null;
 
   // Na mesa não há entrega nem endereço: só exige a loja aberta.
@@ -56,7 +54,11 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
     );
   }
 
-  const [delay, loyaltyRule] = await Promise.all([getPublicDeliveryDelay(slug), getPublicLoyalty(slug)]);
+  const [delay, loyaltyRule, pickupAddress] = await Promise.all([
+    getPublicDeliveryDelay(slug),
+    getPublicLoyalty(slug),
+    restaurant.service_pickup ? getPublicPickupAddress(slug) : Promise.resolve(null),
+  ]);
 
   return (
     <CheckoutSwitch slug={slug} storeOpen={storeOpen}>
@@ -75,6 +77,10 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
       loyaltyRule={loyaltyRule}
       whatsappNotices={whatsappNoticesEnabled()}
       cartReminders={cartRemindersEnabled()}
+      serviceDelivery={restaurant.service_delivery}
+      servicePickup={restaurant.service_pickup}
+      pickupAddress={pickupAddress}
+      storeWhatsapp={restaurant.contact_whatsapp}
     />
     </CheckoutSwitch>
   );

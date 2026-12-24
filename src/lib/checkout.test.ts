@@ -3,6 +3,9 @@ import {
   CHECKOUT_OBSERVATION_MAX_LENGTH,
   CUSTOMER_NAME_MAX_LENGTH,
   buildOrderItemsPayload,
+  formatStoreAddress,
+  fulfillmentOptions,
+  minimumOrderFor,
   generateIdempotencyKey,
   isDeliveryFeeToAgree,
   validateChangeFor,
@@ -12,6 +15,7 @@ import {
   validateDeliveryAddress,
 } from "./checkout";
 import type { BagItem } from "./bag";
+import { friendlyOrderError } from "./orderErrors";
 
 describe("validateCustomerName — TESTE A (válido) / TESTE B (nome ausente)", () => {
   it("TESTE A: aceita nome válido", () => {
@@ -197,5 +201,52 @@ describe("isDeliveryFeeToAgree", () => {
     expect(isDeliveryFeeToAgree(null, 0)).toBe(true);
     expect(isDeliveryFeeToAgree(0, 0)).toBe(false); // taxa zero informada pela loja é grátis mesmo
     expect(isDeliveryFeeToAgree(null, 7)).toBe(false); // veio de taxa por bairro
+  });
+});
+
+describe("JON-231: entrega ou retirada", () => {
+  it("oferece só o que a loja ligou, entrega primeiro", () => {
+    expect(fulfillmentOptions(true, true)).toEqual(["delivery", "pickup"]);
+    expect(fulfillmentOptions(true, false)).toEqual(["delivery"]);
+    expect(fulfillmentOptions(false, true)).toEqual(["pickup"]);
+    expect(fulfillmentOptions(false, false)).toEqual([]);
+  });
+
+  it("pedido mínimo vale só para entrega, como em create_order", () => {
+    expect(minimumOrderFor("delivery", 20)).toBe(20);
+    expect(minimumOrderFor("pickup", 20)).toBeNull();
+    expect(minimumOrderFor("delivery", null)).toBeNull();
+  });
+
+  it("monta o endereço da loja sem inventar partes que faltam", () => {
+    expect(
+      formatStoreAddress({
+        address_street: "Rua das Amostras", address_number: "100", address_complement: "Loja 2",
+        address_neighborhood: "Centro", address_city: "Cidade Teste", address_state: "SP", address_zip: "01001000",
+      }),
+    ).toBe("Rua das Amostras, 100 - Loja 2, Centro, Cidade Teste/SP, CEP 01001-000");
+    expect(
+      formatStoreAddress({
+        address_street: " Rua Curta ", address_number: null, address_complement: "",
+        address_neighborhood: null, address_city: "Cidade Teste", address_state: null, address_zip: null,
+      }),
+    ).toBe("Rua Curta, Cidade Teste");
+  });
+
+  it("sem rua não há endereço para mostrar", () => {
+    expect(formatStoreAddress(null)).toBeNull();
+    expect(
+      formatStoreAddress({
+        address_street: null, address_number: "1", address_complement: null,
+        address_neighborhood: "Centro", address_city: "Cidade", address_state: "SP", address_zip: null,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("JON-231: recusas de modalidade dizem como resolver", () => {
+  it("manda atualizar a página para ver as opções da loja", () => {
+    expect(friendlyOrderError("delivery_not_available")).toBe("Esta loja não oferece entrega no momento. Atualize a página para ver as opções.");
+    expect(friendlyOrderError("pickup_not_available")).toBe("Esta loja não oferece retirada no momento. Atualize a página para ver as opções.");
   });
 });

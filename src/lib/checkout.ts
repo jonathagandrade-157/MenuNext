@@ -114,6 +114,48 @@ export function validateMinimumOrder(subtotal: number, minimumOrderValue: number
   return { ok: true };
 }
 
+/** Modalidades que o cliente pode escolher no checkout, entrega primeiro. */
+export function fulfillmentOptions(serviceDelivery: boolean, servicePickup: boolean): ("delivery" | "pickup")[] {
+  const options: ("delivery" | "pickup")[] = [];
+  if (serviceDelivery) options.push("delivery");
+  if (servicePickup) options.push("pickup");
+  return options;
+}
+
+/** create_order só exige pedido mínimo na entrega; a tela segue a mesma regra. */
+export function minimumOrderFor(fulfillment: "delivery" | "pickup", minimumOrderValue: number | null): number | null {
+  return fulfillment === "delivery" ? minimumOrderValue : null;
+}
+
+export type StoreAddress = {
+  address_street: string | null;
+  address_number: string | null;
+  address_complement: string | null;
+  address_neighborhood: string | null;
+  address_city: string | null;
+  address_state: string | null;
+  address_zip: string | null;
+};
+
+/** Endereço da loja em uma linha, para a retirada. Sem rua não há o que mostrar. */
+export function formatStoreAddress(address: StoreAddress | null): string | null {
+  const clean = (value: string | null) => value?.trim() || "";
+  const street = clean(address?.address_street ?? null);
+  if (!address || !street) return null;
+  const line = [street, clean(address.address_number)].filter(Boolean).join(", ");
+  const complement = clean(address.address_complement);
+  const city = [clean(address.address_city), clean(address.address_state)].filter(Boolean).join("/");
+  const zip = clean(address.address_zip).replace(/\D/g, "");
+  return [
+    complement ? `${line} - ${complement}` : line,
+    clean(address.address_neighborhood),
+    city,
+    zip.length === 8 ? `CEP ${zip.slice(0, 5)}-${zip.slice(5)}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function validateCheckoutObservation(observation: string): FieldValidation {
   if (observation.length > CHECKOUT_OBSERVATION_MAX_LENGTH) {
     return { ok: false, error: `A observação deve ter até ${CHECKOUT_OBSERVATION_MAX_LENGTH} caracteres.` };
