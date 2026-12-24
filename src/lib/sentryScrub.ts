@@ -1,8 +1,9 @@
 /**
- * Remove de um evento do Sentry os cabeçalhos e cookies que carregam credenciais
- * (token do webhook do Asaas, Authorization, chaves de API). Se uma exceção não
- * tratada acontecer numa rota de cobrança, o Sentry anexaria a requisição ao
- * evento; este filtro garante que o segredo não saia do servidor.
+ * Limpa todo evento e toda transação antes de saírem do servidor para o Sentry:
+ *  - corpo da requisição: sempre removido (senha do login, telefone e endereço do pedido);
+ *  - cookies: sempre removidos (sessão);
+ *  - cabeçalhos que carregam credenciais (token do webhook do Asaas, Authorization, chaves de API).
+ * O corpo também deixa de ser capturado na origem (sentry.server.config.ts); aqui é a segunda barreira.
  */
 const SENSITIVE_HEADERS = new Set([
   "asaas-access-token",
@@ -15,17 +16,37 @@ const SENSITIVE_HEADERS = new Set([
   "x-api-key",
 ]);
 
-type RequestLike = { headers?: Record<string, unknown>; cookies?: unknown };
+const REMOVED = "[removido]";
+/** Atributos de span que repetem cabeçalhos, cookies ou corpo da requisição/resposta. */
+const HEADER_ATTRIBUTE = /^http\.(?:request|response)\.header\.([^.]+)/;
+const BODY_ATTRIBUTE = /^http\.(?:request|response)\.body\.data$/;
 
-/** Aceita qualquer evento com `request` (o tipo do Sentry varia por versão) e o devolve igual, já limpo. */
-export function scrubSensitiveRequestData<T extends { request?: unknown }>(event: T): T {
-  const request = event.request as RequestLike | undefined;
-  if (!request) return event;
-  if (request.headers) {
-    for (const name of Object.keys(request.headers)) {
-      if (SENSITIVE_HEADERS.has(name.toLowerCase())) request.headers[name] = "[removido]";
-    }
+type RequestLike = { headers?: Record<string, unknown>; cookies?: unknown; data?: unknown };
+
+const isSensitiveHeader = (name: string) => SENSITIVE_HEADERS.has(name.toLowerCase().replace(/_/g, "-")) || SENSITIVE_HEADERS.has(name.toLowerCase());
+
+function scrubAttributes(data: unknown) {
+  if (!data || typeof data !== "object") return;
+  const attributes = data as Record<string, unknown>;
+  for (const key of Object.keys(attributes)) {
+    const header = HEADER_ATTRIBUTE.exec(key);
+    if (BODY_ATTRIBUTE.test(key) || (header && isSensitiveHeader(header[1]))) attributes[key] = REMOVED;
   }
-  if (request.cookies) request.cookies = "[removido]";
+}
+
+/** Aceita erro ou transação (o tipo do Sentry varia por versão) e devolve o mesmo evento, já limpo. */
+export function scrubSensitiveRequestData<T extends { request?: unknown; contexts?: unknown; spans?: unknown }>(event: T): T {
+  const request = event.request as RequestLike | undefined;
+  if (request) {
+    if (request.headers) {
+      for (const name of Object.keys(request.headers)) {
+        if (isSensitiveHeader(name)) request.headers[name] = REMOVED;
+      }
+    }
+    if (request.cookies) request.cookies = REMOVED;
+    if (request.data !== undefined) request.data = REMOVED;
+  }
+  scrubAttributes((event.contexts as { trace?: { data?: unknown } } | undefined)?.trace?.data);
+  if (Array.isArray(event.spans)) for (const span of event.spans) scrubAttributes((span as { data?: unknown })?.data);
   return event;
 }
