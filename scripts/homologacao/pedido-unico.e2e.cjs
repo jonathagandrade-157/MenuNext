@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- script de navegador, roda com o Playwright global */
-// PEDIDO-UNICO: resposta perdida não vira pedido duplicado, e venda nova não fica bloqueada. Só no ambiente LOCAL, com o app (build de produção) na porta 3111.
+// PEDIDO-UNICO: resposta perdida não vira pedido duplicado, venda nova não fica bloqueada, e o totem não passa nada
+// de um cliente para o outro. Só no ambiente LOCAL, com o app (build de produção) na porta 3111.
 //
 //   NODE_PATH=$(npm root -g) node scripts/homologacao/pedido-unico.e2e.cjs
 const path = require("path");
@@ -9,6 +10,7 @@ const { chromium } = require("playwright");
 const ROOT = path.resolve(__dirname, "../..");
 const BASE = process.env.E2E_BASE_URL || "http://localhost:3111";
 if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE)) throw new Error("este ensaio só roda contra o app local");
+const SHOTS = process.env.E2E_SHOTS || "";
 const DB = execFileSync("supabase", ["status", "-o", "env"], { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] })
   .toString()
   .match(/^DB_URL="([^"]+)"/m)[1];
@@ -32,13 +34,14 @@ const ok = (name, cond, extra = "") => {
 };
 let browser;
 
-async function customer() {
+async function customer({ clock = false } = {}) {
   const context = await browser.newContext({
     viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     locale: "pt-BR", timezoneId: "America/Sao_Paulo",
   });
   await context.route(/^https:\/\/[^/]*(posthog|sentry)/, (r) => r.abort());
   const page = await context.newPage();
+  if (clock) await page.clock.install();
   page.setDefaultTimeout(30000);
   const go = async (to) => {
     await page.goto(`${BASE}/loja/lanchonete-teste${to}`, { waitUntil: "networkidle", timeout: 150000 });
@@ -206,16 +209,148 @@ async function duplicates(tableA, tableB) {
   }
 }
 
+/** Item B (e A-ii): totem. */
+async function kiosk(code) {
+  const clean = async (c, previous) => {
+    const text = await c.body();
+    const stored = await c.storage();
+    const bag = await c.page.evaluate(() => window.localStorage.getItem("menunext-bag-lanchonete-teste"));
+    const inBag = bag ? JSON.parse(bag) : [];
+    return {
+      good: !text.includes(previous) && !/já foi registrado/i.test(text) && !Object.keys(stored).some((k) => k.includes("idem")) && (inBag.items ?? inBag).length === 0,
+      detail: JSON.stringify({ stored, bag, text: text.slice(0, 150) }),
+    };
+  };
+  const activate = async (c) => {
+    await c.go(`/totem/${code}`);
+    await c.page.getByRole("button", { name: "Ligar o totem" }).click();
+    await c.page.waitForURL(/\/loja\/lanchonete-teste$/);
+    await c.page.waitForTimeout(2000);
+  };
+  const order = async (c, who) => {
+    await c.add();
+    await c.go("/checkout");
+    await c.fill("tableName", who);
+    await c.page.waitForTimeout(2500);
+  };
+
+  // Enviar, número na tela, volta ao início sozinho
+  {
+    calm();
+    price(25);
+    const c = await customer({ clock: true });
+    await activate(c);
+    await order(c, "Totem Um");
+    await c.submit();
+    const number = sql("select order_number from public.orders where customer_name = 'Totem Um'");
+    const text = await c.body();
+    ok("totem: enviar mostra o número do pedido", text.includes("Pedido enviado!") && text.includes(`#${number}`), text.slice(0, 200));
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/totem-numero-360.png` });
+    await c.page.clock.fastForward(21000);
+    await c.page.waitForURL(/\/loja\/lanchonete-teste$/).catch(() => {});
+    await c.page.waitForTimeout(2500);
+    const after = await clean(c, "Totem Um");
+    ok("totem: volta ao início sem deixar nada do cliente", after.good, after.detail);
+
+    // Total mudou
+    await order(c, "Totem Dois");
+    price(27);
+    await c.submit();
+    ok("totem: total mudou, nada gravado e pede confirmação", count("Totem Dois") === 0 && /total mudou de R\$ 25,00 para R\$ 27,00/i.test(await c.body()), (await c.body()).slice(-200));
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/totem-total-mudou-360.png` });
+    await c.submit();
+    ok("totem: confirmado, grava o valor mostrado", sql("select total from public.orders where customer_name = 'Totem Dois'") === "27.00", `${count("Totem Dois")} pedido(s)`);
+    await c.page.getByRole("button", { name: "Novo pedido" }).click();
+    await c.page.waitForTimeout(3000);
+    price(25);
+    await c.context.close();
+  }
+
+  // Resposta perdida e inatividade: o cliente seguinte não vê nem herda o pedido
+  {
+    calm();
+    const c = await customer({ clock: true });
+    await activate(c);
+    await order(c, "Totem Perdido");
+    await c.dropNextResponse("tableCode");
+    await c.submit();
+    ok("totem: resposta perdida, pedido gravado uma vez", count("Totem Perdido") === 1, `${count("Totem Perdido")}`);
+    await c.page.clock.fastForward(95000);
+    await c.page.waitForURL(/\/loja\/lanchonete-teste$/, { timeout: 30000 }).catch(() => {});
+    await c.page.waitForTimeout(3000);
+    const after = await clean(c, "Totem Perdido");
+    ok("totem: a inatividade apaga sacola, nome e chave", after.good, `${c.page.url()} ${after.detail}`);
+    await order(c, "Totem Seguinte");
+    await c.submit();
+    const text = await c.body();
+    ok("totem: o cliente seguinte cria o próprio pedido", count("Totem Seguinte") === 1 && text.includes("Pedido enviado!") && !/já foi registrado/i.test(text), text.slice(0, 200));
+    await c.context.close();
+  }
+
+  // Resposta perdida, sacola esvaziada (a tela parece limpa) e o cliente vai embora
+  {
+    calm();
+    const c = await customer({ clock: true });
+    await activate(c);
+    const sent = () => Number(sql(`select count(*) from public.orders o join public.restaurant_tables t on t.id = o.table_id where t.code = '${code}'`));
+    const before = sent();
+    await order(c, "Joao");
+    await c.dropNextResponse("tableCode");
+    await c.submit();
+    await c.go("/sacola");
+    await c.page.getByRole("button", { name: /^Remover / }).first().click();
+    await c.page.waitForTimeout(1000);
+    await c.go("");
+    await c.page.clock.fastForward(95000);
+    await c.page.waitForTimeout(3000);
+    const stored = await c.storage();
+    ok("totem: sacola esvaziada não deixa a chave para o próximo", !Object.keys(stored).some((k) => k.includes("idem")), JSON.stringify(stored));
+    await order(c, "Joao"); // outro cliente: mesmo primeiro nome, mesmo item
+    await c.submit();
+    ok("totem: o pedido igual do cliente seguinte é um pedido novo", sent() === before + 2, `${sent() - before} pedido(s)`);
+    await c.context.close();
+  }
+
+  // Já registrado no totem
+  {
+    calm();
+    price(25);
+    const c = await customer({ clock: true });
+    await activate(c);
+    await order(c, "Totem Repetido");
+    await c.dropNextResponse("tableCode");
+    await c.submit();
+    await order(c, "Totem Repetido"); // a sacola mudou antes do reenvio
+    await c.submit();
+    const text = await c.body();
+    ok("totem: avisa 'já registrado', sem criar outro", count("Totem Repetido") === 1 && /já foi registrado para retirada|já foi registrado na mesa/i.test(text), `${count("Totem Repetido")}: ${text.slice(-250)}`);
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/totem-ja-registrado-360.png` });
+    await c.page.getByRole("button", { name: "Novo pedido" }).click();
+    await c.page.waitForTimeout(3000);
+    const after = await clean(c, "Totem Repetido");
+    ok("totem: 'Novo pedido' não deixa nada para o próximo", after.good, after.detail);
+    await order(c, "Totem Depois");
+    await c.submit();
+    ok("totem: a venda seguinte é criada", count("Totem Depois") === 1 && (await c.body()).includes("Pedido enviado!"), `${count("Totem Depois")}`);
+    price(25);
+    await c.context.close();
+  }
+}
+
 (async () => {
   calm();
   price(25);
   sql("update public.restaurants set service_delivery = true, service_pickup = true, payment_pix = true, payment_cash = true where slug = 'lanchonete-teste'");
   const tableA = newTable("A");
   const tableB = newTable("B");
+  const totem = newTable("T");
+  sql(`update public.restaurant_tables set is_kiosk = true where code = '${totem}'`);
   sql(`insert into public.scheduling_settings (restaurant_id, enabled, slot_minutes, capacity, min_notice_minutes, max_days_ahead, kitchen_lead_minutes)
        values (${STORE}, true, 30, 50, 60, 2, 30) on conflict (restaurant_id) do update set enabled = true, capacity = 50`);
   browser = await chromium.launch();
-  await duplicates(tableA, tableB);
+  const only = process.env.E2E_ONLY || "";
+  if (only !== "totem") await duplicates(tableA, tableB);
+  if (only !== "duplicados") await kiosk(totem);
   await browser.close();
   price(25);
   console.log(`RESULTADO: ${total - fails}/${total}`);
