@@ -8,7 +8,8 @@ import type { OrderStatus } from "@/lib/orders";
 import { CopyButton } from "@/components/loja/CopyButton";
 import { OrderStatusBadgeLive } from "@/components/loja/OrderStatusBadge";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
-import { discountLabel } from "@/lib/promotions";
+import { discountLines } from "@/lib/promotions";
+import { getPublicOrderLoyalty } from "@/lib/loyaltyPublic";
 import { RepeatOrderButton } from "@/components/loja/RepeatOrderButton";
 import { promisedUntil } from "@/lib/deliveryDelay";
 import { getPublicOrderPromise } from "@/lib/deliveryDelayPublic";
@@ -43,9 +44,10 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
     );
   }
 
-  const [promise, scheduledFor] = await Promise.all([
+  const [promise, scheduledFor, loyaltyDiscount] = await Promise.all([
     getPublicOrderPromise(slug, orderId),
     order.fulfillment_type === "pickup" ? getOrderSchedule(slug, orderId) : Promise.resolve(null),
+    order.discount_amount > 0 ? getPublicOrderLoyalty(slug, orderId) : Promise.resolve(0),
   ]);
 
   return (
@@ -105,12 +107,12 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
               <span>Subtotal</span>
               <span className="font-semibold text-graphite">{formatCurrencyBRL(order.subtotal)}</span>
             </div>
-            {order.discount_amount > 0 && (
-              <div className="flex justify-between text-emerald">
-                <span>{discountLabel(order)}</span>
-                <span className="font-semibold">-{formatCurrencyBRL(order.discount_amount)}</span>
+            {discountLines({ ...order, loyalty_discount: loyaltyDiscount }).map((line) => (
+              <div key={line.label} className="flex justify-between text-emerald">
+                <span>{line.label}</span>
+                <span className="font-semibold">-{formatCurrencyBRL(line.amount)}</span>
               </div>
-            )}
+            ))}
             {order.fulfillment_type === "delivery" && (
               <div className="flex justify-between text-text-muted">
                 <span>Taxa de entrega</span>

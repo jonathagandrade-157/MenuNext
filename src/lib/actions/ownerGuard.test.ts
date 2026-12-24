@@ -37,6 +37,7 @@ const OWNER_ONLY: Record<string, { exempt: string[] }> = {
   "products.ts": { exempt: ["toggleProductAvailableAction"] },
   "promotions.ts": { exempt: [] },
   "scheduling.ts": { exempt: [] },
+  "loyalty.ts": { exempt: [] },
   // fechar conta de mesa é operação do turno (table_bill_close exige membro da loja); cadastro de mesas é do OWNER
   "tables.ts": { exempt: ["closeTableBillAction"] },
 };
@@ -53,6 +54,7 @@ const OTHER_GUARDS: Record<string, string> = {
   "repeatOrder.ts": "repetir pedido: público, lê o próprio pedido por slug + public_id e o cardápio de agora",
   "tableOrder.ts": "pedido feito na mesa: público, com limites e anti-robô; mesa e conta são conferidas no banco",
   "scheduleOrder.ts": "retirada agendada: público, com limites e anti-robô; janela e capacidade são conferidas no banco",
+  "loyaltyStatus.ts": "fidelidade: público, exige o código aleatório do aparelho, com limite por IP",
   "couponValidate.ts": "validação pública de cupom no checkout",
   "delivery-quote.ts": "cotação pública de entrega no checkout",
   "legalAcceptance.ts": "reaceite dos termos: cada usuário logado grava só o próprio aceite nos metadados",

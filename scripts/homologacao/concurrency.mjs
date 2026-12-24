@@ -261,6 +261,49 @@ export const scenarios = {
       );
     }
   },
+
+  /** JON-207: dois resgates ao mesmo tempo do MESMO benefício -> só um entra. */
+  async "JON-207 resgate duplicado"(url) {
+    const x = ids(url);
+    const a = new Session(url, "A");
+    const b = new Session(url, "B");
+    const token = "7f9c1b52-0d0e-4c6a-9b1a-2f6f0c2d9a11";
+    try {
+      query(
+        url,
+        `insert into public.loyalty_settings (restaurant_id, enabled, orders_required, reward_value) values ('${x.lanche}', true, 2, 5)
+           on conflict (restaurant_id) do update set enabled = true, orders_required = 2, reward_value = 5;
+         update public.restaurants set service_pickup = true where id = '${x.lanche}';
+         delete from public.business_hours where restaurant_id = '${x.lanche}';
+         insert into public.business_hours (restaurant_id, day_of_week, opens_at, closes_at, period_order)
+           select '${x.lanche}', d, '00:00', '00:00', 1 from generate_series(0, 6) d;`,
+      );
+      const order = (key, redeem) =>
+        `select order_number from public.create_loyalty_order('${token}', ${redeem}, 'lanchonete-teste', 'Cliente Sintético', '11999996002', 'pickup', 'pix', ` +
+        `'[{"product_id":"${x.burger}","quantity":1}]'::jsonb, '${key}');`;
+      query(url, order("conc-selo-1", false));
+      query(url, order("conc-selo-2", false));
+      query(url, `update public.orders set status = 'picked_up' where idempotency_key like 'conc-selo-%'`);
+      await a.must("set role service_role;");
+      await b.must("set role service_role;");
+      const pidB = await b.pid();
+      await a.must(`begin; ${order("conc-premio-a", true)}`);
+      const pending = b.send(order("conc-premio-b", true));
+      const blocked = await waitBlocked(url, pidB);
+      await a.must("commit;");
+      const rb = await pending;
+      const rows = query(url, `select count(*) from public.orders where idempotency_key like 'conc-premio-%' and loyalty_discount > 0`);
+      return [
+        [blocked, "o segundo resgate ESPEROU o primeiro (lock)"],
+        [/loyalty_unavailable/.test(rb.err), `o segundo foi recusado (${brief(rb)})`],
+        [rows === "1", `um único pedido com o benefício (${rows})`],
+      ];
+    } finally {
+      a.close();
+      b.close();
+      query(url, `update public.orders set status = 'cancelled' where idempotency_key like 'conc-%'; delete from public.loyalty_settings where restaurant_id = '${x.lanche}';`);
+    }
+  },
 };
 
 export async function runScenarios(url, names, between) {

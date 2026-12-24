@@ -6,6 +6,7 @@ import { CheckoutClient } from "@/components/loja/CheckoutClient";
 import { CheckoutSwitch } from "@/components/loja/CheckoutSwitch";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
+import { getPublicLoyalty } from "@/lib/loyaltyPublic";
 
 export default async function Page({ params }: PageProps<"/loja/[slug]/checkout">) {
   const { slug } = await params;
@@ -53,7 +54,7 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
     );
   }
 
-  const delay = await getPublicDeliveryDelay(slug);
+  const [delay, loyaltyRule] = await Promise.all([getPublicDeliveryDelay(slug), getPublicLoyalty(slug)]);
 
   return (
     <CheckoutSwitch slug={slug} storeOpen={storeOpen}>
@@ -69,6 +70,7 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
       paymentPix={restaurant.payment_pix}
       paymentCash={restaurant.payment_cash}
       paymentCard={restaurant.payment_card}
+      loyaltyRule={loyaltyRule}
     />
     </CheckoutSwitch>
   );
