@@ -25,6 +25,8 @@ import {
   validateCustomerPhone,
   validateDeliveryAddress,
   validateMinimumOrder,
+  fulfillmentOptions,
+  minimumOrderFor,
   type PaymentMethod,
   isDeliveryFeeToAgree,
 } from "@/lib/checkout";
@@ -34,7 +36,7 @@ import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
 import { useBagAvailability } from "./useBagAvailability";
 import { getCheckoutDelayAction } from "@/lib/actions/deliveryDelay";
 import { adjustEstimate, type DeliveryDelay } from "@/lib/deliveryDelay";
-import { ArrowLeft, Banknote, CreditCard, QrCode, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Banknote, Bike, CreditCard, QrCode, Store, type LucideIcon } from "lucide-react";
 import { LoyaltySection, type LoyaltyChoice } from "./LoyaltySection";
 import { loyaltyDiscountFor, type LoyaltyStatus } from "@/lib/loyalty";
 
@@ -59,6 +61,11 @@ function readOrCreateIdempotencyKey(slug: string): string {
 }
 
 const PAYMENT_ICONS: Record<string, LucideIcon> = { pix: QrCode, cash: Banknote, card: CreditCard };
+
+const FULFILLMENT_CHOICES = {
+  delivery: { label: "Entrega", hint: "Receber no meu endereço", icon: Bike },
+  pickup: { label: "Retirar no local", hint: "Buscar na loja, sem taxa", icon: Store },
+} as const;
 
 const SECTION_CARD = "space-y-3 rounded-2xl border border-border bg-surface-card p-4 shadow-card";
 
@@ -86,6 +93,10 @@ export function CheckoutClient({
   loyaltyRule = null,
   whatsappNotices = false,
   cartReminders = false,
+  serviceDelivery,
+  servicePickup,
+  pickupAddress = null,
+  storeWhatsapp = null,
 }: {
   slug: string;
   estimatedMin: number | null;
@@ -104,6 +115,12 @@ export function CheckoutClient({
   whatsappNotices?: boolean;
   /** JON-216: lembrete de carrinho ligado (hoje só simulado). */
   cartReminders?: boolean;
+  /** JON-231: modalidades que a loja ligou (ao menos uma). */
+  serviceDelivery: boolean;
+  servicePickup: boolean;
+  /** Endereço da loja em uma linha; null quando não há o que mostrar. */
+  pickupAddress?: string | null;
+  storeWhatsapp?: string | null;
 }) {
   const router = useRouter();
   // O prazo pode mudar com o checkout aberto (pico ligado ou expirado): confere de tempos em tempos.
@@ -131,6 +148,12 @@ export function CheckoutClient({
     if (paymentCard) list.push("card");
     return list;
   }, [paymentPix, paymentCash, paymentCard]);
+
+  const options = fulfillmentOptions(serviceDelivery, servicePickup);
+  const canChoose = options.length > 1;
+  const [fulfillment, setFulfillment] = useState(options[0] ?? "delivery");
+  const isPickup = fulfillment === "pickup";
+  const minimumOrder = minimumOrderFor(fulfillment, minimumOrderValue);
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -194,7 +217,7 @@ export function CheckoutClient({
   // antes desta fase. O cálculo em si (geocoding) sempre acontece no
   // servidor (getDeliveryQuoteAction); o valor mostrado aqui é só preview —
   // create_order recalcula tudo de novo ao criar o pedido.
-  const needsDeliveryQuote = deliveryRadiusKm !== null || deliveryFeeMethod === "per_km";
+  const needsDeliveryQuote = !isPickup && (deliveryRadiusKm !== null || deliveryFeeMethod === "per_km");
   const [quote, setQuote] = useState<{ distanceKm: number | null; fee: number } | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -245,6 +268,7 @@ export function CheckoutClient({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setQuote(null);
       setQuoteError(null);
+      setQuoteLoading(false);
       return;
     }
     if (!addressComplete) {
@@ -292,7 +316,7 @@ export function CheckoutClient({
     }
   }, [hydrated, items.length, redirecting, router, slug]);
 
-  const effectiveDeliveryFee = needsDeliveryQuote ? quote?.fee ?? null : (deliveryFee ?? 0);
+  const effectiveDeliveryFee = isPickup ? 0 : needsDeliveryQuote ? quote?.fee ?? null : (deliveryFee ?? 0);
   const appliedDiscount = pickBestDiscount(
     couponApplied?.discountAmount ?? 0,
     promotion ? { name: promotion.name, amount: promotion.discountAmount } : null
@@ -300,7 +324,7 @@ export function CheckoutClient({
   const discountAmount = appliedDiscount.amount;
   const loyaltyDiscount = loyaltyDiscountFor(loyalty.status, loyalty.redeem, totalPrice, discountAmount);
   const total = totalPrice - discountAmount - loyaltyDiscount + (effectiveDeliveryFee ?? 0);
-  const feeToAgree = !needsDeliveryQuote && isDeliveryFeeToAgree(deliveryFee, 0);
+  const feeToAgree = !isPickup && !needsDeliveryQuote && isDeliveryFeeToAgree(deliveryFee, 0);
   const changeForValue = changeForInput.trim() ? parseMoneyInput(changeForInput) : null;
 
   useEffect(() => {
@@ -354,15 +378,20 @@ export function CheckoutClient({
     const phoneValidation = validateCustomerPhone(customerPhone);
     if (!phoneValidation.ok) return setErrorMessage(phoneValidation.error);
 
-    const addressValidation = validateDeliveryAddress({ zip, street, number, neighborhood, city, state });
-    if (!addressValidation.ok) return setErrorMessage(addressValidation.error);
+    if (!isPickup) {
+      const addressValidation = validateDeliveryAddress({ zip, street, number, neighborhood, city, state });
+      if (!addressValidation.ok) return setErrorMessage(addressValidation.error);
+    }
 
     if (needsDeliveryQuote && (quoteError || !quote)) {
       return setErrorMessage(quoteError ?? "Aguarde o cálculo do frete para este endereço.");
     }
 
-    const minimumOrderValidation = validateMinimumOrder(totalPrice, minimumOrderValue);
-    if (!minimumOrderValidation.ok) return setErrorMessage(minimumOrderValidation.error);
+    const minimumOrderValidation = validateMinimumOrder(totalPrice, minimumOrder);
+    if (!minimumOrderValidation.ok) {
+      const fix = canChoose ? "Adicione itens ou escolha Retirar no local." : "Adicione mais itens à sacola.";
+      return setErrorMessage(`${minimumOrderValidation.error} ${fix}`);
+    }
 
     if (paymentMethod === "cash" && changeForInput.trim()) {
       if (changeForValue === null) return setErrorMessage("Informe um valor de troco válido.");
@@ -380,8 +409,8 @@ export function CheckoutClient({
       slug,
       customerName,
       customerPhone,
-      fulfillmentType: "delivery",
-      delivery: { zip, street, number, complement, neighborhood, city, state, reference },
+      fulfillmentType: fulfillment,
+      delivery: isPickup ? null : { zip, street, number, complement, neighborhood, city, state, reference },
       paymentMethod,
       changeFor: paymentMethod === "cash" ? changeForValue : null,
       observation,
@@ -438,9 +467,11 @@ export function CheckoutClient({
             Esta loja ainda não concluiu a configuração de pagamento. Tente novamente mais tarde.
           </div>
         )}
-        {minimumOrderValue !== null && totalPrice < minimumOrderValue && (
+        {minimumOrder !== null && totalPrice < minimumOrder && (
           <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber">
-            Pedido mínimo de {formatCurrencyBRL(minimumOrderValue)}. Adicione mais itens à sacola para continuar.
+            {canChoose
+              ? `Pedido mínimo de ${formatCurrencyBRL(minimumOrder)} para entrega. Adicione mais itens à sacola ou escolha Retirar no local.`
+              : `Pedido mínimo de ${formatCurrencyBRL(minimumOrder)}. Adicione mais itens à sacola para continuar.`}
           </div>
         )}
 
@@ -474,92 +505,164 @@ export function CheckoutClient({
         </section>
 
         <section className={SECTION_CARD}>
-          <SectionTitle step={2} title="Endereço de entrega" />
+          <SectionTitle
+            step={2}
+            title={canChoose ? "Como você quer receber?" : isPickup ? "Retirada no local" : "Endereço de entrega"}
+          />
 
-          <div>
-            <input
-              value={zip}
-              onChange={(e) => handleZipChange(e.target.value)}
-              placeholder="CEP"
-              inputMode="numeric"
-              maxLength={9}
-              className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-            />
-            {cepStatus === "loading" && <p className="mt-1 text-xs text-text-muted">Buscando endereço...</p>}
-            {cepStatus === "found" && <p className="mt-1 text-xs font-semibold text-emerald">✓ Endereço encontrado.</p>}
-            {cepStatus === "not_found" && (
-              <p className="mt-1 text-xs font-semibold text-red">CEP não encontrado. Confira o número informado.</p>
-            )}
-            {cepStatus === "error" && (
-              <p className="mt-1 text-xs text-text-muted">
-                Não foi possível buscar o CEP agora. Preencha o endereço manualmente.
-              </p>
-            )}
-          </div>
+          {canChoose && (
+            <fieldset className="grid grid-cols-2 gap-2">
+              <legend className="sr-only">Entrega ou retirada</legend>
+              {options.map((option) => {
+                const { label, hint, icon: Icon } = FULFILLMENT_CHOICES[option];
+                return (
+                  <label key={option} className="cursor-pointer">
+                    <input
+                      type="radio"
+                      name="fulfillment"
+                      value={option}
+                      checked={fulfillment === option}
+                      onChange={() => {
+                        setFulfillment(option);
+                        setErrorMessage(null);
+                      }}
+                      className="peer sr-only"
+                    />
+                    <span
+                      className={`flex h-full min-h-11 flex-col items-center gap-1 rounded-xl border-2 px-2 py-3 text-center text-label-md transition-colors peer-focus-visible:ring-[3px] peer-focus-visible:ring-primary/40 ${
+                        fulfillment === option
+                          ? "border-primary bg-primary/5 text-primary"
+                          : "border-border text-graphite hover:bg-surface-subdued"
+                      }`}
+                    >
+                      <Icon className="h-5 w-5" aria-hidden />
+                      {label}
+                      <span className="text-body-sm font-normal text-text-muted">{hint}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              value={street}
-              onChange={(e) => setStreet(e.target.value)}
-              placeholder="Rua"
-              className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-            />
-            <input
-              value={number}
-              onChange={(e) => setNumber(e.target.value)}
-              placeholder="Número"
-              className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-            />
-            <input
-              value={complement}
-              onChange={(e) => setComplement(e.target.value)}
-              placeholder="Complemento (opcional)"
-              className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-            />
-            <input
-              value={neighborhood}
-              onChange={(e) => setNeighborhood(e.target.value)}
-              placeholder="Bairro"
-              className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-            />
-            <input
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              placeholder="Cidade"
-              className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-            />
-            <input
-              value={state}
-              onChange={(e) => setState(e.target.value)}
-              placeholder="UF"
-              maxLength={2}
-              className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-            />
-            <input
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-              placeholder="Referência (opcional)"
-              className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-            />
-          </div>
-
-          {needsDeliveryQuote && addressComplete && (
-            <div className="rounded-xl border border-border bg-surface-subdued/60 px-3.5 py-2.5 text-sm">
-              {quoteLoading && <p className="text-text-muted">Calculando distância e frete...</p>}
-              {!quoteLoading && quoteError && <p className="font-semibold text-red">{quoteError}</p>}
-              {!quoteLoading && !quoteError && quote && (
-                <div className="space-y-0.5">
-                  {quote.distanceKm !== null && (
-                    <p className="text-text-muted">
-                      📍 Distância estimada: <span className="font-semibold text-graphite">{quote.distanceKm.toFixed(1)} km</span>
-                    </p>
+          {isPickup ? (
+            <div className="space-y-2 rounded-xl border border-border bg-surface-subdued/60 px-3.5 py-2.5 text-sm">
+              {pickupAddress ? (
+                <p className="text-text-muted">
+                  Retire em: <span className="font-semibold text-graphite">{pickupAddress}</span>
+                </p>
+              ) : (
+                <>
+                  <p className="text-text-muted">Confirme o endereço com a loja antes de ir buscar o pedido.</p>
+                  {storeWhatsapp && (
+                    <a
+                      href={`https://wa.me/55${storeWhatsapp}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center font-semibold text-primary underline"
+                    >
+                      Perguntar o endereço pelo WhatsApp
+                    </a>
                   )}
-                  <p className="text-text-muted">
-                    🚚 Taxa de entrega: <span className="font-semibold text-graphite">{formatCurrencyBRL(quote.fee)}</span>
-                  </p>
-                </div>
+                </>
+              )}
+              {estimate && (
+                <p className="text-text-muted">
+                  Tempo estimado{estimate.busy ? " (movimento alto)" : ""}:{" "}
+                  <span className="font-semibold text-graphite">
+                    {estimate.min}–{estimate.max} min
+                  </span>
+                </p>
               )}
             </div>
+          ) : (
+            <>
+            <div>
+              <input
+                value={zip}
+                onChange={(e) => handleZipChange(e.target.value)}
+                placeholder="CEP"
+                inputMode="numeric"
+                maxLength={9}
+                className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              />
+              {cepStatus === "loading" && <p className="mt-1 text-xs text-text-muted">Buscando endereço...</p>}
+              {cepStatus === "found" && <p className="mt-1 text-xs font-semibold text-emerald">✓ Endereço encontrado.</p>}
+              {cepStatus === "not_found" && (
+                <p className="mt-1 text-xs font-semibold text-red">CEP não encontrado. Confira o número informado.</p>
+              )}
+              {cepStatus === "error" && (
+                <p className="mt-1 text-xs text-text-muted">
+                  Não foi possível buscar o CEP agora. Preencha o endereço manualmente.
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={street}
+                onChange={(e) => setStreet(e.target.value)}
+                placeholder="Rua"
+                className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              />
+              <input
+                value={number}
+                onChange={(e) => setNumber(e.target.value)}
+                placeholder="Número"
+                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              />
+              <input
+                value={complement}
+                onChange={(e) => setComplement(e.target.value)}
+                placeholder="Complemento (opcional)"
+                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              />
+              <input
+                value={neighborhood}
+                onChange={(e) => setNeighborhood(e.target.value)}
+                placeholder="Bairro"
+                className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              />
+              <input
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="Cidade"
+                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              />
+              <input
+                value={state}
+                onChange={(e) => setState(e.target.value)}
+                placeholder="UF"
+                maxLength={2}
+                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              />
+              <input
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                placeholder="Referência (opcional)"
+                className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              />
+            </div>
+
+            {needsDeliveryQuote && addressComplete && (
+              <div className="rounded-xl border border-border bg-surface-subdued/60 px-3.5 py-2.5 text-sm">
+                {quoteLoading && <p className="text-text-muted">Calculando distância e frete...</p>}
+                {!quoteLoading && quoteError && <p className="font-semibold text-red">{quoteError}</p>}
+                {!quoteLoading && !quoteError && quote && (
+                  <div className="space-y-0.5">
+                    {quote.distanceKm !== null && (
+                      <p className="text-text-muted">
+                        📍 Distância estimada: <span className="font-semibold text-graphite">{quote.distanceKm.toFixed(1)} km</span>
+                      </p>
+                    )}
+                    <p className="text-text-muted">
+                      🚚 Taxa de entrega: <span className="font-semibold text-graphite">{formatCurrencyBRL(quote.fee)}</span>
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+            </>
           )}
         </section>
 
@@ -731,9 +834,15 @@ export function CheckoutClient({
               </div>
             )}
             <div className="flex justify-between text-text-muted">
-              <span>Taxa de entrega</span>
+              <span>{isPickup ? "Retirada no local" : "Taxa de entrega"}</span>
               <span className="font-semibold text-graphite">
-                {feeToAgree ? "A combinar" : effectiveDeliveryFee !== null ? formatCurrencyBRL(effectiveDeliveryFee) : "—"}
+                {isPickup
+                  ? "Sem taxa"
+                  : feeToAgree
+                    ? "A combinar"
+                    : effectiveDeliveryFee !== null
+                      ? formatCurrencyBRL(effectiveDeliveryFee)
+                      : "—"}
               </span>
             </div>
             <div className="flex items-baseline justify-between text-headline-sm text-graphite">
@@ -743,7 +852,10 @@ export function CheckoutClient({
           </div>
         </section>
         <p className="mt-3 text-body-sm text-text-muted">
-          Ao finalizar, seu nome, telefone e endereço são enviados ao restaurante para preparar e entregar o pedido. Veja a{" "}
+          {isPickup
+            ? "Ao finalizar, seu nome e telefone são enviados ao restaurante para preparar o pedido."
+            : "Ao finalizar, seu nome, telefone e endereço são enviados ao restaurante para preparar e entregar o pedido."}{" "}
+          Veja a{" "}
           <Link href="/privacidade" target="_blank" className="font-semibold text-primary underline">
             Política de Privacidade
           </Link>

@@ -22,6 +22,7 @@ Quais migrations de `supabase/migrations/` já estão em produção não foi con
 
 - `20261105010000`: só redefine `cash_current`/`cash_close` quando o F06 não existe; o saldo para sangria usa as vendas da sessão quando o F06 existe.
 - `20261224000000` (pendente nova): a lista de vendas do #18 usa a sessão, não o horário. Só se o #18 entrar.
+- `20261225000000` (pendente nova, JON-231): só cria a função que lê o endereço da loja para a retirada. Sem ela o checkout funciona e pede para confirmar o endereço com a loja.
 - `supabase/tests/cash_session_sales.sql`: a venda posterior entra num caixa novo; a venda "de antes da abertura" só é criada sem o F06.
 
 ## Rollback
@@ -37,7 +38,7 @@ Ensaiado só no banco local: schema `public` idêntico em cada passo, e pendente
 ### Antes de desfazer em um ambiente com dados
 
 1. Backup confirmado (JON-117). Ele é a única cópia do que a reversão apaga.
-2. Rodar a consulta, **ainda com as 21 pendentes aplicadas**, e guardar o arquivo:
+2. Rodar a consulta, **ainda com as 22 pendentes aplicadas**, e guardar o arquivo:
 
 ```
 psql "$DATABASE_URL" -f scripts/homologacao/antes-de-reverter.sql > antes-de-reverter.txt

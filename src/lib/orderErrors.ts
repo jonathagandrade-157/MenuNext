@@ -42,8 +42,8 @@ export function friendlyOrderError(message: string): string {
   if (normalized.includes("invalid_name")) return "Informe seu nome.";
   if (normalized.includes("invalid_phone")) return "Informe um telefone válido, com DDD.";
   if (normalized.includes("invalid_fulfillment_type")) return "Selecione entrega ou retirada.";
-  if (normalized.includes("delivery_not_available")) return "Esta loja não oferece entrega no momento.";
-  if (normalized.includes("pickup_not_available")) return "Esta loja não oferece retirada no momento.";
+  if (normalized.includes("delivery_not_available")) return "Esta loja não oferece entrega no momento. Atualize a página para ver as opções.";
+  if (normalized.includes("pickup_not_available")) return "Esta loja não oferece retirada no momento. Atualize a página para ver as opções.";
   if (normalized.includes("invalid_address")) return "Preencha o endereço de entrega completo.";
   if (normalized.includes("invalid_payment_method")) return "Selecione uma forma de pagamento válida.";
   if (normalized.includes("invalid_change")) return "O valor para troco deve ser maior ou igual ao total do pedido.";
