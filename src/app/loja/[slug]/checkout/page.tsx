@@ -67,7 +67,6 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
       estimatedMin={restaurant.estimated_delivery_min_minutes}
       estimatedMax={restaurant.estimated_delivery_max_minutes}
       initialDelay={delay}
-      deliveryFee={restaurant.delivery_fee}
       deliveryFeeMethod={restaurant.delivery_fee_method}
       deliveryRadiusKm={restaurant.delivery_radius_km}
       minimumOrderValue={restaurant.minimum_order_value}

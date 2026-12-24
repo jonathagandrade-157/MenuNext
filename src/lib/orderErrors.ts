@@ -50,6 +50,7 @@ export function friendlyOrderError(message: string): string {
   if (normalized.includes("below_minimum_order")) return "O valor do seu pedido está abaixo do pedido mínimo desta loja.";
   if (normalized.includes("address_out_of_range")) return "Não entregamos neste endereço — está fora da área de entrega.";
   if (normalized.includes("invalid_distance")) return "Não foi possível calcular a distância de entrega para este endereço.";
+  if (normalized.includes("total_changed")) return "O total mudou. Confira o novo valor e envie de novo.";
   if (normalized.includes("empty_cart")) return "Sua sacola está vazia.";
   if (normalized.includes("invalid_quantity")) return "Quantidade inválida em algum item da sacola.";
   if (normalized.includes("observation_too_long")) return "A observação é muito longa.";

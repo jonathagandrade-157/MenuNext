@@ -1,10 +1,7 @@
-"use server";
-
 import { createClient } from "@/lib/supabase/server";
 import { getPublicRestaurantBySlug } from "@/lib/store";
-import { buildGeocodableAddress, computeDeliveryQuote, haversineDistanceKm, needsRestaurantLocation } from "@/lib/delivery";
+import { buildGeocodableAddress, haversineDistanceKm, needsRestaurantLocation } from "@/lib/delivery";
 import { geocodeAddress } from "@/lib/geocoding";
-import { checkIpRateLimit, tooManyAttemptsMessage } from "@/lib/rateLimit";
 
 export type DeliveryAddressInputForQuote = {
   street: string;
@@ -22,9 +19,8 @@ type DistanceResolution = { ok: true; distanceKm: number | null } | { ok: false;
  * SÓ quando isso realmente importa (raio máximo configurado OU método "por
  * km") — evita geocodificar (chamada externa) no caso comum de taxa fixa
  * sem raio, que continua funcionando exatamente como antes desta fase.
- * Usada tanto pelo preview do checkout (getDeliveryQuoteAction) quanto por
- * submitOrderAction, para nunca duplicar a decisão "preciso calcular
- * distância?" em dois lugares.
+ * Usada pela cotação da tela (getCheckoutQuoteAction) e por submitOrderAction,
+ * para nunca duplicar a decisão "preciso calcular distância?" em dois lugares.
  */
 async function resolveDeliveryDistanceKm(
   slug: string,
@@ -60,51 +56,6 @@ async function resolveDeliveryDistanceKm(
 
   const distanceKm = haversineDistanceKm({ lat: restaurant.latitude, lng: restaurant.longitude }, geocoded.point);
   return { ok: true, distanceKm };
-}
-
-export type DeliveryQuoteActionResult =
-  | { status: "success"; distanceKm: number | null; fee: number }
-  | { status: "error"; message: string };
-
-/**
- * Preview do frete no checkout, ANTES de criar o pedido — mesma resolução
- * de distância usada por submitOrderAction, mas aqui o resultado é só para
- * mostrar ao cliente (o valor final e autoritativo é sempre recalculado de
- * novo dentro de create_order).
- */
-export async function getDeliveryQuoteAction(
-  slug: string,
-  address: DeliveryAddressInputForQuote
-): Promise<DeliveryQuoteActionResult> {
-  // Cada cálculo por distância gera uma chamada paga de geocodificação: 30 por minuto por IP.
-  const limit = await checkIpRateLimit("frete:ip", { limit: 30, windowSeconds: 60 });
-  if (!limit.allowed) return { status: "error", message: tooManyAttemptsMessage(limit.retryAfterSeconds) };
-
-  const supabase = await createClient();
-  const restaurant = await getPublicRestaurantBySlug(supabase, slug);
-  if (!restaurant) return { status: "error", message: "Esta loja não está disponível no momento." };
-
-  const distanceResult = await resolveDeliveryDistanceKm(slug, address);
-  if (!distanceResult.ok) return { status: "error", message: distanceResult.message };
-
-  const quote = computeDeliveryQuote({
-    method: restaurant.delivery_fee_method,
-    rate: restaurant.delivery_fee ?? 0,
-    distanceKm: distanceResult.distanceKm,
-    radiusKm: restaurant.delivery_radius_km,
-  });
-
-  if (!quote.ok) {
-    return {
-      status: "error",
-      message:
-        quote.reason === "out_of_range"
-          ? "Não entregamos neste endereço — está fora da área de entrega."
-          : "Não foi possível calcular o frete para este endereço.",
-    };
-  }
-
-  return { status: "success", distanceKm: quote.distanceKm, fee: quote.fee };
 }
 
 export type ResolvedDeliveryDistance = DistanceResolution;
