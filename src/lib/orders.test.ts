@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   computeDashboardMetrics,
+  formatOrderDateTime,
+  formatOrderTime,
   getElapsedMinutesSince,
   getKanbanColumnForStatus,
   getNextOrderStatus,
@@ -357,5 +359,13 @@ describe("cobertura completa da esteira de entrega e retirada (sanity)", () => {
     for (let i = 0; i < pickupSteps.length - 1; i++) {
       expect(getNextOrderStatus(pickupSteps[i], "pickup")).toBe(pickupSteps[i + 1]);
     }
+  });
+});
+
+// O servidor roda em UTC e o navegador em horário de Brasília: sem fuso fixo a tela quebra a hidratação.
+describe("formatação de horário do pedido", () => {
+  it("usa o horário de São Paulo, qualquer que seja o fuso do processo", () => {
+    expect(formatOrderTime("2026-12-22T17:42:00Z")).toBe("14:42");
+    expect(formatOrderDateTime("2026-12-22T02:30:00Z")).toBe("21/12, 23:30");
   });
 });

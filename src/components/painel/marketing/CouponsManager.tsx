@@ -15,7 +15,7 @@ function formatDiscount(coupon: Coupon): string {
 }
 
 function formatExpiresAt(iso: string): string {
-  return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function isExpired(coupon: Coupon): boolean {

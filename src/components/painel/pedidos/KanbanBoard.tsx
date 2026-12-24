@@ -350,7 +350,7 @@ export function KanbanBoard({
           })}
       </div>
 
-      <div className="flex items-center gap-3 px-4 pt-3">
+      <div className="flex flex-wrap items-center gap-3 px-4 pt-3">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden />
           <input
