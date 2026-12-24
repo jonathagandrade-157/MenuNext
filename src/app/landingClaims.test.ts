@@ -41,6 +41,21 @@ describe("promessas das páginas públicas", () => {
     });
   }
 
+  it("diz que há retirada porque o checkout oferece, e continua sem prometer tamanhos", () => {
+    expect(read("app/loja/[slug]/checkout/page.tsx")).toMatch(/servicePickup=\{restaurant\.service_pickup\}/);
+    const page = read("app/page.tsx");
+    expect(page).not.toMatch(/varia[çc][oõ]es de tamanho/i);
+    expect(page).toMatch(/entrega e retirada no local/i);
+    for (const file of [
+      "app/page.tsx",
+      "components/painel/ajuda/AjudaClient.tsx",
+      "components/onboarding/Passo3Form.tsx",
+      "components/painel/delivery/DeliveryConfigForm.tsx",
+    ]) {
+      expect(read(file), file).not.toMatch(/retirada ainda não|ainda não aparece para o cliente|retirada não é oferecida|deixe o Delivery marcado/i);
+    }
+  });
+
   it("a landing diz com clareza que o MenuNext não confirma o Pix e que o lojista confere no banco", () => {
     const page = read("app/page.tsx");
     expect(page).toMatch(/não[^.]{0,80}confirma[^.]{0,60}recebimento/i);

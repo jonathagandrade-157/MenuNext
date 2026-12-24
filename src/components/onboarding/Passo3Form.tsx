@@ -25,12 +25,12 @@ export function Passo3Form({ restaurant }: { restaurant: Restaurant }) {
       <ChoiceCard
         icon={<Store className="h-5 w-5" aria-hidden />}
         title="Retirada no local"
-        description="O cliente retira o pedido no balcão do restaurante."
+        description="O cliente pede pela loja online e busca no seu endereço, sem taxa."
         name="service_pickup"
         defaultChecked={restaurant.service_pickup}
       />
 
-      <p className="text-body-sm text-text-muted">Marque uma ou as duas. Você pode mudar isso depois, no painel.</p>
+      <p className="text-body-sm text-text-muted">Marque ao menos uma opção: o cliente escolhe entre as que estiverem ligadas. Você pode mudar isso depois, no painel.</p>
 
       <ErrorMessage message={state.status === "error" ? state.message : undefined} />
 

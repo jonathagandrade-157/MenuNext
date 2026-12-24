@@ -1,6 +1,6 @@
 -- Rode ANTES de desfazer qualquer pendente, numa sessão separada da reversão (psql -f, ou o editor SQL):
 --   psql "$DATABASE_URL" -f scripts/homologacao/antes-de-reverter.sql > antes-de-reverter.txt
--- Só lê. Cria duas visões temporárias (somem ao fechar a sessão). Precisa das 22 pendentes aplicadas.
+-- Só lê. Cria duas visões temporárias (somem ao fechar a sessão). Precisa das 23 pendentes aplicadas.
 --   1. antes_de_reverter: o que resolver primeiro. O ideal é voltar vazia.
 --   2. totais_antes_de_reverter: caixas fechados. GUARDE o resultado: "total_se_desfizer_o_f06" mostra o que o
 --      histórico passa a exibir se a 20261212020000 for desfeita (contas de mesa e outros somem do total).

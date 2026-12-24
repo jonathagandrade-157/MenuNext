@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   revalidate: vi.fn(),
   human: vi.fn(),
   distance: vi.fn(),
+  publicOrder: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: h.revalidate }));
@@ -35,7 +36,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/tenant", () => ({ getMyRestaurant: async () => ({ id: "r1", slug: "loja-a" }) }));
 vi.mock("@/lib/cash", () => ({ getCurrentCashSession: async () => ({ id: "c1" }) }));
 vi.mock("@/lib/actions/delivery-quote", () => ({ resolveDeliveryDistanceForOrder: h.distance }));
-vi.mock("@/lib/store", () => ({ getPublicProductDetail: async () => null }));
+vi.mock("@/lib/store", () => ({ getPublicProductDetail: async () => null, getPublicOrder: h.publicOrder }));
 vi.mock("@/lib/storage/assets", () => ({ getPublicAssetUrl: () => "" }));
 
 import { advanceOrderStatusAction, submitOrderAction, type SubmitOrderInput } from "./orders";
@@ -64,6 +65,7 @@ beforeEach(() => {
   h.storeLimit.mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
   h.human.mockReset().mockResolvedValue(null);
   h.distance.mockReset().mockResolvedValue({ ok: true, distanceKm: null });
+  h.publicOrder.mockReset().mockResolvedValue(null);
 });
 
 describe("submitOrderAction — desafio anti-robô (Turnstile)", () => {
@@ -342,5 +344,60 @@ describe("F12: avanço de status manda o status que a tela mostrava", () => {
       status: "error",
       message: "Este pedido já está numa etapa final e não pode avançar mais.",
     });
+  });
+});
+
+describe("submitOrderAction — o total gravado é o total que o cliente viu", () => {
+  const stored = { public_id: "pub-1", order_number: 7, fulfillment_type: "pickup", payment_method: "pix", total: 25, differs: false };
+  const missing = { message: "Could not find the function public.create_checkout_order(p_expected_total) in the schema cache" };
+
+  it("com o total da tela, grava pela função que confere o total", async () => {
+    h.publicRpc.mockResolvedValue({ data: [stored], error: null });
+    const result = await submitOrderAction({ ...order, expectedTotal: 25 });
+    expect(result).toEqual({ status: "success", publicId: "pub-1", orderNumber: 7 });
+    expect(h.publicRpc).toHaveBeenCalledWith(
+      "create_checkout_order",
+      expect.objectContaining({
+        p_expected_total: 25,
+        p_loyalty_token: null,
+        p_order: expect.objectContaining({ p_slug: "loja-a", p_idempotency_key: "key-123", p_fulfillment_type: "pickup" }),
+      }),
+    );
+  });
+
+  it("total mudou: nada é criado e a tela é avisada para confirmar de novo", async () => {
+    h.publicRpc.mockResolvedValue({ data: null, error: { message: "total_changed" } });
+    expect(await submitOrderAction({ ...order, expectedTotal: 25 })).toEqual({ status: "total_changed" });
+    expect(h.publicRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("a chave já tinha um pedido diferente (resposta perdida): não diz que deu certo, mostra o que ficou gravado", async () => {
+    h.publicRpc.mockResolvedValue({ data: [{ ...stored, fulfillment_type: "delivery", total: "30.00", differs: true }], error: null });
+    expect(await submitOrderAction({ ...order, expectedTotal: 25 })).toEqual({
+      status: "already_placed", publicId: "pub-1", orderNumber: 7, fulfillmentType: "delivery", total: 30,
+    });
+  });
+
+  it("banco sem a função nova: cria como antes e ainda confere a modalidade que ficou gravada", async () => {
+    h.publicRpc.mockResolvedValueOnce({ data: null, error: missing }).mockResolvedValue({ data: [{ public_id: "pub-1", order_number: 7 }], error: null });
+    h.publicOrder.mockResolvedValue({ fulfillment_type: "delivery", total: 30 });
+    expect(await submitOrderAction({ ...order, expectedTotal: 25 })).toMatchObject({ status: "already_placed", fulfillmentType: "delivery", total: 30 });
+    expect(h.publicRpc.mock.calls.map((c) => c[0])).toEqual(["create_checkout_order", "create_order"]);
+  });
+
+  const delivery = { zip: "01001000", street: "Rua A", number: "1", complement: "", neighborhood: "Bairro", city: "Cidade", state: "SP", reference: "" };
+
+  it("sem distância, mas a tela já tinha total (taxa do bairro): o banco decide", async () => {
+    h.distance.mockResolvedValue({ ok: false, message: "sem distância" });
+    h.publicRpc.mockResolvedValue({ data: [{ ...stored, fulfillment_type: "delivery" }], error: null });
+    const result = await submitOrderAction({ ...order, fulfillmentType: "delivery", delivery, expectedTotal: 37 } as SubmitOrderInput);
+    expect(result.status).toBe("success");
+  });
+
+  it("sem distância e o banco precisa dela: devolve o motivo", async () => {
+    h.distance.mockResolvedValue({ ok: false, message: "sem distância" });
+    h.publicRpc.mockResolvedValue({ data: null, error: { message: "invalid_distance" } });
+    const result = await submitOrderAction({ ...order, fulfillmentType: "delivery", delivery, expectedTotal: 37 } as SubmitOrderInput);
+    expect(result).toEqual({ status: "error", message: "sem distância" });
   });
 });

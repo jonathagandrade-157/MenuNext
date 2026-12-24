@@ -57,7 +57,7 @@ export function DeliveryConfigForm({
           <span>
             <span className="block text-body-lg font-bold text-graphite">Delivery ativo</span>
             <span className="block text-body-sm text-text-muted">
-              Com o delivery desativado, sua loja pública não aceita novos pedidos — mas nada aqui é apagado.
+              Com o delivery desativado, o cliente só consegue pedir para retirar, se a retirada estiver ligada. Nada aqui é apagado.
             </span>
           </span>
         </label>
@@ -72,7 +72,7 @@ export function DeliveryConfigForm({
           <span>
             <span className="block text-body-lg font-bold text-graphite">Retirada no local</span>
             <span className="block text-body-sm text-text-muted">
-              Mantido por compatibilidade — a retirada não é oferecida ao cliente na loja pública nesta fase do MenuNext.
+              O cliente busca o pedido na loja, sem taxa e sem pedido mínimo.
             </span>
           </span>
         </label>

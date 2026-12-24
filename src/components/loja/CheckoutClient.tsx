@@ -4,13 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useBag } from "@/contexts/BagContext";
-import { submitOrderAction } from "@/lib/actions/orders";
+import { submitOrderAction, type SubmitOrderResult } from "@/lib/actions/orders";
 import { setCartReminderAction } from "@/lib/actions/cartReminder";
 import { normalizeBrazilPhone } from "@/lib/whatsappNotify";
 import { isOutOfAreaMessage } from "@/lib/funnel";
 import { trackFunnel } from "@/lib/funnelClient";
 import { TurnstileWidget } from "@/components/security/TurnstileWidget";
-import { getDeliveryQuoteAction } from "@/lib/actions/delivery-quote";
+import { getCheckoutQuoteAction } from "@/lib/actions/checkoutQuote";
+import type { CheckoutQuoteRequest, CheckoutQuoteResult } from "@/lib/checkoutQuote";
 import { validateCouponAction } from "@/lib/actions/couponValidate";
 import { previewPromotionAction, type PromotionPreview } from "@/lib/actions/promotionPreview";
 import { pickBestDiscount } from "@/lib/promotions";
@@ -28,7 +29,6 @@ import {
   fulfillmentOptions,
   minimumOrderFor,
   type PaymentMethod,
-  isDeliveryFeeToAgree,
 } from "@/lib/checkout";
 import { parseMoneyInput } from "@/lib/products";
 import { formatCurrencyBRL } from "@/lib/store";
@@ -83,7 +83,6 @@ export function CheckoutClient({
   estimatedMin,
   estimatedMax,
   initialDelay,
-  deliveryFee,
   deliveryFeeMethod,
   deliveryRadiusKm,
   minimumOrderValue,
@@ -102,7 +101,6 @@ export function CheckoutClient({
   estimatedMin: number | null;
   estimatedMax: number | null;
   initialDelay: DeliveryDelay | null;
-  deliveryFee: number | null;
   deliveryFeeMethod: "fixed" | "per_km";
   deliveryRadiusKm: number | null;
   minimumOrderValue: number | null;
@@ -171,6 +169,9 @@ export function CheckoutClient({
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  /** Total que estava na tela quando o banco recusou por ter mudado, e o pedido a que ele se referia. */
+  const [totalChanged, setTotalChanged] = useState<{ from: number; request: string } | null>(null);
+  const [alreadyPlaced, setAlreadyPlaced] = useState<Extract<SubmitOrderResult, { status: "already_placed" }> | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   // Anti-robô (Turnstile): só existe quando a chave pública está configurada. Token de uso único: a cada tentativa o
   // widget é reiniciado e o botão espera o token novo.
@@ -210,18 +211,6 @@ export function CheckoutClient({
   // Promoção automática: prévia do desconto que entra sozinho (preview_promotion, só leitura). Não acumula
   // com cupom — vale o maior, igual a create_order, que recalcula tudo ao criar o pedido.
   const [promotion, setPromotion] = useState<PromotionPreview>(null);
-
-  // Frete por distância (Fase 4.1.1): só entra em jogo quando a loja
-  // configurou raio máximo e/ou método "por km" — no caso comum (taxa fixa
-  // sem raio) nada aqui é chamado, o comportamento continua idêntico ao de
-  // antes desta fase. O cálculo em si (geocoding) sempre acontece no
-  // servidor (getDeliveryQuoteAction); o valor mostrado aqui é só preview —
-  // create_order recalcula tudo de novo ao criar o pedido.
-  const needsDeliveryQuote = !isPickup && (deliveryRadiusKm !== null || deliveryFeeMethod === "per_km");
-  const [quote, setQuote] = useState<{ distanceKm: number | null; fee: number } | null>(null);
-  const [quoteLoading, setQuoteLoading] = useState(false);
-  const [quoteError, setQuoteError] = useState<string | null>(null);
-  const quoteRequestId = useRef(0);
 
   const addressComplete = Boolean(street.trim() && number.trim() && neighborhood.trim() && city.trim());
 
@@ -264,41 +253,6 @@ export function CheckoutClient({
   }, [zip]);
 
   useEffect(() => {
-    if (!needsDeliveryQuote) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setQuote(null);
-      setQuoteError(null);
-      setQuoteLoading(false);
-      return;
-    }
-    if (!addressComplete) {
-      setQuote(null);
-      setQuoteError(null);
-      setQuoteLoading(false);
-      return;
-    }
-
-    const requestId = ++quoteRequestId.current;
-    setQuoteLoading(true);
-    setQuoteError(null);
-
-    const timeoutId = setTimeout(async () => {
-      const result = await getDeliveryQuoteAction(slug, { zip, street, number, neighborhood, city, state });
-      if (quoteRequestId.current !== requestId) return; // resposta de uma digitação anterior — ignorar
-      setQuoteLoading(false);
-      if (result.status === "error") {
-        setQuote(null);
-        setQuoteError(result.message);
-        if (isOutOfAreaMessage(result.message)) trackFunnel(slug, "out_of_area");
-        return;
-      }
-      setQuote({ distanceKm: result.distanceKm, fee: result.fee });
-    }, 700);
-
-    return () => clearTimeout(timeoutId);
-  }, [needsDeliveryQuote, addressComplete, slug, zip, street, number, neighborhood, city, state]);
-
-  useEffect(() => {
     // sessionStorage só existe no client — não dá pra usar isso num
     // useState(() => ...) porque o SSR não tem acesso a window (mesmo
     // motivo da hidratação da sacola em BagContext.tsx).
@@ -316,16 +270,91 @@ export function CheckoutClient({
     }
   }, [hydrated, items.length, redirecting, router, slug]);
 
-  const effectiveDeliveryFee = isPickup ? 0 : needsDeliveryQuote ? quote?.fee ?? null : (deliveryFee ?? 0);
+  // TOTAL-CHECKOUT: taxa, mínimo, frete grátis, descontos e total vêm do banco (getCheckoutQuoteAction), com a
+  // mesma regra do create_order. Nada de preço é decidido aqui.
+  const needsDistance = !isPickup && (deliveryRadiusKm !== null || deliveryFeeMethod === "per_km");
+  const fullAddress = needsDistance && addressComplete;
+  const quoteRequest: CheckoutQuoteRequest = {
+    slug,
+    fulfillmentType: fulfillment,
+    items: buildOrderItemsPayload(items),
+    // Fora da entrega por distância só o bairro pesa: o resto do endereço não dispara nova cotação.
+    delivery: isPickup
+      ? null
+      : {
+          zip: fullAddress ? zip : "",
+          street: fullAddress ? street : "",
+          number: fullAddress ? number : "",
+          neighborhood,
+          city: fullAddress ? city : "",
+          state: fullAddress ? state : "",
+        },
+    couponCode: couponApplied?.code ?? null,
+    loyalty: loyaltyRule && loyalty.token ? { token: loyalty.token, redeem: loyalty.redeem } : null,
+  };
+  const [quoteRefresh, setQuoteRefresh] = useState(0);
+  const requestKey = JSON.stringify(quoteRequest);
+  const quoteKey = items.length > 0 ? `[${quoteRefresh},${requestKey}]` : null;
+  const [quoted, setQuoted] = useState<{ key: string; result: CheckoutQuoteResult } | null>(null);
+  /** null = ainda calculando para o que está na tela. */
+  const quoteResult = quoted && quoted.key === quoteKey ? quoted.result : null;
+
+  useEffect(() => {
+    if (!quoteKey) return;
+    let cancelled = false;
+    const timeoutId = setTimeout(async () => {
+      const [, request] = JSON.parse(quoteKey) as [number, CheckoutQuoteRequest];
+      const result = await getCheckoutQuoteAction(request).catch(
+        (): CheckoutQuoteResult => ({ status: "error", message: "Não foi possível calcular o total. Confira sua conexão." }),
+      );
+      if (cancelled) return;
+      setQuoted({ key: quoteKey, result });
+      if (result.status === "error" && isOutOfAreaMessage(result.message)) trackFunnel(request.slug, "out_of_area");
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [quoteKey]);
+
+  const quote = quoteResult?.status === "ok" ? quoteResult.quote : null;
+  const subtotal = quote?.subtotal ?? totalPrice;
   const appliedDiscount = pickBestDiscount(
     couponApplied?.discountAmount ?? 0,
     promotion ? { name: promotion.name, amount: promotion.discountAmount } : null
   );
-  const discountAmount = appliedDiscount.amount;
-  const loyaltyDiscount = loyaltyDiscountFor(loyalty.status, loyalty.redeem, totalPrice, discountAmount);
-  const total = totalPrice - discountAmount - loyaltyDiscount + (effectiveDeliveryFee ?? 0);
-  const feeToAgree = !isPickup && !needsDeliveryQuote && isDeliveryFeeToAgree(deliveryFee, 0);
+  const discountAmount = quote ? quote.discountAmount : appliedDiscount.amount;
+  const promotionName = quote ? quote.promotionName : appliedDiscount.kind === "promotion" ? appliedDiscount.name : null;
+  const loyaltyDiscount = quote
+    ? quote.loyaltyDiscount
+    : loyaltyDiscountFor(loyalty.status, loyalty.redeem, totalPrice, discountAmount);
+  // Sem cotação (calculando, ou banco sem a função) o total é só o dos itens e a tela diz que falta a entrega.
+  const total = quote ? quote.total : subtotal - discountAmount - loyaltyDiscount;
+  const feeToAgree = !isPickup && (quote?.feeToAgree ?? false);
+  const feeMissing = !isPickup && (quote === null || quote.deliveryFee === null || quote.feeToAgree);
+  const expectedTotal = quote && (isPickup || quote.deliveryFee !== null) ? quote.total : null;
+  const effectiveMinimum = isPickup ? null : quote ? quote.minimumOrderValue : minimumOrder;
+  // Some quando o cliente muda o pedido: aí o novo total não se compara mais com o de antes.
+  const totalChangedFrom = totalChanged?.request === requestKey ? totalChanged.from : null;
   const changeForValue = changeForInput.trim() ? parseMoneyInput(changeForInput) : null;
+
+  const deliveryFeeLabel = isPickup
+    ? "Sem taxa"
+    : feeToAgree
+      ? "A combinar"
+      : quote && quote.deliveryFee !== null
+        ? quote.deliveryFee === 0
+          ? "Grátis"
+          : formatCurrencyBRL(quote.deliveryFee)
+        : quote
+          ? "Informe o bairro"
+          : quoteResult === null
+            ? "Calculando..."
+            : quoteResult.status === "unavailable"
+              ? "Será confirmada"
+              : quoteResult.status === "pending"
+                ? "Informe o endereço"
+                : "—";
 
   useEffect(() => {
     let cancelled = false;
@@ -365,7 +394,20 @@ export function CheckoutClient({
     problems.length === 0 &&
     !loading &&
     (!captchaOn || captchaToken !== null) &&
-    (!needsDeliveryQuote || (quote !== null && !quoteError && !quoteLoading));
+    quoteResult !== null &&
+    quoteResult.status !== "error";
+
+  function finishOrder(publicId: string) {
+    setRedirecting(true);
+    try {
+      window.sessionStorage.removeItem(idempotencyStorageKey(slug));
+    } catch {
+      // sessionStorage indisponível — sem impacto: a próxima chave só seria
+      // reaproveitada dentro da mesma aba de qualquer forma.
+    }
+    clearBag();
+    router.push(`/loja/${slug}/pedido/${publicId}`);
+  }
 
   async function handleSubmit() {
     setErrorMessage(null);
@@ -383,11 +425,11 @@ export function CheckoutClient({
       if (!addressValidation.ok) return setErrorMessage(addressValidation.error);
     }
 
-    if (needsDeliveryQuote && (quoteError || !quote)) {
-      return setErrorMessage(quoteError ?? "Aguarde o cálculo do frete para este endereço.");
+    if (!isPickup && expectedTotal === null && quoteResult?.status !== "unavailable") {
+      return setErrorMessage("Aguarde o cálculo do frete para este endereço.");
     }
 
-    const minimumOrderValidation = validateMinimumOrder(totalPrice, minimumOrder);
+    const minimumOrderValidation = validateMinimumOrder(subtotal, effectiveMinimum);
     if (!minimumOrderValidation.ok) {
       const fix = canChoose ? "Adicione itens ou escolha Retirar no local." : "Adicione mais itens à sacola.";
       return setErrorMessage(`${minimumOrderValidation.error} ${fix}`);
@@ -420,9 +462,27 @@ export function CheckoutClient({
       loyalty: loyaltyRule && loyalty.token ? { token: loyalty.token, redeem: loyaltyDiscount > 0 } : null,
       captchaToken: captchaOn ? captchaToken : null,
       whatsappOptIn: whatsappNotices && whatsappOptIn,
-    });
+      expectedTotal,
+    }).catch(() => null);
     if (captchaOn) setCaptchaAttempt((n) => n + 1); // o token foi gasto (com sucesso ou não): pede outro
 
+    if (result === null) {
+      setErrorMessage("Não recebemos a confirmação do envio. Toque em finalizar de novo: o mesmo pedido não é criado duas vezes.");
+      setLoading(false);
+      return;
+    }
+    if (result.status === "total_changed") {
+      setTotalChanged({ from: total, request: requestKey });
+      setQuoteRefresh((n) => n + 1);
+      setLoading(false);
+      refreshAvailability();
+      return;
+    }
+    if (result.status === "already_placed") {
+      setAlreadyPlaced(result);
+      setLoading(false);
+      return;
+    }
     if (result.status === "error") {
       trackFunnel(slug, isOutOfAreaMessage(result.message) ? "out_of_area" : "failure");
       setErrorMessage(result.message);
@@ -432,15 +492,7 @@ export function CheckoutClient({
     }
 
     trackFunnel(slug, "order");
-    setRedirecting(true);
-    try {
-      window.sessionStorage.removeItem(idempotencyStorageKey(slug));
-    } catch {
-      // sessionStorage indisponível — sem impacto: a próxima chave só seria
-      // reaproveitada dentro da mesma aba de qualquer forma.
-    }
-    clearBag();
-    router.push(`/loja/${slug}/pedido/${result.publicId}`);
+    finishOrder(result.publicId);
   }
 
   if (items.length === 0) return null;
@@ -467,11 +519,11 @@ export function CheckoutClient({
             Esta loja ainda não concluiu a configuração de pagamento. Tente novamente mais tarde.
           </div>
         )}
-        {minimumOrder !== null && totalPrice < minimumOrder && (
+        {effectiveMinimum !== null && subtotal < effectiveMinimum && (
           <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber">
             {canChoose
-              ? `Pedido mínimo de ${formatCurrencyBRL(minimumOrder)} para entrega. Adicione mais itens à sacola ou escolha Retirar no local.`
-              : `Pedido mínimo de ${formatCurrencyBRL(minimumOrder)}. Adicione mais itens à sacola para continuar.`}
+              ? `Pedido mínimo de ${formatCurrencyBRL(effectiveMinimum)} para entrega. Adicione mais itens à sacola ou escolha Retirar no local.`
+              : `Pedido mínimo de ${formatCurrencyBRL(effectiveMinimum)}. Adicione mais itens à sacola para continuar.`}
           </div>
         )}
 
@@ -644,23 +696,15 @@ export function CheckoutClient({
               />
             </div>
 
-            {needsDeliveryQuote && addressComplete && (
-              <div className="rounded-xl border border-border bg-surface-subdued/60 px-3.5 py-2.5 text-sm">
-                {quoteLoading && <p className="text-text-muted">Calculando distância e frete...</p>}
-                {!quoteLoading && quoteError && <p className="font-semibold text-red">{quoteError}</p>}
-                {!quoteLoading && !quoteError && quote && (
-                  <div className="space-y-0.5">
-                    {quote.distanceKm !== null && (
-                      <p className="text-text-muted">
-                        📍 Distância estimada: <span className="font-semibold text-graphite">{quote.distanceKm.toFixed(1)} km</span>
-                      </p>
-                    )}
-                    <p className="text-text-muted">
-                      🚚 Taxa de entrega: <span className="font-semibold text-graphite">{formatCurrencyBRL(quote.fee)}</span>
-                    </p>
-                  </div>
-                )}
-              </div>
+            {quote && quote.distanceKm !== null && (
+              <p className="rounded-xl border border-border bg-surface-subdued/60 px-3.5 py-2.5 text-sm text-text-muted">
+                Distância estimada: <span className="font-semibold text-graphite">{quote.distanceKm.toFixed(1)} km</span>
+              </p>
+            )}
+            {quoteResult?.status === "unavailable" && (
+              <p className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-sm font-medium text-amber">
+                A taxa de entrega deste endereço será confirmada pela loja.
+              </p>
             )}
             </>
           )}
@@ -753,9 +797,11 @@ export function CheckoutClient({
               <div>
                 <p className="text-sm font-bold text-graphite">{couponApplied.code}</p>
                 <p className="text-xs font-semibold text-emerald">
-                  {appliedDiscount.kind === "promotion"
-                    ? `A promoção ${appliedDiscount.name} tem desconto maior e será aplicada no lugar do cupom`
-                    : `-${formatCurrencyBRL(couponApplied.discountAmount)} aplicado`}
+                  {promotionName
+                    ? `A promoção ${promotionName} tem desconto maior e será aplicada no lugar do cupom`
+                    : discountAmount > 0
+                      ? `-${formatCurrencyBRL(discountAmount)} aplicado`
+                      : "Sem desconto neste pedido"}
                 </p>
               </div>
               <button type="button" onClick={handleRemoveCoupon} className="text-xs font-semibold text-red hover:underline">
@@ -784,14 +830,14 @@ export function CheckoutClient({
             </div>
           )}
           {couponError && <p className="text-xs font-semibold text-red">{couponError}</p>}
-          {!couponApplied && promotion && (
+          {!couponApplied && promotionName && (
             <p className="rounded-xl bg-emerald/10 px-3.5 py-2 text-xs font-semibold text-emerald">
-              Promoção {promotion.name} aplicada: -{formatCurrencyBRL(promotion.discountAmount)}. Um cupom só substitui se o desconto for maior.
+              Promoção {promotionName} aplicada: -{formatCurrencyBRL(discountAmount)}. Um cupom só substitui se o desconto for maior.
             </p>
           )}
         </section>
 
-        {loyaltyRule && <LoyaltySection slug={slug} rule={loyaltyRule} subtotal={totalPrice} onChange={setLoyalty} />}
+        {loyaltyRule && <LoyaltySection slug={slug} rule={loyaltyRule} subtotal={subtotal} onChange={setLoyalty} />}
 
       </div>
 
@@ -799,23 +845,25 @@ export function CheckoutClient({
         <section className="space-y-2 rounded-2xl border border-border bg-surface-subdued/60 p-4">
           <h2 className="text-body-lg font-bold text-graphite">Resumo do pedido</h2>
           <div className="space-y-1 text-xs">
-            {items.map((item) => (
+            {items.map((item, index) => (
               <div key={item.key} className="flex justify-between gap-2 text-text-muted">
                 <span className="truncate">
                   {item.quantity}x {item.name}
                 </span>
-                <span className="shrink-0 font-semibold text-graphite">{formatCurrencyBRL(item.subtotal)}</span>
+                <span className="shrink-0 font-semibold text-graphite">
+                  {formatCurrencyBRL(quote?.itemSubtotals[index] ?? item.subtotal)}
+                </span>
               </div>
             ))}
           </div>
           <div className="space-y-1 border-t border-border pt-2 text-sm">
             <div className="flex justify-between text-text-muted">
               <span>Subtotal</span>
-              <span className="font-semibold text-graphite">{formatCurrencyBRL(totalPrice)}</span>
+              <span className="font-semibold text-graphite">{formatCurrencyBRL(subtotal)}</span>
             </div>
             {discountAmount > 0 && (
               <div className="flex justify-between text-emerald">
-                <span>{appliedDiscount.kind === "promotion" ? `Promoção ${appliedDiscount.name}` : `Cupom (${couponApplied?.code})`}</span>
+                <span>{promotionName ? `Promoção ${promotionName}` : `Cupom (${couponApplied?.code})`}</span>
                 <span className="font-semibold">-{formatCurrencyBRL(discountAmount)}</span>
               </div>
             )}
@@ -835,18 +883,10 @@ export function CheckoutClient({
             )}
             <div className="flex justify-between text-text-muted">
               <span>{isPickup ? "Retirada no local" : "Taxa de entrega"}</span>
-              <span className="font-semibold text-graphite">
-                {isPickup
-                  ? "Sem taxa"
-                  : feeToAgree
-                    ? "A combinar"
-                    : effectiveDeliveryFee !== null
-                      ? formatCurrencyBRL(effectiveDeliveryFee)
-                      : "—"}
-              </span>
+              <span className="font-semibold text-graphite">{deliveryFeeLabel}</span>
             </div>
             <div className="flex items-baseline justify-between text-headline-sm text-graphite">
-              <span>{feeToAgree ? "Total sem a entrega" : "Total"}</span>
+              <span>{feeMissing ? "Total sem a entrega" : "Total"}</span>
               <span>{formatCurrencyBRL(total)}</span>
             </div>
           </div>
@@ -866,16 +906,64 @@ export function CheckoutClient({
 
       <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center border-t border-border bg-surface-card px-3.5 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
         <div className="w-full max-w-3xl space-y-2 lg:max-w-5xl">
-          {errorMessage && <p className="text-center text-xs font-semibold text-red">{errorMessage}</p>}
-          {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} />}
-          <button
-            type="button"
-            disabled={!canSubmit}
-            onClick={handleSubmit}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-primary md:ml-auto md:w-96 px-4 text-sm font-bold text-white shadow-[0_8px_20px_-4px_rgba(171,47,0,0.35)] transition-all hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {loading ? "Enviando pedido..." : captchaOn && !captchaToken ? "Verificando segurança..." : `Finalizar pedido · ${formatCurrencyBRL(total)}${feeToAgree ? " + entrega" : ""}`}
-          </button>
+          {alreadyPlaced ? (
+            <>
+              <p role="alert" className="text-center text-body-sm font-semibold text-graphite">
+                {`O pedido #${alreadyPlaced.orderNumber} já foi registrado para ${alreadyPlaced.fulfillmentType === "pickup" ? "retirada" : "entrega"} no seu envio anterior, no total de ${formatCurrencyBRL(alreadyPlaced.total)}. O envio de agora não mudou esse pedido nem criou outro. Para alterar, fale com a loja.`}
+              </p>
+              {storeWhatsapp && (
+                <a
+                  href={`https://wa.me/55${storeWhatsapp}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-11 items-center justify-center text-body-sm font-semibold text-primary underline"
+                >
+                  Falar com a loja no WhatsApp
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => finishOrder(alreadyPlaced.publicId)}
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white md:ml-auto md:w-96"
+              >
+                Ver meu pedido
+              </button>
+            </>
+          ) : (
+            <>
+              {totalChangedFrom !== null && (
+                <p role="alert" className="text-center text-body-sm font-semibold text-graphite">
+                  {quote
+                    ? `O total mudou de ${formatCurrencyBRL(totalChangedFrom)} para ${formatCurrencyBRL(total)}. Confira e toque em Confirmar pedido.`
+                    : "O total mudou. Calculando o novo valor..."}
+                </p>
+              )}
+              {errorMessage && <p className="text-center text-xs font-semibold text-red">{errorMessage}</p>}
+              {quoteResult?.status === "error" && (
+                <p className="text-center text-xs font-semibold text-red">
+                  {quoteResult.message}{" "}
+                  <button type="button" onClick={() => setQuoteRefresh((n) => n + 1)} className="min-h-11 underline">
+                    Tentar de novo
+                  </button>
+                </p>
+              )}
+              {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} />}
+              <button
+                type="button"
+                disabled={!canSubmit}
+                onClick={handleSubmit}
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-primary md:ml-auto md:w-96 px-4 text-sm font-bold text-white shadow-[0_8px_20px_-4px_rgba(171,47,0,0.35)] transition-all hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loading
+                  ? "Enviando pedido..."
+                  : captchaOn && !captchaToken
+                    ? "Verificando segurança..."
+                    : quoteResult === null
+                      ? "Calculando total..."
+                      : `${totalChangedFrom !== null ? "Confirmar" : "Finalizar"} pedido · ${formatCurrencyBRL(total)}${feeMissing ? " + entrega" : ""}`}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

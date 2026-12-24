@@ -1,11 +1,6 @@
 /**
- * Regras puras de frete por distância (Fase 4.1.1) — compartilhadas pelo
- * preview do checkout (getDeliveryQuoteAction) e usadas como espelho da
- * lógica equivalente em SQL (create_order, migration
- * add_distance_based_delivery_fee.sql). A RPC é sempre a fonte de verdade
- * final (nunca confia em nada calculado aqui); este módulo existe para não
- * duplicar a fórmula sem testes e para o preview do checkout responder sem
- * precisar criar o pedido.
+ * Distância e localização para o frete por distância. O valor do frete NÃO é calculado aqui: a regra é uma só,
+ * no banco (_delivery_charge, usada pelo create_order e pela cotação do checkout).
  */
 
 export type DeliveryFeeMethod = "fixed" | "per_km";
@@ -41,43 +36,6 @@ export function haversineDistanceKm(a: GeoPoint, b: GeoPoint): number {
  * preview do checkout nunca divergir do gravado pela RPC. */
 export function roundToCents(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
-}
-
-export type DeliveryQuoteInput = {
-  method: DeliveryFeeMethod;
-  /** Taxa fixa (método "fixed") ou valor por km (método "per_km"). */
-  rate: number;
-  /** Distância até o cliente — null quando não há necessidade de calculá-la
-   * (método fixo sem raio máximo configurado). */
-  distanceKm: number | null;
-  /** null = sem limite de raio configurado. */
-  radiusKm: number | null;
-};
-
-export type DeliveryQuoteResult =
-  | { ok: true; fee: number; distanceKm: number | null }
-  | { ok: false; reason: "out_of_range" | "distance_required" };
-
-/**
- * Determina o frete final a partir da config do restaurante + distância já
- * calculada (o cálculo da distância em si — geocoding — não é
- * responsabilidade deste módulo, ver src/lib/geocoding.ts). Espelha
- * exatamente a validação feita dentro de create_order.
- */
-export function computeDeliveryQuote(input: DeliveryQuoteInput): DeliveryQuoteResult {
-  const { method, rate, distanceKm, radiusKm } = input;
-
-  if (radiusKm !== null) {
-    if (distanceKm === null) return { ok: false, reason: "distance_required" };
-    if (distanceKm > radiusKm) return { ok: false, reason: "out_of_range" };
-  }
-
-  if (method === "per_km") {
-    if (distanceKm === null) return { ok: false, reason: "distance_required" };
-    return { ok: true, fee: roundToCents(rate * distanceKm), distanceKm };
-  }
-
-  return { ok: true, fee: roundToCents(rate), distanceKm };
 }
 
 export type DeliveryLocationInput = {

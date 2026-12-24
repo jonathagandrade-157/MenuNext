@@ -14,6 +14,8 @@ import { dispatchWhatsAppSoon, whatsappNoticesEnabled } from "@/lib/whatsappNoti
 import { isValidOrderShape } from "@/lib/checkoutInput";
 import { humanTokenError } from "@/lib/humanCheck";
 import { isLoyaltyToken } from "@/lib/loyalty";
+import { isMissingFunctionError } from "@/lib/checkoutQuote";
+import { getPublicOrder } from "@/lib/store";
 
 export type SubmitOrderDeliveryInput = {
   zip: string;
@@ -44,11 +46,25 @@ export type SubmitOrderInput = {
   loyalty?: { token: string; redeem: boolean } | null;
   /** JON-215: o cliente marcou que quer os avisos por WhatsApp. */
   whatsappOptIn?: boolean;
+  /** TOTAL-CHECKOUT: total que a tela está mostrando; se o banco chegar a outro, nada é criado. */
+  expectedTotal?: number | null;
 };
 
 export type SubmitOrderResult =
   | { status: "success"; publicId: string; orderNumber: number }
+  /** O total mudou desde que a tela foi montada: nada foi criado, o cliente confirma o novo. */
+  | { status: "total_changed" }
+  /** A chave deste envio já tinha um pedido diferente do enviado agora (resposta anterior perdida). */
+  | { status: "already_placed"; publicId: string; orderNumber: number; fulfillmentType: string; total: number }
   | { status: "error"; message: string };
+
+type CheckoutOrderRow = {
+  public_id: string;
+  order_number: number;
+  fulfillment_type: string;
+  total: number | string;
+  differs: boolean;
+};
 
 /**
  * Cria o pedido — guest checkout, sem login. Chamada diretamente do client
@@ -94,17 +110,20 @@ export async function submitOrderAction(input: SubmitOrderInput): Promise<Submit
   // a autoridade final: ela recalcula o frete e valida o raio de novo a
   // partir da distância recebida, nunca de um valor de frete vindo do
   // cliente (que nunca existiu como parâmetro nesta RPC).
+  const expectedTotal = typeof input.expectedTotal === "number" && Number.isFinite(input.expectedTotal) ? input.expectedTotal : null;
   let distanceKm: number | null = null;
+  let distanceFailure: string | null = null;
   if (input.fulfillmentType === "delivery" && input.delivery) {
     const distanceResult = await resolveDeliveryDistanceForOrder(input.slug, input.delivery);
-    if (!distanceResult.ok) return { status: "error", message: distanceResult.message };
-    distanceKm = distanceResult.distanceKm;
+    if (distanceResult.ok) distanceKm = distanceResult.distanceKm;
+    // Se a tela já tinha um total, a cotação não precisou da distância (bairro com taxa própria): o banco decide.
+    else if (expectedTotal === null) return { status: "error", message: distanceResult.message };
+    else distanceFailure = distanceResult.message;
   }
 
   // JON-207: com o cartão de fidelidade do aparelho, a mesma criação passa pelo invólucro que vincula/abate.
   const loyalty = input.loyalty && isLoyaltyToken(input.loyalty.token) ? input.loyalty : null;
-  const { data, error } = await callPublicRpc<{ public_id: string; order_number: number }[]>(loyalty ? "create_loyalty_order" : "create_order", {
-    ...(loyalty ? { p_token: loyalty.token, p_redeem: loyalty.redeem === true } : {}),
+  const args = {
     p_slug: input.slug,
     p_customer_name: input.customerName,
     p_customer_phone: input.customerPhone,
@@ -124,13 +143,48 @@ export async function submitOrderAction(input: SubmitOrderInput): Promise<Submit
     p_observation: input.observation || null,
     p_delivery_distance_km: distanceKm,
     p_coupon_code: input.couponCode,
-  });
+  };
 
+  let row: CheckoutOrderRow | undefined;
+  let error: { message: string } | null = null;
+  let legacy = expectedTotal === null;
+  if (!legacy) {
+    const response = await callPublicRpc<CheckoutOrderRow[]>("create_checkout_order", {
+      p_expected_total: expectedTotal,
+      p_order: args,
+      p_loyalty_token: loyalty?.token ?? null,
+      p_redeem: loyalty?.redeem === true,
+    });
+    legacy = response.error !== null && isMissingFunctionError(response.error.message);
+    row = response.data?.[0];
+    error = response.error;
+  }
+  // Banco sem a migration da cotação: cria como antes; a tela não mostrou total de entrega fechado.
+  if (legacy) {
+    const response = await callPublicRpc<{ public_id: string; order_number: number }[]>(
+      loyalty ? "create_loyalty_order" : "create_order",
+      { ...(loyalty ? { p_token: loyalty.token, p_redeem: loyalty.redeem === true } : {}), ...args },
+    );
+    error = response.error;
+    const created = response.data?.[0];
+    row = created && { ...created, ...(await storedFulfillment(input, created.public_id)) };
+  }
+
+  if (error?.message.includes("total_changed")) return { status: "total_changed" };
+  if (error?.message.includes("invalid_distance") && distanceFailure) return { status: "error", message: distanceFailure };
   if (error) return { status: "error", message: friendlyOrderError(error.message) };
 
-  const row = data?.[0];
   if (!row) {
     return { status: "error", message: "Não foi possível finalizar o pedido. Seus itens continuam na sacola. Tente novamente." };
+  }
+  if (row.differs) {
+    return {
+      status: "already_placed",
+      publicId: row.public_id,
+      orderNumber: row.order_number,
+      fulfillmentType: row.fulfillment_type,
+      total: Number(row.total),
+    };
   }
 
   // JON-215: consentimento registrado depois de criado; se falhar, o pedido vale do mesmo jeito.
@@ -142,6 +196,16 @@ export async function submitOrderAction(input: SubmitOrderInput): Promise<Submit
   dispatchCartRemindersSoon(); // JON-216
 
   return { status: "success", publicId: row.public_id, orderNumber: row.order_number };
+}
+
+/** Sem a função nova, confere ao menos a modalidade que ficou gravada (chave já usada devolve o pedido antigo). */
+async function storedFulfillment(input: SubmitOrderInput, publicId: string) {
+  const stored = await getPublicOrder(await createClient(), input.slug, publicId).catch(() => null);
+  return {
+    fulfillment_type: stored?.fulfillment_type ?? input.fulfillmentType,
+    total: stored?.total ?? 0,
+    differs: stored !== null && stored.fulfillment_type !== input.fulfillmentType,
+  };
 }
 
 export type AdvanceOrderStatusResult =

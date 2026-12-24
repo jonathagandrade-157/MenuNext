@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGeocodableAddress,
-  computeDeliveryQuote,
   haversineDistanceKm,
   needsRestaurantLocation,
   roundToCents,
@@ -28,63 +27,6 @@ describe("haversineDistanceKm", () => {
     expect(distance).toBeGreaterThan(340);
     expect(distance).toBeLessThan(370);
     expect(haversineDistanceKm(rj, sp)).toBeCloseTo(distance, 5);
-  });
-});
-
-describe("computeDeliveryQuote", () => {
-  it("taxa fixa dentro do raio: retorna a taxa configurada, ignora distância", () => {
-    const result = computeDeliveryQuote({ method: "fixed", rate: 8, distanceKm: 3, radiusKm: 10 });
-    expect(result).toEqual({ ok: true, fee: 8, distanceKm: 3 });
-  });
-
-  it("taxa fixa sem raio configurado: não exige distância", () => {
-    const result = computeDeliveryQuote({ method: "fixed", rate: 8, distanceKm: null, radiusKm: null });
-    expect(result).toEqual({ ok: true, fee: 8, distanceKm: null });
-  });
-
-  it("por km: calcula rate * distancia com arredondamento monetário", () => {
-    expect(computeDeliveryQuote({ method: "per_km", rate: 2.5, distanceKm: 2, radiusKm: 10 })).toEqual({
-      ok: true,
-      fee: 5,
-      distanceKm: 2,
-    });
-    expect(computeDeliveryQuote({ method: "per_km", rate: 2.5, distanceKm: 4, radiusKm: 10 })).toEqual({
-      ok: true,
-      fee: 10,
-      distanceKm: 4,
-    });
-    expect(computeDeliveryQuote({ method: "per_km", rate: 2.5, distanceKm: 5.5, radiusKm: 10 })).toEqual({
-      ok: true,
-      fee: 13.75,
-      distanceKm: 5.5,
-    });
-    expect(computeDeliveryQuote({ method: "per_km", rate: 2.5, distanceKm: 10, radiusKm: 10 })).toEqual({
-      ok: true,
-      fee: 25,
-      distanceKm: 10,
-    });
-  });
-
-  it("por km exige distância conhecida", () => {
-    expect(computeDeliveryQuote({ method: "per_km", rate: 2.5, distanceKm: null, radiusKm: 10 })).toEqual({
-      ok: false,
-      reason: "distance_required",
-    });
-  });
-
-  it("bloqueia quando a distância excede o raio máximo, em qualquer método", () => {
-    expect(computeDeliveryQuote({ method: "fixed", rate: 8, distanceKm: 10.01, radiusKm: 10 })).toEqual({
-      ok: false,
-      reason: "out_of_range",
-    });
-    expect(computeDeliveryQuote({ method: "per_km", rate: 2.5, distanceKm: 10.01, radiusKm: 10 })).toEqual({
-      ok: false,
-      reason: "out_of_range",
-    });
-  });
-
-  it("distância exatamente igual ao raio é permitida (limite inclusivo)", () => {
-    expect(computeDeliveryQuote({ method: "fixed", rate: 8, distanceKm: 10, radiusKm: 10 }).ok).toBe(true);
   });
 });
 
