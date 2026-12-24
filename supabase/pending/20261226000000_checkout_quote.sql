@@ -312,6 +312,59 @@ create trigger orders_f_expected_total
   before insert on public.orders
   for each row execute function public.orders_check_expected_total();
 
+-- Chave de idempotência já usada: o pedido gravado é o mesmo que acabou de ser enviado? Compara o que muda a
+-- comida, a entrega, o contato ou o pagamento, com a mesma normalização do create_order (trim; vazio = nulo;
+-- troco só em dinheiro). Ordem das linhas e dos adicionais não importa.
+create function public._checkout_order_differs(p_order_id uuid, p_order jsonb, p_expected_total numeric)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select
+    o.fulfillment_type is distinct from p_order ->> 'p_fulfillment_type'
+    or o.payment_method is distinct from p_order ->> 'p_payment_method'
+    or o.total is distinct from p_expected_total
+    or o.customer_name is distinct from trim(p_order ->> 'p_customer_name')
+    or o.customer_phone is distinct from trim(p_order ->> 'p_customer_phone')
+    or o.observation is distinct from nullif(trim(coalesce(p_order ->> 'p_observation', '')), '')
+    or o.change_for is distinct from
+         case when o.payment_method = 'cash' then (p_order ->> 'p_change_for')::numeric(10, 2) end
+    or (o.fulfillment_type = 'delivery' and row(
+          o.delivery_zip, o.delivery_street, o.delivery_number, o.delivery_complement,
+          o.delivery_neighborhood, o.delivery_city, o.delivery_state, o.delivery_reference
+        ) is distinct from row(
+          nullif(trim(coalesce(p_order ->> 'p_delivery_zip', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_street', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_number', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_complement', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_neighborhood', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_city', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_state', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_reference', '')), '')
+        ))
+    or array(
+         select jsonb_build_array(i.product_id, i.quantity, i.observation, array(
+                  select a.addon_id from public.order_item_addons a where a.order_item_id = i.id order by a.addon_id))::text
+           from public.order_items i
+          where i.order_id = o.id
+          order by 1
+       ) is distinct from array(
+         select jsonb_build_array((r.item ->> 'product_id')::uuid, (r.item ->> 'quantity')::integer,
+                  nullif(trim(coalesce(r.item ->> 'observation', '')), ''), array(
+                    select x.id::uuid
+                      from jsonb_array_elements_text(coalesce(r.item -> 'addon_ids', '[]'::jsonb)) x(id)
+                     order by 1))::text
+           from jsonb_array_elements(p_order -> 'p_items') r(item)
+          order by 1
+       )
+  from public.orders o
+  where o.id = p_order_id;
+$$;
+
+revoke all on function public._checkout_order_differs(uuid, jsonb, numeric) from public, anon, authenticated;
+
 -- Pedido do site: o mesmo create_order / create_loyalty_order, com o total visto pelo cliente. Devolve o que
 -- ficou GRAVADO; `differs` = a chave de idempotência já tinha um pedido diferente do que foi enviado agora.
 create function public.create_checkout_order(
@@ -370,14 +423,7 @@ begin
 
   return query
     select o.public_id, o.order_number, o.fulfillment_type, o.payment_method, o.total,
-      o.fulfillment_type is distinct from p_order ->> 'p_fulfillment_type'
-      or o.payment_method is distinct from p_order ->> 'p_payment_method'
-      or o.total is distinct from p_expected_total
-      or (o.fulfillment_type = 'delivery' and (
-        coalesce(o.delivery_street, '') <> trim(coalesce(p_order ->> 'p_delivery_street', ''))
-        or coalesce(o.delivery_number, '') <> trim(coalesce(p_order ->> 'p_delivery_number', ''))
-        or coalesce(o.delivery_neighborhood, '') <> trim(coalesce(p_order ->> 'p_delivery_neighborhood', ''))
-      ))
+      public._checkout_order_differs(o.id, p_order, p_expected_total)
     from public.orders o
     where o.public_id = v_public_id;
 end;

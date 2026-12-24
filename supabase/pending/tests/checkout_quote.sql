@@ -13,6 +13,7 @@ declare
   r_a uuid; r_k uuid; cat_a uuid; cat_k uuid; prod_a uuid; prod_k uuid; grp uuid; add_a uuid; o1 uuid;
   rec record; q record; s record; n bigint; i int := 0;
   token text := gen_random_uuid()::text;
+  prod_b uuid; add_b uuid; full_order jsonb; full_items jsonb; k text; v jsonb;
   items jsonb; one jsonb; two jsonb; with_addon jsonb; one_k jsonb; base jsonb;
   fails text[] := '{}'; total int := 0;
 begin
@@ -175,13 +176,60 @@ begin
   total := total + 1;  -- o total esperado não vaza para outro pedido da mesma transação
   perform public.create_order('cq-loja-a', 'Ana', pg_temp.fone(), 'pickup', 'pix', one, 'cq-depois');
 
+  -- ---------- mesma chave: só a repetição igual passa como o mesmo pedido ----------
+  insert into public.products (restaurant_id, name, price, category_id, display_order)
+    values (r_a, 'outro prato', 27, cat_a, 2) returning id into prod_b;
+  insert into public.addons (restaurant_id, addon_group_id, name, price, display_order)
+    values (r_a, grp, 'bacon', 3.5, 2) returning id into add_b;
+  full_items := jsonb_build_array(
+    jsonb_build_object('product_id', prod_a, 'quantity', 1, 'addon_ids', jsonb_build_array(add_a), 'observation', 'sem cebola'),
+    jsonb_build_object('product_id', prod_b, 'quantity', 2));
+  full_order := jsonb_build_object('p_slug', 'cq-loja-a', 'p_customer_name', 'Caio', 'p_customer_phone', '11999990003',
+    'p_fulfillment_type', 'delivery', 'p_payment_method', 'cash', 'p_items', full_items, 'p_idempotency_key', 'cq-itens',
+    'p_delivery_zip', '01001000', 'p_delivery_street', 'Rua Três', 'p_delivery_number', '3', 'p_delivery_complement', 'casa 2',
+    'p_delivery_neighborhood', 'Centro', 'p_delivery_city', 'Cidade', 'p_delivery_state', 'SP',
+    'p_delivery_reference', 'portão azul', 'p_change_for', 100, 'p_observation', 'tocar a campainha');
+  select * into rec from public.create_checkout_order(84.5, full_order);
+  o1 := rec.public_id;
+  total := total + 1;  -- repetição com espaços sobrando, campos vazios, linhas em outra ordem: é o mesmo pedido
+  select * into rec from public.create_checkout_order(84.5, full_order || jsonb_build_object(
+    'p_customer_name', '  Caio ', 'p_customer_phone', ' 11999990003 ', 'p_delivery_street', ' Rua Três ',
+    'p_delivery_complement', 'casa 2  ', 'p_observation', ' tocar a campainha ', 'p_change_for', 100.00,
+    'p_items', jsonb_build_array(full_items -> 1, (full_items -> 0) || '{"observation": " sem cebola "}')));
+  if rec.public_id <> o1 or rec.differs then fails := fails || format('repeticao normalizada: %s', rec); end if;
+
+  for k, v in
+    select * from (values
+      ('produto de mesmo preco', jsonb_build_object('p_items', jsonb_set(full_items, '{1,product_id}', to_jsonb(prod_a)))),
+      ('quantidade',             jsonb_build_object('p_items', jsonb_set(full_items, '{1,quantity}', '1'))),
+      ('adicional de mesmo preco', jsonb_build_object('p_items', jsonb_set(full_items, '{0,addon_ids}', jsonb_build_array(add_b)))),
+      ('sem o adicional',        jsonb_build_object('p_items', jsonb_set(full_items, '{0,addon_ids}', '[]'))),
+      ('observacao do item',     jsonb_build_object('p_items', jsonb_set(full_items, '{0,observation}', '"com cebola"'))),
+      ('nome',                   '{"p_customer_name": "Caia"}'),
+      ('telefone',               '{"p_customer_phone": "11999990004"}'),
+      ('cep',                    '{"p_delivery_zip": "02002000"}'),
+      ('rua',                    '{"p_delivery_street": "Rua Quatro"}'),
+      ('complemento',            '{"p_delivery_complement": ""}'),
+      ('referencia',             '{"p_delivery_reference": "portão verde"}'),
+      ('cidade',                 '{"p_delivery_city": "Outra"}'),
+      ('estado',                 '{"p_delivery_state": "RJ"}'),
+      ('troco',                  '{"p_change_for": 200}'),
+      ('observacao',             '{"p_observation": null}')
+    ) t(name, change)
+  loop
+    total := total + 1;
+    select * into rec from public.create_checkout_order(84.5, full_order || v);
+    if rec.public_id <> o1 or not rec.differs then fails := fails || format('mesma chave, %s trocado: differs=%s', k, rec.differs); end if;
+  end loop;
+
   -- ---------- permissões e só leitura ----------
   total := total + 1;
   if exists (
     select 1 from unnest(array[
       'public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean)',
       'public.create_checkout_order(numeric, jsonb, text, boolean)',
-      'public._delivery_charge(uuid, text, numeric, numeric)']) f, unnest(array['anon', 'authenticated']) who
+      'public._delivery_charge(uuid, text, numeric, numeric)',
+      'public._checkout_order_differs(uuid, jsonb, numeric)']) f, unnest(array['anon', 'authenticated']) who
     where has_function_privilege(who, f, 'EXECUTE')
   ) or not has_function_privilege('service_role', 'public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean)', 'EXECUTE')
   then

@@ -8,6 +8,7 @@ set local check_function_bodies = off;
 set local search_path = '';
 
 drop trigger orders_f_expected_total on public.orders;
+drop function public._checkout_order_differs(uuid,jsonb,numeric);
 drop function public._delivery_charge(uuid,text,numeric,numeric);
 drop function public.create_checkout_order(numeric,jsonb,text,boolean);
 drop function public.orders_check_expected_total();
