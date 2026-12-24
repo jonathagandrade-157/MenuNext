@@ -22,10 +22,8 @@ function parseOptionalDecimal(raw: string): number | null {
  * service_delivery/service_pickup/delivery_fee/delivery_radius_km (já
  * existiam desde o onboarding, Passo 3/4) e adiciona pedido mínimo + tempo
  * estimado de entrega, os dois únicos campos realmente novos daquela fase.
- * service_pickup foi incluído aqui (fase de separação onboarding/painel) só
- * como o mesmo toggle de compatibilidade que já existia no Passo 3 — a
- * retirada continua fora da experiência do cliente, isto só evita que o
- * campo só seja editável dentro do onboarding. Horários continuam vivendo
+ * service_pickup é o mesmo toggle do Passo 3 (JON-231: o cliente escolhe
+ * retirada no checkout), editável também fora do onboarding. Horários continuam vivendo
  * só em business_hours (/painel/horarios) — não duplicados aqui, apenas
  * linkados. Ligar/desligar o delivery aqui nunca apaga taxa/raio/pedido
  * mínimo já configurados: o lojista pode desativar temporariamente sem

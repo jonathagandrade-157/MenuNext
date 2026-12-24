@@ -37,7 +37,7 @@ const FAQ: FaqItem[] = [
   {
     question: "Como meu cliente faz um pedido?",
     answer:
-      "O cliente acessa o link exclusivo da sua loja (ou escaneia o QR Code), vê o cardápio com fotos e adicionais, informa o endereço de entrega e finaliza o pedido — sem precisar baixar aplicativo nem criar conta.",
+      "O cliente acessa o link exclusivo da sua loja (ou escaneia o QR Code), vê o cardápio com fotos e adicionais, escolhe entrega (informando o endereço) ou retirada no local, conforme o que a loja oferece, e finaliza o pedido — sem precisar baixar aplicativo nem criar conta.",
   },
   {
     question: "O cliente precisa criar uma conta?",

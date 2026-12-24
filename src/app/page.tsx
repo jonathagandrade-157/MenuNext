@@ -86,7 +86,7 @@ const FAQ_ITEMS = [
   {
     question: "Posso receber pedidos para entrega e para retirada no local?",
     answer:
-      "Pela loja online, hoje os pedidos são para entrega, com taxa fixa, por distância ou por bairro. A retirada ainda não é uma opção para o cliente na loja. As vendas feitas no balcão você registra no caixa do painel.",
+      "Sim. Na loja online, o cliente escolhe entre entrega e retirada no local, conforme o que você deixar ligado. Na entrega, a taxa pode ser fixa, por distância ou por bairro; na retirada não há taxa. As vendas feitas no balcão você registra no caixa do painel.",
   },
   {
     question: "Como funciona o pagamento por Pix?",
