@@ -165,7 +165,7 @@ export function CheckoutClient({
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  /** Total que estava na tela quando o banco recusou por ter mudado, e o pedido a que ele se referia. */
+  /** A chave deste envio já tinha outro pedido gravado. */
   const [alreadyPlaced, setAlreadyPlaced] = useState<Extract<SubmitOrderResult, { status: "already_placed" }> | null>(null);
   // Anti-robô (Turnstile): só existe quando a chave pública está configurada. Token de uso único: a cada tentativa o
   // widget é reiniciado e o botão espera o token novo.
