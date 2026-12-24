@@ -10,8 +10,7 @@ import { normalizeBrazilPhone } from "@/lib/whatsappNotify";
 import { isOutOfAreaMessage } from "@/lib/funnel";
 import { trackFunnel } from "@/lib/funnelClient";
 import { TurnstileWidget } from "@/components/security/TurnstileWidget";
-import { getCheckoutQuoteAction } from "@/lib/actions/checkoutQuote";
-import type { CheckoutQuoteRequest, CheckoutQuoteResult } from "@/lib/checkoutQuote";
+import type { CheckoutQuoteRequest } from "@/lib/checkoutQuote";
 import { validateCouponAction } from "@/lib/actions/couponValidate";
 import { previewPromotionAction, type PromotionPreview } from "@/lib/actions/promotionPreview";
 import { pickBestDiscount } from "@/lib/promotions";
@@ -34,6 +33,8 @@ import { parseMoneyInput } from "@/lib/products";
 import { formatCurrencyBRL } from "@/lib/store";
 import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
 import { useBagAvailability } from "./useBagAvailability";
+import { useCheckoutQuote } from "./useCheckoutQuote";
+import { AlreadyPlacedNotice, TotalNotices } from "./TotalNotices";
 import { getCheckoutDelayAction } from "@/lib/actions/deliveryDelay";
 import { adjustEstimate, type DeliveryDelay } from "@/lib/deliveryDelay";
 import { ArrowLeft, Banknote, Bike, CreditCard, QrCode, Store, type LucideIcon } from "lucide-react";
@@ -170,7 +171,6 @@ export function CheckoutClient({
   const [redirecting, setRedirecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   /** Total que estava na tela quando o banco recusou por ter mudado, e o pedido a que ele se referia. */
-  const [totalChanged, setTotalChanged] = useState<{ from: number; request: string } | null>(null);
   const [alreadyPlaced, setAlreadyPlaced] = useState<Extract<SubmitOrderResult, { status: "already_placed" }> | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   // Anti-robô (Turnstile): só existe quando a chave pública está configurada. Token de uso único: a cada tentativa o
@@ -292,32 +292,14 @@ export function CheckoutClient({
     couponCode: couponApplied?.code ?? null,
     loyalty: loyaltyRule && loyalty.token ? { token: loyalty.token, redeem: loyalty.redeem } : null,
   };
-  const [quoteRefresh, setQuoteRefresh] = useState(0);
-  const requestKey = JSON.stringify(quoteRequest);
-  const quoteKey = items.length > 0 ? `[${quoteRefresh},${requestKey}]` : null;
-  const [quoted, setQuoted] = useState<{ key: string; result: CheckoutQuoteResult } | null>(null);
-  /** null = ainda calculando para o que está na tela. */
-  const quoteResult = quoted && quoted.key === quoteKey ? quoted.result : null;
+  const {
+    result: quoteResult,
+    quote,
+    totalChangedFrom,
+    retry: retryQuote,
+    markTotalChanged,
+  } = useCheckoutQuote(items.length > 0 ? quoteRequest : null);
 
-  useEffect(() => {
-    if (!quoteKey) return;
-    let cancelled = false;
-    const timeoutId = setTimeout(async () => {
-      const [, request] = JSON.parse(quoteKey) as [number, CheckoutQuoteRequest];
-      const result = await getCheckoutQuoteAction(request).catch(
-        (): CheckoutQuoteResult => ({ status: "error", message: "Não foi possível calcular o total. Confira sua conexão." }),
-      );
-      if (cancelled) return;
-      setQuoted({ key: quoteKey, result });
-      if (result.status === "error" && isOutOfAreaMessage(result.message)) trackFunnel(request.slug, "out_of_area");
-    }, 600);
-    return () => {
-      cancelled = true;
-      clearTimeout(timeoutId);
-    };
-  }, [quoteKey]);
-
-  const quote = quoteResult?.status === "ok" ? quoteResult.quote : null;
   const subtotal = quote?.subtotal ?? totalPrice;
   const appliedDiscount = pickBestDiscount(
     couponApplied?.discountAmount ?? 0,
@@ -335,7 +317,6 @@ export function CheckoutClient({
   const expectedTotal = quote && (isPickup || quote.deliveryFee !== null) ? quote.total : null;
   const effectiveMinimum = isPickup ? null : quote ? quote.minimumOrderValue : minimumOrder;
   // Some quando o cliente muda o pedido: aí o novo total não se compara mais com o de antes.
-  const totalChangedFrom = totalChanged?.request === requestKey ? totalChanged.from : null;
   const changeForValue = changeForInput.trim() ? parseMoneyInput(changeForInput) : null;
 
   const deliveryFeeLabel = isPickup
@@ -472,8 +453,7 @@ export function CheckoutClient({
       return;
     }
     if (result.status === "total_changed") {
-      setTotalChanged({ from: total, request: requestKey });
-      setQuoteRefresh((n) => n + 1);
+      markTotalChanged(total);
       setLoading(false);
       refreshAvailability();
       return;
@@ -504,7 +484,7 @@ export function CheckoutClient({
           type="button"
           onClick={() => router.push(`/loja/${slug}/sacola`)}
           aria-label="Voltar para a sacola"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-graphite hover:bg-surface-subdued"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-graphite hover:bg-surface-subdued"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </button>
@@ -515,12 +495,12 @@ export function CheckoutClient({
       <div className="space-y-5">
         <BagAvailabilityNotice slug={slug} problems={problems} onResolve={() => setErrorMessage(null)} />
         {availablePaymentMethods.length === 0 && (
-          <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber">
+          <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber-ink">
             Esta loja ainda não concluiu a configuração de pagamento. Tente novamente mais tarde.
           </div>
         )}
         {effectiveMinimum !== null && subtotal < effectiveMinimum && (
-          <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber">
+          <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber-ink">
             {canChoose
               ? `Pedido mínimo de ${formatCurrencyBRL(effectiveMinimum)} para entrega. Adicione mais itens à sacola ou escolha Retirar no local.`
               : `Pedido mínimo de ${formatCurrencyBRL(effectiveMinimum)}. Adicione mais itens à sacola para continuar.`}
@@ -538,7 +518,7 @@ export function CheckoutClient({
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Seu nome"
-              className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
             />
           </div>
           <div>
@@ -551,7 +531,7 @@ export function CheckoutClient({
               onChange={(e) => setCustomerPhone(e.target.value)}
               placeholder="(11) 91234-5678"
               inputMode="tel"
-              className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+              className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
             />
           </div>
         </section>
@@ -636,7 +616,7 @@ export function CheckoutClient({
                 placeholder="CEP"
                 inputMode="numeric"
                 maxLength={9}
-                className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               {cepStatus === "loading" && <p className="mt-1 text-xs text-text-muted">Buscando endereço...</p>}
               {cepStatus === "found" && <p className="mt-1 text-xs font-semibold text-emerald">✓ Endereço encontrado.</p>}
@@ -655,44 +635,44 @@ export function CheckoutClient({
                 value={street}
                 onChange={(e) => setStreet(e.target.value)}
                 placeholder="Rua"
-                className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="col-span-2 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={number}
                 onChange={(e) => setNumber(e.target.value)}
                 placeholder="Número"
-                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={complement}
                 onChange={(e) => setComplement(e.target.value)}
                 placeholder="Complemento (opcional)"
-                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={neighborhood}
                 onChange={(e) => setNeighborhood(e.target.value)}
                 placeholder="Bairro"
-                className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="col-span-2 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="Cidade"
-                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={state}
                 onChange={(e) => setState(e.target.value)}
                 placeholder="UF"
                 maxLength={2}
-                className="rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <input
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
                 placeholder="Referência (opcional)"
-                className="col-span-2 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="col-span-2 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
             </div>
 
@@ -702,7 +682,7 @@ export function CheckoutClient({
               </p>
             )}
             {quoteResult?.status === "unavailable" && (
-              <p className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-sm font-medium text-amber">
+              <p className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-sm font-medium text-amber-ink">
                 A taxa de entrega deste endereço será confirmada pela loja.
               </p>
             )}
@@ -729,7 +709,7 @@ export function CheckoutClient({
                     }`}
                   >
                     <Icon className="h-5 w-5" aria-hidden />
-                    {PAYMENT_METHOD_LABELS[method]}
+                    {method === "card" ? (isPickup ? "Cartão na retirada" : "Cartão na entrega") : PAYMENT_METHOD_LABELS[method]}
                   </button>
                 );
               })}
@@ -745,7 +725,7 @@ export function CheckoutClient({
                   onChange={(e) => setChangeForInput(e.target.value)}
                   placeholder="Ex.: 50,00"
                   inputMode="decimal"
-                  className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                  className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
                 />
               </div>
             )}
@@ -786,7 +766,7 @@ export function CheckoutClient({
             onChange={(e) => setObservation(e.target.value)}
             rows={2}
             placeholder="Ex.: interfone quebrado, deixar na portaria..."
-            className="w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+            className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
           />
         </section>
 
@@ -804,7 +784,7 @@ export function CheckoutClient({
                       : "Sem desconto neste pedido"}
                 </p>
               </div>
-              <button type="button" onClick={handleRemoveCoupon} className="text-xs font-semibold text-red hover:underline">
+              <button type="button" onClick={handleRemoveCoupon} className="min-h-11 min-w-11 text-xs font-semibold text-red hover:underline">
                 Remover
               </button>
             </div>
@@ -817,13 +797,13 @@ export function CheckoutClient({
                   setCouponError(null);
                 }}
                 placeholder="Código do cupom"
-                className="flex-1 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 placeholder:normal-case focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+                className="flex-1 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 placeholder:normal-case focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
               />
               <button
                 type="button"
                 disabled={!couponInput.trim() || couponValidating}
                 onClick={handleApplyCoupon}
-                className="shrink-0 rounded-xl border border-border px-4 text-sm font-bold text-graphite transition-colors hover:bg-surface-subdued disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-11 shrink-0 rounded-xl border border-border px-4 text-sm font-bold text-graphite transition-colors hover:bg-surface-subdued disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {couponValidating ? "..." : "Aplicar"}
               </button>
@@ -907,46 +887,16 @@ export function CheckoutClient({
       <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center border-t border-border bg-surface-card px-3.5 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
         <div className="w-full max-w-3xl space-y-2 lg:max-w-5xl">
           {alreadyPlaced ? (
-            <>
-              <p role="alert" className="text-center text-body-sm font-semibold text-graphite">
-                {`O pedido #${alreadyPlaced.orderNumber} já foi registrado para ${alreadyPlaced.fulfillmentType === "pickup" ? "retirada" : "entrega"} no seu envio anterior, no total de ${formatCurrencyBRL(alreadyPlaced.total)}. O envio de agora não mudou esse pedido nem criou outro. Para alterar, fale com a loja.`}
-              </p>
-              {storeWhatsapp && (
-                <a
-                  href={`https://wa.me/55${storeWhatsapp}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex min-h-11 items-center justify-center text-body-sm font-semibold text-primary underline"
-                >
-                  Falar com a loja no WhatsApp
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => finishOrder(alreadyPlaced.publicId)}
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white md:ml-auto md:w-96"
-              >
-                Ver meu pedido
-              </button>
-            </>
+            <AlreadyPlacedNotice
+              placed={alreadyPlaced}
+              whatsapp={storeWhatsapp}
+              actionLabel="Ver meu pedido"
+              onAction={() => finishOrder(alreadyPlaced.publicId)}
+            />
           ) : (
             <>
-              {totalChangedFrom !== null && (
-                <p role="alert" className="text-center text-body-sm font-semibold text-graphite">
-                  {quote
-                    ? `O total mudou de ${formatCurrencyBRL(totalChangedFrom)} para ${formatCurrencyBRL(total)}. Confira e toque em Confirmar pedido.`
-                    : "O total mudou. Calculando o novo valor..."}
-                </p>
-              )}
               {errorMessage && <p className="text-center text-xs font-semibold text-red">{errorMessage}</p>}
-              {quoteResult?.status === "error" && (
-                <p className="text-center text-xs font-semibold text-red">
-                  {quoteResult.message}{" "}
-                  <button type="button" onClick={() => setQuoteRefresh((n) => n + 1)} className="min-h-11 underline">
-                    Tentar de novo
-                  </button>
-                </p>
-              )}
+              <TotalNotices changedFrom={totalChangedFrom} total={quote ? total : null} result={quoteResult} onRetry={retryQuote} />
               {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} />}
               <button
                 type="button"

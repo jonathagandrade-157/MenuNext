@@ -19,7 +19,7 @@ export function TableBanner({ slug }: { slug: string }) {
         <UtensilsCrossed className="h-4 w-4 text-primary" aria-hidden />
         Pedido na mesa {table.label}
       </span>
-      <button type="button" onClick={() => clearTableContext(slug)} className="min-h-8 font-bold text-primary underline">
+      <button type="button" onClick={() => clearTableContext(slug)} className="min-h-11 font-bold text-primary underline">
         Sair da mesa
       </button>
     </div>

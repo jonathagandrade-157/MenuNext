@@ -195,7 +195,7 @@ begin
   if v_restaurant is null then
     raise exception 'restaurant_unavailable' using errcode = '22023';
   end if;
-  if p_fulfillment_type not in ('delivery', 'pickup') then
+  if p_fulfillment_type not in ('delivery', 'pickup', 'dine_in') then
     raise exception 'invalid_fulfillment_type' using errcode = '22023';
   end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 100 then
@@ -290,6 +290,25 @@ $$;
 revoke all on function public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean) from public, anon, authenticated;
 grant execute on function public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean) to service_role;
 
+-- Vitrine: havendo bairro ativo com taxa própria, a taxa padrão não vale para todos (as zonas não são públicas).
+create function public.has_neighborhood_delivery_fee(p_slug text)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select exists (
+    select 1 from public.delivery_zones dz
+      join public.restaurants r on r.id = dz.restaurant_id
+     where r.slug = lower(trim(p_slug)) and r.status = 'active' and r.onboarding_completed is true
+       and dz.is_active and dz.delivery_fee is not null
+  );
+$$;
+
+revoke all on function public.has_neighborhood_delivery_fee(text) from public, anon, authenticated;
+grant execute on function public.has_neighborhood_delivery_fee(text) to service_role;
+
 -- Depois de todos os descontos (orders_e_loyalty): se o total a gravar não é o que o cliente viu, nada é gravado.
 create function public.orders_check_expected_total()
 returns trigger
@@ -312,8 +331,66 @@ create trigger orders_f_expected_total
   before insert on public.orders
   for each row execute function public.orders_check_expected_total();
 
--- Pedido do site: o mesmo create_order / create_loyalty_order, com o total visto pelo cliente. Devolve o que
--- ficou GRAVADO; `differs` = a chave de idempotência já tinha um pedido diferente do que foi enviado agora.
+-- Chave de idempotência já usada: o pedido gravado é o mesmo que acabou de ser enviado? Compara o que muda a
+-- comida, a entrega, o contato ou o pagamento, com a mesma normalização do create_order (trim; vazio = nulo;
+-- troco só em dinheiro). Ordem das linhas e dos adicionais não importa.
+create function public._checkout_order_differs(p_order_id uuid, p_order jsonb, p_expected_total numeric)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select
+    o.fulfillment_type is distinct from p_order ->> 'p_fulfillment_type'
+    or o.payment_method is distinct from p_order ->> 'p_payment_method'
+    or o.total is distinct from p_expected_total
+    -- mesa sem nome: o create_table_order grava "Mesa N"
+    or o.customer_name is distinct from coalesce(nullif(trim(p_order ->> 'p_customer_name'), ''), 'Mesa ' || o.table_label)
+    or o.scheduled_for is distinct from (p_order ->> 'p_scheduled_for')::timestamptz
+    or o.table_id is distinct from (
+         select t.id from public.restaurant_tables t
+          where t.restaurant_id = o.restaurant_id and t.code = (p_order ->> 'p_table_code')::uuid)
+    or o.customer_phone is distinct from trim(p_order ->> 'p_customer_phone')
+    or o.observation is distinct from nullif(trim(coalesce(p_order ->> 'p_observation', '')), '')
+    or o.change_for is distinct from
+         case when o.payment_method = 'cash' then (p_order ->> 'p_change_for')::numeric(10, 2) end
+    or (o.fulfillment_type = 'delivery' and row(
+          o.delivery_zip, o.delivery_street, o.delivery_number, o.delivery_complement,
+          o.delivery_neighborhood, o.delivery_city, o.delivery_state, o.delivery_reference
+        ) is distinct from row(
+          nullif(trim(coalesce(p_order ->> 'p_delivery_zip', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_street', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_number', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_complement', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_neighborhood', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_city', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_state', '')), ''),
+          nullif(trim(coalesce(p_order ->> 'p_delivery_reference', '')), '')
+        ))
+    or array(
+         select jsonb_build_array(i.product_id, i.quantity, i.observation, array(
+                  select a.addon_id from public.order_item_addons a where a.order_item_id = i.id order by a.addon_id))::text
+           from public.order_items i
+          where i.order_id = o.id
+          order by 1
+       ) is distinct from array(
+         select jsonb_build_array((r.item ->> 'product_id')::uuid, (r.item ->> 'quantity')::integer,
+                  nullif(trim(coalesce(r.item ->> 'observation', '')), ''), array(
+                    select x.id::uuid
+                      from jsonb_array_elements_text(coalesce(r.item -> 'addon_ids', '[]'::jsonb)) x(id)
+                     order by 1))::text
+           from jsonb_array_elements(p_order -> 'p_items') r(item)
+          order by 1
+       )
+  from public.orders o
+  where o.id = p_order_id;
+$$;
+
+revoke all on function public._checkout_order_differs(uuid, jsonb, numeric) from public, anon, authenticated;
+
+-- Pedido do site, da mesa (p_table_code) ou agendado (p_scheduled_for): as mesmas funções de criação, com o
+-- total visto pelo cliente. Devolve o que ficou GRAVADO; `differs` = a chave de idempotência já tinha um pedido diferente do que foi enviado agora.
 create function public.create_checkout_order(
   p_expected_total numeric, p_order jsonb, p_loyalty_token text default null, p_redeem boolean default false
 )
@@ -333,7 +410,20 @@ begin
   end if;
   perform set_config('menunext.expected_total', p_expected_total::text, true);
 
-  if p_loyalty_token is not null then
+  if p_order ? 'p_table_code' then
+    select c.public_id into v_public_id from public.create_table_order(
+      p_slug => p_order ->> 'p_slug', p_table_code => (p_order ->> 'p_table_code')::uuid,
+      p_customer_name => p_order ->> 'p_customer_name', p_items => p_order -> 'p_items',
+      p_idempotency_key => p_order ->> 'p_idempotency_key', p_observation => p_order ->> 'p_observation'
+    ) c;
+  elsif p_order ? 'p_scheduled_for' then
+    select c.public_id into v_public_id from public.create_scheduled_order(
+      p_slug => p_order ->> 'p_slug', p_scheduled_for => (p_order ->> 'p_scheduled_for')::timestamptz,
+      p_customer_name => p_order ->> 'p_customer_name', p_customer_phone => p_order ->> 'p_customer_phone',
+      p_payment_method => p_order ->> 'p_payment_method', p_items => p_order -> 'p_items',
+      p_idempotency_key => p_order ->> 'p_idempotency_key', p_observation => p_order ->> 'p_observation'
+    ) c;
+  elsif p_loyalty_token is not null then
     select c.public_id into v_public_id from public.create_loyalty_order(
       p_token => p_loyalty_token, p_redeem => p_redeem,
       p_slug => p_order ->> 'p_slug', p_customer_name => p_order ->> 'p_customer_name',
@@ -370,14 +460,7 @@ begin
 
   return query
     select o.public_id, o.order_number, o.fulfillment_type, o.payment_method, o.total,
-      o.fulfillment_type is distinct from p_order ->> 'p_fulfillment_type'
-      or o.payment_method is distinct from p_order ->> 'p_payment_method'
-      or o.total is distinct from p_expected_total
-      or (o.fulfillment_type = 'delivery' and (
-        coalesce(o.delivery_street, '') <> trim(coalesce(p_order ->> 'p_delivery_street', ''))
-        or coalesce(o.delivery_number, '') <> trim(coalesce(p_order ->> 'p_delivery_number', ''))
-        or coalesce(o.delivery_neighborhood, '') <> trim(coalesce(p_order ->> 'p_delivery_neighborhood', ''))
-      ))
+      public._checkout_order_differs(o.id, p_order, p_expected_total)
     from public.orders o
     where o.public_id = v_public_id;
 end;

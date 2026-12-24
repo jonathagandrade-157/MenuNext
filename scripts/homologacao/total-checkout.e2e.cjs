@@ -111,7 +111,13 @@ const CASES = [
     await c.go("");
     const text = await c.body();
     ok(`vitrine com retirada: o mínimo é dito para a entrega [${size}]`, /Pedido mínimo na entrega/i.test(text), text.match(/Pedido mínimo[^$]*/i)?.[0].slice(0, 80) ?? "sem mínimo");
+    const fee = () => c.body().then((t) => t.match(/Taxa de entrega \| [^|]*/i)?.[0] ?? "sem taxa");
+    ok(`vitrine com bairros próprios: a taxa padrão não vale para todos [${size}]`, /Conforme o bairro/.test(await fee()), await fee());
     if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/vitrine-${size}.png` });
+    sql(`update public.delivery_zones set is_active = false where restaurant_id = ${STORE}`);
+    await c.go("");
+    ok(`vitrine sem bairros: continua com a taxa da loja [${size}]`, (await fee()).includes("R$ 5,00"), await fee());
+    sql(`update public.delivery_zones set is_active = true where restaurant_id = ${STORE}`);
     await c.browser.close();
   }
 
@@ -228,6 +234,93 @@ const CASES = [
       ok("resposta perdida: avisa que o pedido gravado é de entrega", /já foi registrado/i.test(text) && /entrega/i.test(text.match(/já foi registrado[^|]*/i)?.[0] ?? ""), text.slice(0, 300));
       if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/total-resposta-perdida-360.png` });
     }
+    await c.browser.close();
+  }
+
+  // Mesa e retirada agendada: preço muda entre a tela e o envio; só o valor confirmado é gravado
+  const table = sql(`insert into public.restaurant_tables (restaurant_id, label) values (${STORE}, 'T' || floor(random() * 100000)::int) returning code`).split("\n")[0];
+  sql(`insert into public.scheduling_settings (restaurant_id, enabled, slot_minutes, capacity, min_notice_minutes, max_days_ahead, kitchen_lead_minutes)
+       values (${STORE}, true, 30, 20, 60, 2, 30) on conflict (restaurant_id) do update set enabled = true, capacity = 20`);
+  const price = (value) => sql(`update public.products set price = ${value} where restaurant_id = ${STORE} and name = 'X-Burger Teste'`);
+
+  for (const kind of ["mesa", "agendado"]) {
+    for (const size of ["360", "pc"]) {
+      const c = await customer(size);
+      const who = `${kind} ${size}`;
+      const saved = () => sql(`select coalesce(string_agg(total::text, ','), '') from public.orders where customer_name = '${who}'`);
+      price(25);
+      sql("delete from public.rate_limits"); // muitos envios sintéticos do mesmo IP
+      if (kind === "mesa") {
+        await c.go(`/mesa/${table}`);
+        await c.page.waitForTimeout(2000);
+      }
+      await c.add(1);
+      await c.go(kind === "mesa" ? "/checkout" : "/agendar");
+      if (kind === "mesa") await c.fill("tableName", who);
+      else {
+        await c.page.getByRole("group", { name: "Horários disponíveis" }).getByRole("button").first().click();
+        await c.fill("scheduleName", who);
+        await c.fill("schedulePhone", String(phone++));
+      }
+      await c.page.waitForTimeout(3000);
+      const send = c.page.getByRole("button", { name: /Enviar para a cozinha|Confirmar retirada agendada|Confirmar pedido/ });
+      const label = kind === "mesa" ? /Total deste pedido \| R\$ [\d.,]+/ : /Total \| R\$ [\d.,]+/;
+      const shown = async () => (await c.body()).match(label)?.[0].match(/R\$ [\d.,]+/)[0];
+      ok(`${who}: total na tela antes do envio`, (await shown()) === "R$ 25,00", await shown());
+
+      price(27);
+      await send.click();
+      await c.page.waitForTimeout(6000);
+      const text = await c.body();
+      ok(`${who}: total mudou, nada gravado`, saved() === "", saved());
+      ok(`${who}: a tela mostra o novo valor e pede confirmação`, (await shown()) === "R$ 27,00" && /total mudou de R\$ 25,00 para R\$ 27,00/i.test(text), text.slice(-220));
+      if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/${kind}-mudou-${size}.png` });
+      if (saved() === "") {
+        await send.click();
+        await c.page.waitForURL(/\/pedido\//, { timeout: 30000 }).catch(() => {});
+        await c.page.waitForTimeout(2000);
+      }
+      ok(`${who}: gravado = confirmado`, saved() === "27.00", saved());
+      const receipt = await c.body();
+      ok(`${who}: página do pedido com R$ 27,00`, receipt.includes("Total | R$ 27,00"), receipt.match(/Total[^A-Z]{0,30}/g)?.join(" ") ?? "sem total");
+      await c.browser.close();
+    }
+  }
+
+  // Agendado com resposta perdida: o cliente troca o horário e envia de novo
+  {
+    price(25);
+    sql("delete from public.rate_limits");
+    const c = await customer();
+    const who = "agendado perdido";
+    const count = () => sql(`select count(*) from public.orders where customer_name = '${who}'`);
+    await c.add(1);
+    await c.go("/agendar");
+    const slots = c.page.getByRole("group", { name: "Horários disponíveis" }).getByRole("button");
+    await slots.first().click();
+    await c.fill("scheduleName", who);
+    await c.fill("schedulePhone", String(phone++));
+    await c.page.waitForTimeout(3000);
+    let dropped = false;
+    await c.page.route("**/agendar", async (route) => {
+      const request = route.request();
+      if (!dropped && request.method() === "POST" && /"scheduledFor"/.test(request.postData() || "")) {
+        dropped = true;
+        await route.fetch();
+        return route.abort("connectionreset");
+      }
+      return route.continue();
+    });
+    const send = c.page.getByRole("button", { name: /Confirmar retirada agendada/ });
+    await send.click();
+    await c.page.waitForTimeout(6000);
+    ok("agendado, resposta perdida: gravou e a tela volta a permitir o envio", count() === "1" && (await send.isEnabled().catch(() => false)), `${count()} pedido(s)`);
+    await slots.nth(1).click();
+    await send.click();
+    await c.page.waitForTimeout(6000);
+    const text = await c.body();
+    ok("agendado, resposta perdida: não diz que o novo horário valeu", count() === "1" && /já foi registrado para retirada/i.test(text), text.slice(-300));
+    if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/agendado-resposta-perdida-360.png` });
     await c.browser.close();
   }
 

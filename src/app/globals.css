@@ -14,6 +14,7 @@
   --color-emerald: #006947;
   --color-amber: #f59e0b;
   --color-amber-strong: #b45309;
+  --color-amber-ink: #92400e; /* texto sobre bg-amber/10: 4,5:1 ou mais */
   --color-red: #ef4444;
   --color-blue: #3b82f6;
 
@@ -35,6 +36,7 @@
   --color-emerald: var(--color-emerald);
   --color-amber: var(--color-amber);
   --color-amber-strong: var(--color-amber-strong);
+  --color-amber-ink: var(--color-amber-ink);
   --color-red: var(--color-red);
   --color-blue: var(--color-blue);
 

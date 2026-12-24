@@ -21,7 +21,7 @@ const short = (value: unknown, max: number) => typeof value === "string" && valu
 /** Server Action é chamável com qualquer corpo: tipo e tamanho conferidos antes de limite e banco. */
 function isValidRequest(input: CheckoutQuoteRequest): boolean {
   if (!input || !short(input.slug, CHECKOUT_LIMITS.slug) || !input.slug) return false;
-  if (input.fulfillmentType !== "delivery" && input.fulfillmentType !== "pickup") return false;
+  if (!["delivery", "pickup", "dine_in"].includes(input.fulfillmentType)) return false;
   if (input.couponCode !== null && !short(input.couponCode, CHECKOUT_LIMITS.couponCode)) return false;
   if (input.delivery !== null) {
     const { zip, street, number, neighborhood, city, state } = input.delivery ?? {};

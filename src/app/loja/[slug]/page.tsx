@@ -23,6 +23,7 @@ import { pickFeaturedProducts } from "@/lib/banner";
 import { adjustEstimate } from "@/lib/deliveryDelay";
 import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
 import { getScheduleSlots } from "@/lib/schedulePublic";
+import { hasNeighborhoodDeliveryFee } from "@/lib/neighborhoodFeePublic";
 
 export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug]">) {
   const { slug } = await params;
@@ -48,12 +49,13 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
 
   const getImageUrl = (path: string) => getPublicAssetUrl(supabase, path);
 
-  const [categories, combos, businessHours, banner, delay] = await Promise.all([
+  const [categories, combos, businessHours, banner, delay, neighborhoodFees] = await Promise.all([
     getPublicCategoriesWithProducts(supabase, restaurant.id, getImageUrl),
     getPublicCombosWithItems(supabase, restaurant.id, getImageUrl),
     getPublicBusinessHours(supabase, restaurant.id),
     getPublicBanner(supabase, restaurant.id),
     getPublicDeliveryDelay(slug),
+    hasNeighborhoodDeliveryFee(slug),
   ]);
   const estimate = adjustEstimate(restaurant.estimated_delivery_min_minutes, restaurant.estimated_delivery_max_minutes, delay);
   const featuredProducts = pickFeaturedProducts(categories.flatMap((category) => category.products));
@@ -85,6 +87,7 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
         openState={openState}
         serviceDelivery={restaurant.service_delivery}
         deliveryFee={restaurant.delivery_fee}
+        neighborhoodFees={neighborhoodFees}
         deliveryRadiusKm={restaurant.delivery_radius_km}
         estimatedDeliveryMinMinutes={estimate?.min ?? null}
         estimatedDeliveryMaxMinutes={estimate?.max ?? null}

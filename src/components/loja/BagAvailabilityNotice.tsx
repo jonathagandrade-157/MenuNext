@@ -26,7 +26,7 @@ export function BagAvailabilityNotice({
   }, [hasProblems]);
   if (!hasProblems) return null;
 
-  const button = "mt-1.5 rounded-lg border border-red/30 bg-surface-card px-3 py-1.5 text-label-md text-red hover:bg-red/10";
+  const button = "mt-1.5 min-h-11 rounded-lg border border-red/30 bg-surface-card px-3 py-1.5 text-label-md text-red hover:bg-red/10";
 
   return (
     <div ref={notice} role="alert" className="space-y-2 rounded-xl border border-red/30 bg-red/5 px-3.5 py-3">

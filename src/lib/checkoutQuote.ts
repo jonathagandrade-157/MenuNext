@@ -21,12 +21,19 @@ export type CheckoutQuote = {
 
 export type CheckoutQuoteRequest = {
   slug: string;
-  fulfillmentType: "delivery" | "pickup";
+  fulfillmentType: "delivery" | "pickup" | "dine_in";
   items: CreateOrderItemPayload[];
   delivery: { zip: string; street: string; number: string; neighborhood: string; city: string; state: string } | null;
   couponCode: string | null;
   loyalty: { token: string; redeem: boolean } | null;
 };
+
+/** O envio não criou nada de novo: a tela precisa de uma decisão do cliente. */
+export type SubmitBlocked =
+  /** O total mudou desde que a tela foi montada: nada foi criado, o cliente confirma o novo. */
+  | { status: "total_changed" }
+  /** A chave deste envio já tinha um pedido diferente do enviado agora (resposta anterior perdida). */
+  | { status: "already_placed"; publicId: string; orderNumber: number; fulfillmentType: string; total: number };
 
 export type CheckoutQuoteResult =
   | { status: "ok"; quote: CheckoutQuote }

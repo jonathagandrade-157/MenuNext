@@ -42,6 +42,8 @@ vi.mock("@/lib/storage/assets", () => ({ getPublicAssetUrl: () => "" }));
 import { advanceOrderStatusAction, submitOrderAction, type SubmitOrderInput } from "./orders";
 import { STATUS_CONFLICT_MESSAGE } from "@/lib/orderErrors";
 import { validateCouponAction } from "./couponValidate";
+import { submitScheduledOrderAction, type SubmitScheduledOrderInput } from "./scheduleOrder";
+import { submitTableOrderAction, type SubmitTableOrderInput } from "./tableOrder";
 import { createCounterOrderAction } from "./counterOrders";
 
 const order: SubmitOrderInput = {
@@ -400,4 +402,56 @@ describe("submitOrderAction — o total gravado é o total que o cliente viu", (
     const result = await submitOrderAction({ ...order, fulfillmentType: "delivery", delivery, expectedTotal: 37 } as SubmitOrderInput);
     expect(result).toEqual({ status: "error", message: "sem distância" });
   });
+});
+
+describe("mesa e retirada agendada: o total da tela é o gravado", () => {
+  const items = order.items;
+  const table: SubmitTableOrderInput = {
+    slug: "loja-a", tableCode: "11111111-1111-4111-8111-111111111111", customerName: "", observation: "", items,
+    idempotencyKey: "mesa-1", captchaToken: null, expectedTotal: 25,
+  };
+  const scheduled: SubmitScheduledOrderInput = {
+    slug: "loja-a", scheduledFor: "2030-01-01T12:00:00.000Z", customerName: "Caio", customerPhone: "11999990001",
+    paymentMethod: "card", observation: "", items, idempotencyKey: "ag-1", captchaToken: null, expectedTotal: 25,
+  };
+  const row = { public_id: "pub-1", order_number: 7, fulfillment_type: "dine_in", total: 25, differs: false };
+  const missing = { message: "Could not find the function public.create_checkout_order" };
+  const cases = [
+    {
+      name: "mesa",
+      send: (expectedTotal: number | null) => submitTableOrderAction({ ...table, expectedTotal }),
+      legacy: "create_table_order",
+      sent: { p_table_code: table.tableCode, p_fulfillment_type: "dine_in", p_payment_method: "tab" },
+    },
+    {
+      name: "agendado",
+      send: (expectedTotal: number | null) => submitScheduledOrderAction({ ...scheduled, expectedTotal }),
+      legacy: "create_scheduled_order",
+      sent: { p_scheduled_for: scheduled.scheduledFor, p_fulfillment_type: "pickup", p_payment_method: "card" },
+    },
+  ];
+
+  for (const c of cases) {
+    it(`${c.name}: envia o total visto pela função que confere`, async () => {
+      h.publicRpc.mockResolvedValue({ data: [row], error: null });
+      expect(await c.send(25)).toEqual({ status: "success", publicId: "pub-1", orderNumber: 7 });
+      expect(h.publicRpc).toHaveBeenCalledWith(
+        "create_checkout_order",
+        expect.objectContaining({ p_expected_total: 25, p_order: expect.objectContaining(c.sent) }),
+      );
+    });
+
+    it(`${c.name}: total mudou ou pedido antigo diferente não vira sucesso`, async () => {
+      h.publicRpc.mockResolvedValueOnce({ data: null, error: { message: "total_changed" } });
+      expect(await c.send(25)).toEqual({ status: "total_changed" });
+      h.publicRpc.mockResolvedValueOnce({ data: [{ ...row, total: "30.00", differs: true }], error: null });
+      expect(await c.send(25)).toMatchObject({ status: "already_placed", publicId: "pub-1", total: 30 });
+    });
+
+    it(`${c.name}: banco sem a função nova continua criando como antes`, async () => {
+      h.publicRpc.mockResolvedValueOnce({ data: null, error: missing }).mockResolvedValue({ data: [{ public_id: "pub-1", order_number: 7 }], error: null });
+      expect(await c.send(25)).toEqual({ status: "success", publicId: "pub-1", orderNumber: 7 });
+      expect(h.publicRpc.mock.calls.map((call) => call[0])).toEqual(["create_checkout_order", c.legacy]);
+    });
+  }
 });
