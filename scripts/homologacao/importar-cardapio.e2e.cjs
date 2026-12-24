@@ -98,6 +98,8 @@ const FILE = [
   // ---------- importar ----------
   const owner = await login("owner-a@homologacao.invalid", PHONE);
   await owner.go("/painel/produtos");
+  ok("produtos: os dois botões cabem em 360", (await owner.sideScroll()) <= 0 && (await owner.page.getByRole("link", { name: "Novo produto" }).first().isVisible()), String(await owner.sideScroll()));
+  await owner.shot("produtos-360");
   await owner.page.getByRole("link", { name: "Importar planilha" }).click();
   await owner.page.waitForURL(/\/painel\/produtos\/importar/);
   await owner.page.waitForTimeout(1000);
@@ -105,7 +107,7 @@ const FILE = [
   ok("modelo: baixa com BOM e o cabeçalho", template.status() === 200 && (await template.body()).subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), String(template.status()));
 
   await owner.upload("PK\u0003\u0004resto", "cardapio.xlsx.csv", "latin1");
-  await owner.page.getByRole("alert").first().waitFor();
+  await owner.page.getByText(/Salvar como > CSV UTF-8/).waitFor();
   ok("arquivo do Excel (.xlsx): explica como salvar em CSV", /CSV UTF-8/.test(await owner.body()), (await owner.body()).slice(-300));
 
   await owner.upload(FILE, "cardapio.csv", "latin1");

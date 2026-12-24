@@ -72,17 +72,14 @@ export function ImportarCardapio({ finishOnboarding }: { finishOnboarding: boole
             </li>
           </ul>
         </details>
-        <label className="block">
-          <span className="mb-1.5 block text-label-lg text-graphite">Arquivo CSV</span>
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            disabled={pending}
-            onChange={(e) => choose(e.currentTarget)}
-            className="block w-full text-body-md text-text-muted file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:bg-primary/10 file:px-4 file:py-2 file:font-semibold file:text-primary"
-          />
-          {file && <span className="mt-1 block break-all text-body-sm text-text-muted">Enviado: {file.name}</span>}
-        </label>
+        <div>
+          {/* campo nativo escondido: ele diria "nenhum arquivo escolhido" logo depois de um envio */}
+          <label className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-primary px-5 py-2 text-label-lg text-primary hover:bg-primary/10 focus-within:ring-[3px] focus-within:ring-primary/30 sm:w-auto">
+            {file ? "Escolher outro arquivo" : "Escolher arquivo CSV"}
+            <input type="file" accept=".csv,text/csv" disabled={pending} onChange={(e) => choose(e.currentTarget)} className="sr-only" />
+          </label>
+          {file && <p className="mt-1.5 break-all text-body-sm text-text-muted">Enviado: {file.name}</p>}
+        </div>
       </Card>
 
       <div aria-live="polite" className="space-y-4">
