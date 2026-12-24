@@ -7,11 +7,14 @@ import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { useBag } from "@/contexts/BagContext";
 import { BAG_ITEM_QUANTITY_MAX, validateBagItemQuantity } from "@/lib/bag";
 import { formatCurrencyBRL } from "@/lib/store";
+import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
+import { useBagAvailability } from "./useBagAvailability";
 
 export function SacolaClient({ slug, canCheckout, unavailableReason }: { slug: string; canCheckout: boolean; unavailableReason: string | null }) {
   const router = useRouter();
   const goBack = useStoreBack(slug);
   const { items, removeItem, updateItemQuantity, clearBag, totalItemCount, totalPrice } = useBag();
+  const { problems } = useBagAvailability(slug, items);
 
   if (items.length === 0) {
     return (
@@ -53,6 +56,12 @@ export function SacolaClient({ slug, canCheckout, unavailableReason }: { slug: s
       {!canCheckout && unavailableReason && (
         <div className="mx-3.5 mt-3 rounded-xl border border-border bg-surface-subdued px-3.5 py-2.5 text-xs font-medium text-text-muted">
           {unavailableReason}
+        </div>
+      )}
+
+      {problems.length > 0 && (
+        <div className="mx-3.5 mt-3">
+          <BagAvailabilityNotice slug={slug} problems={problems} />
         </div>
       )}
 
@@ -137,7 +146,7 @@ export function SacolaClient({ slug, canCheckout, unavailableReason }: { slug: s
           <p className="text-label-sm font-normal text-text-muted">Taxa de entrega (se houver) é calculada no checkout.</p>
           <button
             type="button"
-            disabled={!canCheckout}
+            disabled={!canCheckout || problems.length > 0}
             onClick={() => router.push(`/loja/${slug}/checkout`)}
             className="flex h-12 w-full items-center justify-between rounded-xl bg-primary md:ml-auto md:w-96 px-4 text-sm font-bold text-white shadow-[0_8px_20px_-4px_rgba(171,47,0,0.35)] transition-all hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
           >

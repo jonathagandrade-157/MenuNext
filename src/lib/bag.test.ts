@@ -9,6 +9,8 @@ import {
   validateBagItemQuantity,
   validateGroupSelection,
   type BagAddonGroupForSelection,
+  findBagProblems,
+  removeAddonsFromBagItem,
 } from "./bag";
 
 const cheeseGroup: BagAddonGroupForSelection = {
@@ -160,5 +162,43 @@ describe("buildBagItemKey / createBagItem — TESTE 15 (adicionais diferentes) e
     expect(item.observation).toBe("sem cebola");
     expect(item.subtotal).toBe((20 + 5) * 2);
     expect(item.key).toBe(buildBagItemKey("p1", ["a3"], "sem cebola"));
+  });
+});
+
+describe("sacola com item que acabou no turno", () => {
+  const burger = createBagItem({
+    productId: "p1", name: "X-Burger", basePrice: 25, imageUrl: null, quantity: 2, observation: "",
+    selectedAddons: [
+      { groupId: "g1", addonId: "bacon", name: "Bacon", price: 4 },
+      { groupId: "g1", addonId: "queijo", name: "Queijo", price: 3 },
+    ],
+  });
+  const soda = createBagItem({ productId: "p2", name: "Refri", basePrice: 6, imageUrl: null, quantity: 1, observation: "", selectedAddons: [] });
+  const all = { productIds: ["p1", "p2"], addonIds: ["bacon", "queijo"], groupMin: { g1: 0 } };
+
+  it("não acusa nada quando tudo está à venda", () => {
+    expect(findBagProblems([burger, soda], all)).toEqual([]);
+  });
+
+  it("aponta só o adicional que acabou e mantém o resto da sacola", () => {
+    const problems = findBagProblems([burger, soda], { ...all, addonIds: ["queijo"] });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ key: burger.key, productGone: false, needsNewChoice: false });
+    expect(problems[0].goneAddons.map((a) => a.addonId)).toEqual(["bacon"]);
+  });
+
+  it("aponta o produto que acabou", () => {
+    expect(findBagProblems([soda], { ...all, productIds: ["p1"] })[0]).toMatchObject({ productGone: true });
+  });
+
+  it("pede nova escolha quando o grupo obrigatório fica abaixo do mínimo", () => {
+    expect(findBagProblems([burger], { ...all, addonIds: ["queijo"], groupMin: { g1: 2 } })[0].needsNewChoice).toBe(true);
+  });
+
+  it("tirar o adicional recalcula o subtotal e a chave", () => {
+    const next = removeAddonsFromBagItem(burger, ["bacon"]);
+    expect(next.subtotal).toBe(56);
+    expect(next.quantity).toBe(2);
+    expect(next.key).toBe(buildBagItemKey("p1", ["queijo"], ""));
   });
 });

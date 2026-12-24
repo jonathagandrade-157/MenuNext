@@ -25,6 +25,8 @@ import {
 } from "@/lib/checkout";
 import { parseMoneyInput } from "@/lib/products";
 import { formatCurrencyBRL } from "@/lib/store";
+import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
+import { useBagAvailability } from "./useBagAvailability";
 import { ArrowLeft, Banknote, CreditCard, QrCode, type LucideIcon } from "lucide-react";
 
 function idempotencyStorageKey(slug: string): string {
@@ -81,6 +83,7 @@ export function CheckoutClient({
 }) {
   const router = useRouter();
   const { items, totalPrice, clearBag } = useBag();
+  const { problems, refresh: refreshAvailability } = useBagAvailability(slug, items);
 
   const availablePaymentMethods = useMemo<PaymentMethod[]>(() => {
     const list: PaymentMethod[] = [];
@@ -275,6 +278,7 @@ export function CheckoutClient({
     availablePaymentMethods.length > 0 &&
     paymentMethod !== null &&
     items.length > 0 &&
+    problems.length === 0 &&
     !loading &&
     (!captchaOn || captchaToken !== null) &&
     (!needsDeliveryQuote || (quote !== null && !quoteError && !quoteLoading));
@@ -331,6 +335,7 @@ export function CheckoutClient({
     if (result.status === "error") {
       setErrorMessage(result.message);
       setLoading(false);
+      refreshAvailability(); // se foi item que acabou, o aviso diz qual
       return;
     }
 
@@ -363,6 +368,7 @@ export function CheckoutClient({
 
       <div className="px-3.5 py-4 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">
       <div className="space-y-5">
+        <BagAvailabilityNotice slug={slug} problems={problems} onResolve={() => setErrorMessage(null)} />
         {availablePaymentMethods.length === 0 && (
           <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-xs font-medium text-amber">
             Esta loja ainda não concluiu a configuração de pagamento. Tente novamente mais tarde.

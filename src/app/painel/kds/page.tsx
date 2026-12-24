@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getAuthedUser, getMyRestaurant } from "@/lib/tenant";
 import { getActiveOrdersForKanban, getDashboardOrderMetrics, KDS_COLUMNS } from "@/lib/orders";
 import { KanbanBoard } from "@/components/painel/pedidos/KanbanBoard";
+import { SoldOutShortcut } from "@/components/painel/pedidos/SoldOutShortcut";
 
 /**
  * KDS — Cozinha (JON-23). Visão focada em preparo, derivada do mesmo
@@ -30,7 +31,10 @@ export default async function KdsPage() {
   return (
     <div className="flex h-[calc(100vh-4rem)] flex-col">
       <div className="px-4 pt-4">
-        <h1 className="text-headline-md text-graphite">Cozinha (KDS)</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-headline-md text-graphite">Cozinha (KDS)</h1>
+          <SoldOutShortcut />
+        </div>
         <p className="text-body-md text-text-muted">
           Fila de preparo em tempo real — novos pedidos, em preparo e prontos para despacho.
           {targetPrepMinutes !== null && <> Meta de preparo hoje: {Math.round(targetPrepMinutes)} min.</>}

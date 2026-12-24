@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { KanbanBoard } from "./KanbanBoard";
 import { OrderHistoryView } from "./OrderHistoryView";
+import { SoldOutShortcut } from "./SoldOutShortcut";
 import type { OrderWithItems } from "@/lib/orders";
 
 type View = "kanban" | "historico";
@@ -36,7 +37,7 @@ export function PedidosTabs({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="px-4 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
         <div role="tablist" aria-label="Visão dos pedidos" className="inline-flex gap-1 rounded-xl bg-surface-subdued p-1">
           {(["kanban", "historico"] as const).map((id) => (
             <button
@@ -53,6 +54,7 @@ export function PedidosTabs({
             </button>
           ))}
         </div>
+        <SoldOutShortcut />
       </div>
 
       <div className="min-h-0 flex-1">
