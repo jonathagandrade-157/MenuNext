@@ -4,6 +4,8 @@
 //   node scripts/homologacao/apply-migrations.mjs                 # simulação: lista o que aplicaria
 //   node scripts/homologacao/apply-migrations.mjs --apply         # aplica
 //   node scripts/homologacao/apply-migrations.mjs --apply --with-pending   # + supabase/pending/*.sql no fim
+//   HOMOLOG_TARGET=local DATABASE_URL=<127.0.0.1> node scripts/homologacao/apply-migrations.mjs --apply --only-pending
+//     # só supabase/pending/*.sql, num banco local que já tem as migrations (o `supabase start` aplica supabase/migrations)
 //
 // Regras:
 //   - passa pelo portão de check-target.mjs (todas as URLs no ambiente precisam ser da homologação);
@@ -52,14 +54,25 @@ function main() {
   const apply = process.argv.includes("--apply");
   const resumeArg = process.argv.find((a) => a.startsWith("--resume-from="));
   const resumeFrom = resumeArg ? resumeArg.slice("--resume-from=".length) : null;
-  const files = listMigrationFiles(ROOT, process.argv.includes("--with-pending"));
+  const onlyPending = process.argv.includes("--only-pending");
+  const files = onlyPending
+    ? listMigrationFiles(ROOT, true).filter((f) => f.startsWith("supabase/pending/"))
+    : listMigrationFiles(ROOT, process.argv.includes("--with-pending"));
   const plan = planMigrations(process.env, files, { resumeFrom });
   for (const line of plan.lines) console.log(line);
   if (!plan.ok) {
     process.exitCode = 1;
     return;
   }
-  if (!resumeFrom) {
+  if (onlyPending) {
+    // Só as pendentes, num banco que JÁ tem as migrations da produção (ex.: Supabase local depois do `supabase start`).
+    const probe = psql(process.env, ["-tA", "-c", "select to_regclass('public.restaurants') is not null"]);
+    if (probe.status !== 0 || probe.stdout.trim() !== "t") {
+      console.log("RECUSADO: --only-pending exige um banco com as migrations de supabase/migrations já aplicadas.");
+      process.exitCode = 1;
+      return;
+    }
+  } else if (!resumeFrom) {
     const probe = psql(process.env, ["-tA", "-c", "select to_regclass('public.restaurants') is not null"]);
     if (probe.status !== 0) {
       console.log("RECUSADO: não consegui consultar o banco (confira DATABASE_URL e a rede).");

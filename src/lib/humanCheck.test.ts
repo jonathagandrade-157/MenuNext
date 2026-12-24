@@ -96,3 +96,32 @@ describe("humanTokenError (checkout, sem <form action>)", () => {
     expect(await humanTokenError("mesmo-token", "pedido")).toMatch(/expirou ou já foi usada/);
   });
 });
+
+describe("F05: pedido público em produção não roda sem Turnstile", () => {
+  it("sem chaves, em VERCEL_ENV=production: pedido é recusado sem chamar a Cloudflare", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    const fetchSpy = cloudflare();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await humanTokenError("tok", "pedido", { requiredWhereMandatory: true })).toContain("Tente novamente");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+  it("sem chaves, com TURNSTILE_REQUIRED=true (homologação local): também recusa", async () => {
+    vi.stubEnv("TURNSTILE_REQUIRED", "true");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await humanTokenError(undefined, "pedido", { requiredWhereMandatory: true })).not.toBeNull();
+  });
+  it("sem chaves, em dev/preview: continua opcional (não trava o desenvolvimento)", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(await humanTokenError(undefined, "pedido", { requiredWhereMandatory: true })).toBeNull();
+  });
+  it("login/cadastro não mudam: sem chaves seguem liberados mesmo em produção", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(await humanTokenError(undefined, "login")).toBeNull();
+  });
+  it("com chaves, em produção: token inválido segue negado pela Cloudflare", async () => {
+    on();
+    vi.stubEnv("VERCEL_ENV", "production");
+    cloudflare({ success: false, "error-codes": ["invalid-input-response"] });
+    expect(await humanTokenError("tok", "pedido", { requiredWhereMandatory: true })).not.toBeNull();
+  });
+});

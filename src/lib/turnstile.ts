@@ -22,6 +22,14 @@ export function turnstileEnabled(env: TurnstileEnv = process.env): boolean {
   return Boolean(env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() && env.TURNSTILE_SECRET_KEY?.trim());
 }
 
+/**
+ * Onde a verificação NÃO pode ficar desligada para os caminhos que pedem isso (pedido público): produção na Vercel
+ * ou TURNSTILE_REQUIRED=true (para homologar o comportamento fora da Vercel). Em dev/preview sem chaves segue opcional.
+ */
+export function turnstileRequired(env: TurnstileEnv = process.env): boolean {
+  return env.TURNSTILE_REQUIRED?.trim() === "true" || env.VERCEL_ENV?.trim() === "production";
+}
+
 /** Exatamente UMA das chaves definida: nada é exigido nem desenhado (para não trancar ninguém), mas vale avisar o operador. */
 export function turnstilePartiallyConfigured(env: TurnstileEnv = process.env): boolean {
   const site = Boolean(env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim());

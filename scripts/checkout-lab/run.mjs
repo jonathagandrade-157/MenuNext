@@ -25,6 +25,9 @@ const sql = (source) => run("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-c", source
 const file = (name) => run("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-f", name]);
 const migration1 = "20261027010000_checkout_counter_wrapper_and_flood_guard.sql";
 const migration2 = "20261027020000_revoke_public_checkout_rpcs.sql";
+// Mesmas duas etapas, quando vivem em supabase/pending (ainda não aplicadas em produção).
+const pendingStage1 = "20261212010000_checkout_counter_wrapper_and_flood_guard.sql";
+const pendingStage2 = "20261212090000_revoke_public_checkout_rpcs.sql";
 const signature = "public.create_order(text,text,text,text,text,jsonb,text,text,text,text,text,text,text,text,text,numeric,text,numeric,text)";
 let started = false;
 
@@ -77,14 +80,36 @@ try {
     stages += 1;
   }
 
+  // Pendentes (supabase/pending): mudanças ainda NÃO aplicadas em produção, na ordem de implantação. As duas etapas do
+  // checkout (F05) também conferem os privilégios logo depois de aplicadas, como as migrations 1 e 2 acima.
+  const pendingDir = path.join(root, "supabase/pending");
+  const pending = fs.existsSync(pendingDir) ? fs.readdirSync(pendingDir).filter((f) => f.endsWith(".sql")).sort() : [];
+  for (const name of pending) {
+    file(path.join(pendingDir, name));
+    console.log(`PENDENTE aplicada: ${name}`);
+    if (name === pendingStage1) {
+      checkStage("pendente-checkout-1", true, true);
+      stages += 1;
+    } else if (name === pendingStage2) {
+      checkStage("pendente-checkout-2", true, false);
+      stages += 1;
+    }
+  }
+
   let total = 0;
-  // Todas as suites de supabase/tests rodam (isolamento entre lojas, privilegios, storage, cobranca, checkout...).
-  const suites = fs.readdirSync(path.join(root, "supabase/tests")).filter((f) => f.endsWith(".sql")).sort();
+  // Todas as suites de supabase/tests e de supabase/pending/tests rodam (isolamento entre lojas, privilegios, storage,
+  // cobranca, checkout, caixa, status...).
+  const suites = [
+    ...fs.readdirSync(path.join(root, "supabase/tests")).filter((f) => f.endsWith(".sql")).sort().map((f) => `supabase/tests/${f}`),
+    ...(fs.existsSync(path.join(pendingDir, "tests"))
+      ? fs.readdirSync(path.join(pendingDir, "tests")).filter((f) => f.endsWith(".sql")).sort().map((f) => `supabase/pending/tests/${f}`)
+      : []),
+  ];
   if (suites.length === 0) throw new Error("nenhuma suite SQL encontrada");
   for (const name of suites) {
     // tenant_isolation.sql precisa de lojas e usuarios pre-existentes (em producao ja existem); aqui sao sinteticos.
-    if (name === "tenant_isolation.sql") file(path.join(here, "seed-tenants.sql"));
-    const result = spawnSync(tool("psql"), ["-X", "-v", "ON_ERROR_STOP=1", "-f", path.join(root, "supabase/tests", name)], { env, encoding: "utf8" });
+    if (name.endsWith("/tenant_isolation.sql")) file(path.join(here, "seed-tenants.sql"));
+    const result = spawnSync(tool("psql"), ["-X", "-v", "ON_ERROR_STOP=1", "-f", path.join(root, name)], { env, encoding: "utf8" });
     const output = `${result.stdout || ""}\n${result.stderr || ""}`;
     // Estas suites encerram por RAISE EXCEPTION para desfazer TODOS os dados sinteticos.
     const match = /ERROR:\s+RESULTADO: OK \| (\d+) verificacoes/.exec(output);

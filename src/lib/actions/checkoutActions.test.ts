@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   storeLimit: vi.fn(),
   revalidate: vi.fn(),
   human: vi.fn(),
+  distance: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: h.revalidate }));
@@ -33,12 +34,14 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/tenant", () => ({ getMyRestaurant: async () => ({ id: "r1", slug: "loja-a" }) }));
 vi.mock("@/lib/cash", () => ({ getCurrentCashSession: async () => ({ id: "c1" }) }));
-vi.mock("@/lib/actions/delivery-quote", () => ({ resolveDeliveryDistanceForOrder: async () => ({ ok: true, distanceKm: null }) }));
+vi.mock("@/lib/actions/delivery-quote", () => ({ resolveDeliveryDistanceForOrder: h.distance }));
 vi.mock("@/lib/store", () => ({ getPublicProductDetail: async () => null }));
 vi.mock("@/lib/storage/assets", () => ({ getPublicAssetUrl: () => "" }));
 
-import { submitOrderAction, type SubmitOrderInput } from "./orders";
+import { advanceOrderStatusAction, submitOrderAction, type SubmitOrderInput } from "./orders";
+import { STATUS_CONFLICT_MESSAGE } from "@/lib/orderErrors";
 import { validateCouponAction } from "./couponValidate";
+import { createCounterOrderAction } from "./counterOrders";
 
 const order: SubmitOrderInput = {
   slug: "loja-a",
@@ -60,6 +63,7 @@ beforeEach(() => {
   h.ipLimit.mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
   h.storeLimit.mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
   h.human.mockReset().mockResolvedValue(null);
+  h.distance.mockReset().mockResolvedValue({ ok: true, distanceKm: null });
 });
 
 describe("submitOrderAction — desafio anti-robô (Turnstile)", () => {
@@ -67,7 +71,7 @@ describe("submitOrderAction — desafio anti-robô (Turnstile)", () => {
     h.publicRpc.mockResolvedValue({ data: [{ public_id: "pub-1", order_number: 7 }], error: null });
     const result = await submitOrderAction({ ...order, captchaToken: "tok-123" });
     expect(result.status).toBe("success");
-    expect(h.human).toHaveBeenCalledWith("tok-123", "pedido");
+    expect(h.human).toHaveBeenCalledWith("tok-123", "pedido", { requiredWhereMandatory: true });
   });
   it("verificação negada: o pedido NÃO é criado, os limites de loja/telefone NÃO são gastos e o banco não é tocado", async () => {
     h.human.mockResolvedValue("Confirme que você não é um robô e tente novamente.");
@@ -79,7 +83,7 @@ describe("submitOrderAction — desafio anti-robô (Turnstile)", () => {
   it("token ausente chega à verificação como ausente (quem decide é o servidor, nunca o cliente)", async () => {
     h.human.mockResolvedValue("Confirme que você não é um robô e tente novamente.");
     const result = await submitOrderAction(order);
-    expect(h.human).toHaveBeenCalledWith(undefined, "pedido");
+    expect(h.human).toHaveBeenCalledWith(undefined, "pedido", { requiredWhereMandatory: true });
     expect(result.status).toBe("error");
     expect(h.publicRpc).not.toHaveBeenCalled();
   });
@@ -199,5 +203,144 @@ describe("validateCouponAction", () => {
     const result = await validateCouponAction("loja-a", "x", 50);
     expect(result.status).toBe("error");
     expect(h.publicRpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("createCounterOrderAction (PDV, membro logado)", () => {
+  it("usa a sessão do membro e create_counter_order, nunca o caminho do servidor", async () => {
+    h.sessionRpc.mockResolvedValue({ data: [{ public_id: "pub-9", order_number: 3 }], error: null });
+    const result = await createCounterOrderAction({
+      customerName: "",
+      customerPhone: "",
+      paymentMethod: "cash",
+      changeFor: null,
+      observation: "",
+      items: [{ product_id: "p1", quantity: 1, addon_ids: [], observation: "" }] as never,
+      idempotencyKey: "k-counter",
+      couponCode: null,
+    });
+    expect(result).toEqual({ status: "success", publicId: "pub-9", orderNumber: 3 });
+    expect(h.sessionRpc.mock.calls[0][0]).toBe("create_counter_order");
+    expect(h.sessionRpc.mock.calls[0][1]).toMatchObject({ p_slug: "loja-a", p_idempotency_key: "k-counter" });
+    expect(h.publicRpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("F05: contador de limite fora do ar NÃO libera pedido nem cupom (falha fechado)", () => {
+  const down = { allowed: false, retryAfterSeconds: 0, unavailable: true };
+
+  it("pedido: as duas camadas pedem falha fechada ao contador", async () => {
+    h.publicRpc.mockResolvedValue({ data: [{ public_id: "pub-1", order_number: 7 }], error: null });
+    await submitOrderAction(order);
+    expect(h.ipLimit.mock.calls[0][2]).toEqual({ failClosed: true });
+    for (const call of h.storeLimit.mock.calls) expect(call[3]).toEqual({ failClosed: true });
+  });
+
+  it("pedido: contador por IP fora do ar -> recusado, sem desafio e sem banco", async () => {
+    h.ipLimit.mockResolvedValue(down);
+    const result = await submitOrderAction({ ...order, captchaToken: "tok" });
+    expect(result).toEqual({ status: "error", message: expect.stringContaining("Nada foi registrado") });
+    expect(h.human).not.toHaveBeenCalled();
+    expect(h.publicRpc).not.toHaveBeenCalled();
+  });
+
+  it("pedido: contador por loja/telefone fora do ar -> recusado, banco não é tocado", async () => {
+    h.storeLimit.mockResolvedValue(down);
+    const result = await submitOrderAction(order);
+    expect(result.status).toBe("error");
+    expect(result).toMatchObject({ message: expect.stringContaining("Nada foi registrado") });
+    expect(h.publicRpc).not.toHaveBeenCalled();
+  });
+
+  it("cupom: contador fora do ar -> recusado sem chamar validate_coupon", async () => {
+    h.ipLimit.mockResolvedValue(down);
+    const result = await validateCouponAction("loja-a", "PROMO10", 50);
+    expect(result).toMatchObject({ status: "error", message: expect.stringContaining("Nada foi registrado") });
+    expect(h.publicRpc).not.toHaveBeenCalled();
+    expect(h.ipLimit.mock.calls[0][2]).toEqual({ failClosed: true });
+  });
+
+  it("cupom: limite por loja fora do ar -> recusado", async () => {
+    h.storeLimit.mockResolvedValue(down);
+    const result = await validateCouponAction("loja-a", "PROMO10", 50);
+    expect(result.status).toBe("error");
+    expect(h.publicRpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("F05: frete por km usa só a distância calculada no servidor", () => {
+  const delivery = {
+    zip: "01001000", street: "Rua Teste", number: "10", complement: "", neighborhood: "Centro",
+    city: "São Paulo", state: "SP", reference: "",
+  };
+
+  it("distância forjada no corpo é ignorada; create_order recebe a distância do servidor", async () => {
+    h.distance.mockResolvedValue({ ok: true, distanceKm: 7.5 });
+    h.publicRpc.mockResolvedValue({ data: [{ public_id: "pub-2", order_number: 8 }], error: null });
+    const forged = {
+      ...order,
+      fulfillmentType: "delivery",
+      delivery: { ...delivery, distanceKm: 0.1 },
+      deliveryDistanceKm: 0.1,
+      p_delivery_distance_km: 0.1,
+    } as unknown as SubmitOrderInput;
+    const result = await submitOrderAction(forged);
+    expect(result.status).toBe("success");
+    expect(h.distance).toHaveBeenCalledWith("loja-a", expect.objectContaining({ zip: "01001000" }));
+    expect(h.publicRpc.mock.calls[0][1].p_delivery_distance_km).toBe(7.5);
+  });
+
+  it("servidor não conseguiu calcular a distância: pedido recusado, banco não é tocado", async () => {
+    h.distance.mockResolvedValue({ ok: false, message: "Não conseguimos localizar o endereço." });
+    const result = await submitOrderAction({ ...order, fulfillmentType: "delivery", delivery } as SubmitOrderInput);
+    expect(result).toEqual({ status: "error", message: "Não conseguimos localizar o endereço." });
+    expect(h.publicRpc).not.toHaveBeenCalled();
+  });
+
+  it("retirada nunca consulta distância e manda null ao banco", async () => {
+    h.publicRpc.mockResolvedValue({ data: [{ public_id: "pub-3", order_number: 9 }], error: null });
+    await submitOrderAction(order);
+    expect(h.distance).not.toHaveBeenCalled();
+    expect(h.publicRpc.mock.calls[0][1].p_delivery_distance_km).toBeNull();
+  });
+});
+
+describe("F06: PDV recebe a recusa do banco quando o caixa fecha no meio da venda", () => {
+  it("cash_not_open vira mensagem para reabrir o caixa", async () => {
+    h.sessionRpc.mockResolvedValue({ data: null, error: { message: "cash_not_open" } });
+    const result = await createCounterOrderAction({
+      customerName: "", customerPhone: "", paymentMethod: "cash", changeFor: null, observation: "",
+      items: [{ product_id: "p1", quantity: 1, addon_ids: [], observation: "" }] as never,
+      idempotencyKey: "k-fechado", couponCode: null,
+    });
+    expect(result).toEqual({ status: "error", message: expect.stringMatching(/caixa está fechado/i) });
+  });
+});
+
+describe("F12: avanço de status manda o status que a tela mostrava", () => {
+  it("repassa p_expected_status e devolve o pedido avançado", async () => {
+    h.sessionRpc.mockResolvedValue({
+      data: { id: "o1", status: "confirmed", subtotal: "10", delivery_fee: "0", total: "10", change_for: null },
+      error: null,
+    });
+    const result = await advanceOrderStatusAction("o1", "received");
+    expect(h.sessionRpc).toHaveBeenCalledWith("advance_order_status", { p_order_id: "o1", p_expected_status: "received" });
+    expect(result).toMatchObject({ status: "success", order: { status: "confirmed", total: 10 } });
+  });
+
+  it("status_conflict vira 'conflict' com o status atual, para a tela recarregar", async () => {
+    h.revalidate.mockClear();
+    h.sessionRpc.mockResolvedValue({ data: null, error: { message: "status_conflict", details: "preparing", code: "PT409" } });
+    const result = await advanceOrderStatusAction("o1", "received");
+    expect(result).toEqual({ status: "conflict", message: STATUS_CONFLICT_MESSAGE, currentStatus: "preparing" });
+    expect(h.revalidate).not.toHaveBeenCalled();
+  });
+
+  it("outros erros seguem como erro comum", async () => {
+    h.sessionRpc.mockResolvedValue({ data: null, error: { message: "invalid_transition" } });
+    expect(await advanceOrderStatusAction("o1", "picked_up")).toEqual({
+      status: "error",
+      message: "Este pedido já está numa etapa final e não pode avançar mais.",
+    });
   });
 });
