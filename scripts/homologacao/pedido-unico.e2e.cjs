@@ -323,7 +323,7 @@ async function kiosk(code) {
     await order(c, "Totem Repetido"); // a sacola mudou antes do reenvio
     await c.submit();
     const text = await c.body();
-    ok("totem: avisa 'já registrado', sem criar outro", count("Totem Repetido") === 1 && /já foi registrado para retirada|já foi registrado na mesa/i.test(text), `${count("Totem Repetido")}: ${text.slice(-250)}`);
+    ok("totem: avisa 'já registrado', sem criar outro", count("Totem Repetido") === 1 && /já foi registrado para retirada no balcão/i.test(text), `${count("Totem Repetido")}: ${text.slice(-250)}`);
     if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/totem-ja-registrado-360.png` });
     await c.page.getByRole("button", { name: "Novo pedido" }).click();
     await c.page.waitForTimeout(3000);

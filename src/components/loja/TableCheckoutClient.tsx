@@ -217,6 +217,7 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
             <AlreadyPlacedNotice
               placed={alreadyPlaced}
               contact="chame o atendente"
+              destination={kiosk ? "para retirada no balcão" : undefined}
               actionLabel={kiosk ? "Novo pedido" : "Ver meu pedido"}
               onAction={() => {
                 if (kiosk) {

@@ -44,19 +44,22 @@ export function AlreadyPlacedNotice({
   placed,
   contact = "fale com a loja",
   whatsapp = null,
+  destination,
   actionLabel,
   onAction,
 }: {
   placed: Extract<SubmitBlocked, { status: "already_placed" }>;
   contact?: string;
   whatsapp?: string | null;
+  /** Para onde o pedido vai, quando a modalidade gravada não diz (totem). */
+  destination?: string;
   actionLabel: string;
   onAction: () => void;
 }) {
   return (
     <>
       <p role="alert" className="text-center text-body-sm font-semibold text-graphite">
-        {`O pedido #${placed.orderNumber} já foi registrado ${DESTINATION[placed.fulfillmentType] ?? "na loja"} no seu envio anterior, no total de ${formatCurrencyBRL(placed.total)}. O envio de agora não mudou esse pedido nem criou outro. Para alterar, ${contact}.`}
+        {`O pedido #${placed.orderNumber} já foi registrado ${destination ?? DESTINATION[placed.fulfillmentType] ?? "na loja"} no seu envio anterior, no total de ${formatCurrencyBRL(placed.total)}. O envio de agora não mudou esse pedido nem criou outro. Para alterar, ${contact}.`}
       </p>
       {whatsapp && (
         <a
