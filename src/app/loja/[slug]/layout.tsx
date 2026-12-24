@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
+import { DEFAULT_THEME_COLOR } from "@/lib/pwa";
 import { BagProvider } from "@/contexts/BagContext";
 import { StoreNavigationTracker } from "@/components/loja/StoreNavigationTracker";
 import { createClient } from "@/lib/supabase/server";
@@ -31,11 +32,25 @@ export async function generateMetadata({ params }: LayoutProps<"/loja/[slug]">):
   return {
     title,
     description,
+    // App instalável (JON-203): manifesto e ícones da própria loja.
+    ...(restaurant.subscription_blocked
+      ? {}
+      : {
+          manifest: `/loja/${slug}/manifest.webmanifest`,
+          appleWebApp: { capable: true, title: restaurant.name },
+          icons: { apple: `/loja/${slug}/icone/180` },
+        }),
     // Loja bloqueada por cobrança não deve aparecer em buscadores.
     robots: restaurant.subscription_blocked ? { index: false, follow: false } : undefined,
     openGraph: { type: "website", locale: "pt_BR", siteName: restaurant.name, title, description, images },
     twitter: { card: images ? "summary_large_image" : "summary", title, description, images },
   };
+}
+
+export async function generateViewport({ params }: LayoutProps<"/loja/[slug]">): Promise<Viewport> {
+  const { slug } = await params;
+  const restaurant = await findRestaurant(slug);
+  return { themeColor: restaurant?.theme_primary_color || DEFAULT_THEME_COLOR };
 }
 
 /**

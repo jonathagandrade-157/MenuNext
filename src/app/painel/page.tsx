@@ -35,6 +35,7 @@ import { InsightsRow } from "@/components/painel/dashboard/InsightsRow";
 import { QuickActionsCard } from "@/components/painel/dashboard/QuickActionsCard";
 import { RecentOrdersCard } from "@/components/painel/dashboard/RecentOrdersCard";
 import { BestSellersCard } from "@/components/painel/dashboard/BestSellersCard";
+import { InstallHint } from "@/components/pwa/InstallHint";
 
 export default async function PainelDashboardPage() {
   const { supabase, user } = await getAuthedUser();
@@ -94,6 +95,7 @@ export default async function PainelDashboardPage() {
 
   return (
     <div className="space-y-6 px-6 py-6">
+      <InstallHint storageKey="painel" appName="o painel" />
       <div>
         <h1 className="text-headline-lg font-extrabold text-graphite">Olá, bem-vindo ao {restaurant.name}</h1>
         <p className="mt-1 text-body-md text-text-muted">Aqui está o resumo real da operação de hoje.</p>

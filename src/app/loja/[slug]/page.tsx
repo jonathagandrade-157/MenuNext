@@ -18,6 +18,7 @@ import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { StoreOpenBadge } from "@/components/loja/StoreOpenBadge";
 import { StoreWhatsAppButton } from "@/components/loja/StoreWhatsAppButton";
 import { StoreBanner } from "@/components/loja/StoreBanner";
+import { InstallHint } from "@/components/pwa/InstallHint";
 import { pickFeaturedProducts } from "@/lib/banner";
 import { adjustEstimate } from "@/lib/deliveryDelay";
 import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
@@ -91,6 +92,8 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
       />
 
       {banner && <StoreBanner message={banner.message} />}
+
+      <InstallHint storageKey={slug} appName={restaurant.name} />
 
       {openState.status === "closed_hours" && (
         <div className="mx-3.5 mt-3 rounded-xl border border-border bg-surface-subdued px-3.5 py-2.5 text-xs font-medium text-text-muted">
