@@ -31,4 +31,27 @@ describe("scrubSensitiveRequestData", () => {
     expect(scrubSensitiveRequestData({})).toEqual({});
     expect(scrubSensitiveRequestData({ request: {} })).toEqual({ request: {} });
   });
+
+  it("remove o corpo da requisição (senha, telefone, endereço), em texto ou objeto", () => {
+    for (const data of ['{"password":"segredo"}', { password: "segredo" }, ""]) {
+      const event = scrubSensitiveRequestData({ request: { data, url: "https://menunext.test/cadastro" } });
+      expect(event.request.data).toBe("[removido]");
+      expect(event.request.url).toBe("https://menunext.test/cadastro");
+    }
+  });
+
+  it("transação: limpa também os atributos de spans que repetem cookie, credencial ou corpo", () => {
+    const attributes = () => ({
+      "http.request.header.cookie": "sb=sessao",
+      "http.request.header.cookie.sb": "sessao",
+      "http.request.header.asaas_access_token": "segredo",
+      "http.request.body.data": "senha=segredo",
+      "http.request.header.user_agent": "Navegador",
+      "http.response.status_code": 200,
+    });
+    const event = scrubSensitiveRequestData({ contexts: { trace: { data: attributes() } }, spans: [{ data: attributes() }, {}] });
+    expect(JSON.stringify(event)).not.toMatch(/segredo|sessao/);
+    expect(event.contexts.trace.data["http.request.header.user_agent"]).toBe("Navegador");
+    expect(event.contexts.trace.data["http.response.status_code"]).toBe(200);
+  });
 });

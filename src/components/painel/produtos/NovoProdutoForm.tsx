@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/States";
 import { createProductAction } from "@/lib/actions/products";
 import { MAX_PRODUCT_IMAGES } from "@/lib/storage/constants";
+import { withSmallImages } from "@/lib/storage/shrinkImage";
 import { initialProductState } from "@/lib/form-state";
 import type { Category } from "@/lib/tenant";
 
@@ -18,13 +19,15 @@ function SubmitButton() {
   );
 }
 
+const createWithSmallImages = withSmallImages(createProductAction, "images", (message) => ({ status: "error" as const, message }));
+
 const inputClass =
   "h-11 w-full rounded-lg border border-border bg-surface-card px-3 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
 
 type StagedImage = { id: string; file: File; previewUrl: string };
 
 export function NovoProdutoForm({ categories }: { categories: Category[] }) {
-  const [state, formAction] = useActionState(createProductAction, initialProductState);
+  const [state, formAction] = useActionState(createWithSmallImages, initialProductState);
   const [staged, setStaged] = useState<StagedImage[]>([]);
   const pickerInputRef = useRef<HTMLInputElement>(null);
   const submitInputRef = useRef<HTMLInputElement>(null);
@@ -88,7 +91,7 @@ export function NovoProdutoForm({ categories }: { categories: Category[] }) {
       <div>
         <label className="mb-1.5 block text-label-lg text-graphite">Imagens do produto</label>
         <p className="mb-2 text-body-sm text-text-muted">
-          Até {MAX_PRODUCT_IMAGES} fotos (JPEG, PNG ou WebP, 5 MB cada). A primeira é a foto principal.
+          Até {MAX_PRODUCT_IMAGES} fotos (JPEG, PNG ou WebP). Fotos grandes são reduzidas automaticamente. A primeira é a foto principal.
         </p>
 
         {/* Input real que viaja no submit — nunca visível/escolhido direto pelo lojista. */}
