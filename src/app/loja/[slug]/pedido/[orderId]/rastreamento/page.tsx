@@ -7,6 +7,8 @@ import { OrderTrackingProgress } from "@/components/loja/OrderTrackingProgress";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { formatScheduled } from "@/lib/scheduling";
 import { getOrderSchedule } from "@/lib/schedulePublic";
+import { ReviewForm } from "@/components/loja/ReviewForm";
+import { getReviewState } from "@/lib/reviewPublic";
 
 export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[orderId]/rastreamento">) {
   const { slug, orderId } = await params;
@@ -32,6 +34,7 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
   }
 
   const scheduledFor = order.fulfillment_type === "pickup" ? await getOrderSchedule(slug, orderId) : null;
+  const reviewState = await getReviewState(slug, orderId);
 
   return (
     <div className="pb-10">
@@ -64,6 +67,11 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
             fulfillmentType={order.fulfillment_type}
           />
         </div>
+        {reviewState && (
+          <div className="mt-4">
+            <ReviewForm slug={slug} publicId={order.public_id} state={reviewState} />
+          </div>
+        )}
       </div>
     </div>
   );
