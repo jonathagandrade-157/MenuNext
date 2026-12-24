@@ -10,6 +10,8 @@ type BagContextValue = {
   /** Troca uma linha por outra (ex.: sem o adicional que acabou), somando se já existir uma igual. */
   replaceItem: (key: string, next: BagItem) => void;
   updateItemQuantity: (key: string, quantity: number) => void;
+  /** Troca a sacola inteira desta loja (repetir pedido). */
+  replaceBag: (items: BagItem[]) => void;
   clearBag: () => void;
   totalItemCount: number;
   totalPrice: number;
@@ -85,6 +87,10 @@ export function BagProvider({ slug, children }: { slug: string; children: React.
     });
   }, []);
 
+  const replaceBag = useCallback((next: BagItem[]) => {
+    setItems(next);
+  }, []);
+
   // Só esvazia a sacola DESTA loja (o provider já é uma instância por slug,
   // com sua própria chave de localStorage) — nunca afeta a sacola de outro
   // restaurante. Chamada só depois de um pedido criado com sucesso.
@@ -106,8 +112,8 @@ export function BagProvider({ slug, children }: { slug: string; children: React.
   const totalPrice = useMemo(() => items.reduce((sum, i) => sum + i.subtotal, 0), [items]);
 
   const value = useMemo(
-    () => ({ items, addItem, removeItem, replaceItem, updateItemQuantity, clearBag, totalItemCount, totalPrice }),
-    [items, addItem, removeItem, replaceItem, updateItemQuantity, clearBag, totalItemCount, totalPrice]
+    () => ({ items, addItem, removeItem, replaceItem, replaceBag, updateItemQuantity, clearBag, totalItemCount, totalPrice }),
+    [items, addItem, removeItem, replaceItem, replaceBag, updateItemQuantity, clearBag, totalItemCount, totalPrice]
   );
 
   return <BagContext.Provider value={value}>{children}</BagContext.Provider>;
