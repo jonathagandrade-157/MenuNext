@@ -26,7 +26,50 @@ Quais migrations de `supabase/migrations/` já estão em produção não foi con
 
 ## Rollback
 
-Cada pendente descreve o rollback no cabeçalho, em texto. **Não há scripts e os rollbacks não foram ensaiados**, exceto o de `20261224000000` (reaplicar `20261106000000`). #13 e #18 não têm rollback escrito. Antes de produção: backup confirmado (JON-117) e rollback ensaiado em homologação (JON-116).
+Cada pendente tem um script em `supabase/pending/rollback/`, gerado e conferido por `scripts/homologacao/rollback.mjs`:
+
+```
+node scripts/homologacao/rollback.mjs conferir   # apaga o banco LOCAL; desfaz as pendentes uma a uma e compara o pg_dump
+```
+
+Ensaiado só no banco local: schema `public` idêntico em cada passo, e pendentes reaplicadas em seguida. Não cobre #16/#27 e não há rollback das migrations #13/#18 em `supabase/migrations/`.
+
+### Antes de desfazer em um ambiente com dados
+
+1. Backup confirmado (JON-117). Ele é a única cópia do que a reversão apaga.
+2. Rodar a consulta, **ainda com as 21 pendentes aplicadas**, e guardar o arquivo:
+
+```
+psql "$DATABASE_URL" -f scripts/homologacao/antes-de-reverter.sql > antes-de-reverter.txt
+```
+
+Ela só lê e devolve duas listas:
+
+| Na primeira lista | O que fazer antes | Se não fizer |
+|---|---|---|
+| Caixa aberto | Fechar | O dinheiro esperado perde as contas de mesa |
+| Conta de mesa não fechada | Fechar no caixa | Não há mais como fechar |
+| Pedido de mesa ou iFood em aberto | Concluir ou cancelar | Depois não aceita mudança de status (iFood pago em dinheiro ainda aceita) |
+| Retirada agendada | Anotar o horário ou concluir | O horário combinado é apagado |
+| Pagamento online pendente | Conferir no provedor | O registro da cobrança é apagado; um pagamento posterior não é reconhecido |
+| Entrega com link de entregador | Avisar o entregador | O link para de funcionar |
+
+A segunda lista são os caixas fechados, com os totais gravados e, em `total_se_desfizer_o_f06`, o que o histórico passaria a mostrar. **Se a consulta não puder ser esvaziada, adiar a reversão.**
+
+3. Voltar o aplicativo à versão anterior.
+4. Aplicar os `.down.sql` na ordem **inversa** dos nomes, cada um numa transação, só até a parada recomendada.
+
+### Parada recomendada: não desfazer a `20261212020000`
+
+Desfazer **apenas os arquivos com número maior que `20261212020000`**. Ficam aplicadas `20261212000000`, `20261212010000` e `20261212020000`.
+
+- Os totais dos caixas já fechados continuam os gravados no fechamento, inclusive contas de mesa. Desfazendo a `20261212020000`, o histórico recalcula só com vendas de balcão: no teste, 3 vendas e R$ 75,00 viram 2 vendas e R$ 50,00.
+- Com o aplicativo anterior (`main` `6696cbe`) sobre a parada, no banco local: venda no balcão, pedido do cliente, avanço até a conclusão, abrir e fechar caixa e histórico funcionaram.
+- Reaplicar as pendentes a partir da parada funciona e não muda os totais gravados. A ligação dos pedidos antigos com mesas, e os demais dados apagados, não voltam.
+
+Desfazer a `20261212020000` ou as anteriores só com um motivo específico contra o F05/F06 e com a segunda lista guardada.
+
+Os dados das tabelas e colunas novas são apagados; o cabeçalho de cada script lista quais. Restrições que os dados já não cumprem ficam `NOT VALID`, com aviso.
 
 ## Obrigatório para o MVP x opcional
 
