@@ -21,6 +21,8 @@ const PRIVATE_PATHS = [
   "/loja/*/agendar",
   // QR da mesa e link do entregador: o endereço é o próprio segredo.
   "/loja/*/mesa",
+  "/loja/*/totem",
+  "/loja/*/lembrete",
   "/entregas/",
 ];
 
