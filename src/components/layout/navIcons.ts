@@ -23,6 +23,7 @@ import {
   Tags,
   UserCog,
   Users,
+  UtensilsCrossed,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -36,6 +37,7 @@ export const NAV_ICONS = {
   pedidos: Receipt,
   caixa: Calculator,
   kds: ChefHat,
+  mesas: UtensilsCrossed,
   categorias: Tags,
   produtos: Package,
   adicionais: CirclePlus,

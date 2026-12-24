@@ -125,6 +125,7 @@ export type ChannelSplit = {
   delivery: { count: number; revenue: number };
   pickup: { count: number; revenue: number };
   counter: { count: number; revenue: number };
+  dine_in: { count: number; revenue: number };
 };
 
 export function computeChannelSplit(todayOrders: DashboardTodayOrderRow[]): ChannelSplit {
@@ -132,6 +133,7 @@ export function computeChannelSplit(todayOrders: DashboardTodayOrderRow[]): Chan
     delivery: { count: 0, revenue: 0 },
     pickup: { count: 0, revenue: 0 },
     counter: { count: 0, revenue: 0 },
+    dine_in: { count: 0, revenue: 0 },
   };
   for (const order of validOnly(todayOrders)) {
     // Tipo desconhecido (pedido de uma versão mais nova, depois de uma reversão) não derruba o painel: fica fora da divisão.
@@ -150,6 +152,7 @@ export function computePaymentSplit(todayOrders: DashboardTodayOrderRow[]): Paym
     pix: { count: 0, revenue: 0 },
     cash: { count: 0, revenue: 0 },
     card: { count: 0, revenue: 0 },
+    tab: { count: 0, revenue: 0 },
   };
   for (const order of validOnly(todayOrders)) {
     const slot = split[order.payment_method];
@@ -242,13 +245,14 @@ export function computeDashboardInsights(
     insights.push({ label: "Horário de maior movimento hoje", value: `${String(peakHour.hour).padStart(2, "0")}h` });
   }
 
-  const { delivery, pickup, counter } = channelSplit;
-  const totalChannelOrders = delivery.count + pickup.count + counter.count;
+  const { delivery, pickup, counter, dine_in: dineIn } = channelSplit;
+  const totalChannelOrders = delivery.count + pickup.count + counter.count + dineIn.count;
   if (totalChannelOrders > 0) {
     const channels: [string, number][] = [
       ["Delivery", delivery.count],
       ["Retirada", pickup.count],
       ["Balcão", counter.count],
+      ["Mesa", dineIn.count],
     ];
     const [strongerChannel, strongerCount] = channels.reduce((a, b) => (b[1] > a[1] ? b : a));
     insights.push({ label: "Canal forte hoje", value: `${strongerChannel} (${Math.round((strongerCount / totalChannelOrders) * 100)}%)` });

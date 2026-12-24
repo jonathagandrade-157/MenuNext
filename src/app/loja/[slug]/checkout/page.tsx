@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { computeStoreOpenState, getPublicBusinessHours } from "@/lib/store";
 import { getCachedPublicRestaurant } from "@/lib/storeRestaurant";
 import { CheckoutClient } from "@/components/loja/CheckoutClient";
+import { CheckoutSwitch } from "@/components/loja/CheckoutSwitch";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
 
@@ -36,8 +37,11 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
             ? "Esta loja não está com o delivery disponível no momento."
             : null;
 
+  // Na mesa não há entrega nem endereço: só exige a loja aberta.
+  const storeOpen = openState.status === "open";
   if (reason) {
     return (
+      <CheckoutSwitch slug={slug} storeOpen={storeOpen}>
       <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 px-6 text-center">
         <h1 className="text-lg font-extrabold text-graphite">Não é possível finalizar o pedido agora</h1>
         <p className="max-w-xs text-sm text-text-muted">{reason}</p>
@@ -45,12 +49,14 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
           ← Voltar para a sacola
         </Link>
       </div>
+      </CheckoutSwitch>
     );
   }
 
   const delay = await getPublicDeliveryDelay(slug);
 
   return (
+    <CheckoutSwitch slug={slug} storeOpen={storeOpen}>
     <CheckoutClient
       slug={slug}
       estimatedMin={restaurant.estimated_delivery_min_minutes}
@@ -64,5 +70,6 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
       paymentCash={restaurant.payment_cash}
       paymentCard={restaurant.payment_card}
     />
+    </CheckoutSwitch>
   );
 }

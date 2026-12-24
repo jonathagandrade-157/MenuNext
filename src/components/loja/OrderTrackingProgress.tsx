@@ -1,6 +1,6 @@
 "use client";
 
-import { ORDER_STATUS_LABEL, getOrderFlow, isTerminalOrderStatus, type FulfillmentType, type OrderStatus } from "@/lib/orders";
+import { orderStatusLabel, getOrderFlow, isTerminalOrderStatus, type FulfillmentType, type OrderStatus } from "@/lib/orders";
 import { useOrderStatusRealtime } from "@/lib/useOrderStatusRealtime";
 
 export function OrderTrackingProgress({
@@ -44,7 +44,7 @@ export function OrderTrackingProgress({
             </div>
             <div className={`pb-8 ${isLast ? "pb-0" : ""}`}>
               <p className={`text-label-lg ${isDone || isCurrent ? "text-graphite" : "text-text-muted"}`}>
-                {ORDER_STATUS_LABEL[step]}
+                {orderStatusLabel(step, fulfillmentType)}
               </p>
               {isCurrent && !isTerminalOrderStatus(status, fulfillmentType) && (
                 <p className="text-body-sm text-primary">Em andamento agora</p>

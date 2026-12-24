@@ -42,7 +42,7 @@ const ORDER_STATUS_LABEL: Record<string, { label: string; tone: StatusTone }> = 
   cancelled: { label: "Cancelado", tone: "danger" },
 };
 
-export function StatusBadge({ status }: { status: keyof typeof ORDER_STATUS_LABEL | string }) {
+export function StatusBadge({ status, label }: { status: keyof typeof ORDER_STATUS_LABEL | string; label?: string }) {
   const entry = ORDER_STATUS_LABEL[status] ?? { label: status, tone: "neutral" as StatusTone };
-  return <Badge tone={entry.tone}>{entry.label}</Badge>;
+  return <Badge tone={entry.tone}>{label ?? entry.label}</Badge>;
 }

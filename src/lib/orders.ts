@@ -23,8 +23,9 @@ export type OrderStatus =
   | "picked_up"
   | "cancelled";
 
-export type FulfillmentType = "delivery" | "pickup" | "counter";
-export type PaymentMethod = "pix" | "cash" | "card";
+export type FulfillmentType = "delivery" | "pickup" | "counter" | "dine_in";
+/** "tab": pedido de mesa na conta, ainda não pago. */
+export type PaymentMethod = "pix" | "cash" | "card" | "tab";
 
 /** Mesma sequência da RPC advance_order_status — única fonte de verdade
  * sobre "qual é o próximo passo", replicada aqui só para a UI saber o que
@@ -73,6 +74,15 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   picked_up: "Retirado",
   cancelled: "Cancelado",
 };
+
+/** Na mesa o pedido pronto é "servido", não "retirado" (o status no banco é o mesmo, picked_up). */
+export function orderStatusLabel(status: OrderStatus, fulfillmentType: FulfillmentType): string {
+  return status === "picked_up" && fulfillmentType === "dine_in" ? "Servido" : ORDER_STATUS_LABEL[status];
+}
+
+export function orderActionLabel(next: OrderStatus, fulfillmentType: FulfillmentType): string {
+  return next === "picked_up" && fulfillmentType === "dine_in" ? "Marcar como servido" : ORDER_STATUS_ACTION_LABEL[next];
+}
 
 /** As 5 colunas operacionais do Kanban (item 11 do prompt da Fase 3.4).
  * "Novos" agrupa received+confirmed (confirmar é uma ação rápida dentro da
@@ -149,6 +159,8 @@ export type Order = {
   customer_name: string;
   customer_phone: string;
   fulfillment_type: FulfillmentType;
+  /** Nome da mesa gravado no pedido (só "dine_in"). */
+  table_label?: string | null;
   delivery_zip: string | null;
   delivery_street: string | null;
   delivery_number: string | null;

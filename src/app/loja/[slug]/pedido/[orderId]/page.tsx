@@ -13,7 +13,7 @@ import { RepeatOrderButton } from "@/components/loja/RepeatOrderButton";
 import { promisedUntil } from "@/lib/deliveryDelay";
 import { getPublicOrderPromise } from "@/lib/deliveryDelayPublic";
 
-const FULFILLMENT_LABEL: Record<string, string> = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão" };
+const FULFILLMENT_LABEL: Record<string, string> = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão", dine_in: "Na mesa" };
 
 export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[orderId]">) {
   const { slug, orderId } = await params;
@@ -57,7 +57,7 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
           <span className="text-label-sm uppercase">Pedido</span>{" "}
           <span className="text-headline-md text-primary">#{order.order_number}</span>
         </p>
-        <OrderStatusBadgeLive publicId={order.public_id} initialStatus={order.status as OrderStatus} />
+        <OrderStatusBadgeLive publicId={order.public_id} initialStatus={order.status as OrderStatus} fulfillmentType={order.fulfillment_type} />
         {promise && !["cancelled", "delivered", "picked_up"].includes(order.status) && (
           <p className="text-body-md text-graphite">
             Prazo prometido:{" "}
@@ -130,17 +130,22 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
               )}
             </p>
           ) : (
-            <p className="text-sm text-text-muted">Retire seu pedido diretamente no restaurante.</p>
+            <p className="text-sm text-text-muted">
+              {order.fulfillment_type === "dine_in" ? "Seu pedido será servido na mesa." : "Retire seu pedido diretamente no restaurante."}
+            </p>
           )}
         </section>
 
         <section className="space-y-2 rounded-2xl border border-border bg-surface-card p-4 shadow-card">
           <h2 className="text-body-lg font-bold text-graphite">Pagamento</h2>
           <p className="text-sm text-text-muted">{PAYMENT_METHOD_LABELS[order.payment_method]}</p>
+          {order.fulfillment_type === "dine_in" && order.payment_method === "tab" && (
+            <p className="text-sm text-text-muted">Pague no caixa quando terminar.</p>
+          )}
           {order.payment_method === "cash" && order.change_for !== null && (
             <p className="text-sm text-text-muted">Troco para {formatCurrencyBRL(order.change_for)}</p>
           )}
-          {order.payment_method === "pix" && order.pix_key && (
+          {order.fulfillment_type !== "dine_in" && order.payment_method === "pix" && order.pix_key && (
             <div className="flex items-center justify-between gap-2 rounded-xl bg-surface-subdued px-3 py-2">
               <span className="truncate text-sm font-semibold text-graphite">{order.pix_key}</span>
               <CopyButton value={order.pix_key} label="Copiar chave" copiedLabel="Chave copiada!" />

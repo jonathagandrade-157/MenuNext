@@ -1,10 +1,10 @@
 import { Card } from "@/components/ui/Card";
 import type { PaymentSplit } from "@/lib/dashboard";
 
-const LABELS: Record<keyof PaymentSplit, string> = { pix: "Pix", cash: "Dinheiro", card: "Cartão" };
+const LABELS: Record<keyof PaymentSplit, string> = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Mesa (conta aberta)" };
 
 export function PaymentSplitCard({ split }: { split: PaymentSplit }) {
-  const total = split.pix.count + split.cash.count + split.card.count;
+  const total = split.pix.count + split.cash.count + split.card.count + split.tab.count;
 
   return (
     <Card className="p-5">

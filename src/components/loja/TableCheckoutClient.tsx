@@ -1,0 +1,156 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { TurnstileWidget } from "@/components/security/TurnstileWidget";
+import { useBag } from "@/contexts/BagContext";
+import { previewPromotionAction, type PromotionPreview } from "@/lib/actions/promotionPreview";
+import { submitTableOrderAction } from "@/lib/actions/tableOrder";
+import { buildOrderItemsPayload, generateIdempotencyKey, validateCheckoutObservation } from "@/lib/checkout";
+import { formatCurrencyBRL } from "@/lib/store";
+import type { TableContext } from "@/lib/tables";
+import { BagAvailabilityNotice } from "./BagAvailabilityNotice";
+import { useBagAvailability } from "./useBagAvailability";
+
+const FIELD =
+  "w-full rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
+const CARD = "space-y-3 rounded-2xl border border-border bg-surface-card p-4 shadow-card";
+
+export function TableCheckoutClient({ slug, table }: { slug: string; table: TableContext }) {
+  const router = useRouter();
+  const { items, totalPrice, clearBag } = useBag();
+  const { problems, refresh } = useBagAvailability(slug, items);
+  const [name, setName] = useState("");
+  const [observation, setObservation] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [promotion, setPromotion] = useState<PromotionPreview>(null);
+  const [idempotencyKey] = useState(generateIdempotencyKey);
+  const captchaOn = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaAttempt, setCaptchaAttempt] = useState(0);
+
+  useEffect(() => {
+    if (items.length === 0 && !sent) router.replace(`/loja/${slug}/sacola`);
+  }, [items.length, sent, router, slug]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void previewPromotionAction(slug, totalPrice).then((result) => {
+      if (!cancelled) setPromotion(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, totalPrice]);
+
+  const discount = promotion?.discountAmount ?? 0;
+  const total = totalPrice - discount;
+  const canSubmit = items.length > 0 && problems.length === 0 && !loading && (!captchaOn || captchaToken !== null);
+
+  async function handleSubmit() {
+    setError(null);
+    const valid = validateCheckoutObservation(observation);
+    if (!valid.ok) return setError(valid.error);
+
+    setLoading(true);
+    const result = await submitTableOrderAction({
+      slug,
+      tableCode: table.code,
+      customerName: name,
+      observation,
+      items: buildOrderItemsPayload(items),
+      idempotencyKey,
+      captchaToken: captchaOn ? captchaToken : null,
+    });
+    if (captchaOn) setCaptchaAttempt((n) => n + 1);
+    if (result.status === "error") {
+      setError(result.message);
+      setLoading(false);
+      refresh();
+      return;
+    }
+    setSent(true);
+    clearBag();
+    router.push(`/loja/${slug}/pedido/${result.publicId}`);
+  }
+
+  if (items.length === 0) return null;
+
+  return (
+    <div className={captchaOn ? "pb-52" : "pb-32"}>
+      <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-surface-card/95 px-3.5 py-3 backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() => router.push(`/loja/${slug}/sacola`)}
+          aria-label="Voltar para a sacola"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-graphite hover:bg-surface-subdued"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+        </button>
+        <h1 className="text-headline-sm text-graphite">Pedido na mesa {table.label}</h1>
+      </div>
+
+      <div className="mx-auto max-w-xl space-y-4 px-3.5 py-4">
+        <BagAvailabilityNotice slug={slug} problems={problems} onResolve={() => setError(null)} />
+
+        <section className={CARD}>
+          <div>
+            <label className="mb-1 block text-label-md text-graphite" htmlFor="tableName">
+              Seu nome (opcional)
+            </label>
+            <input id="tableName" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Para chamar quando ficar pronto" className={FIELD} />
+          </div>
+          <div>
+            <label className="mb-1 block text-label-md text-graphite" htmlFor="tableObservation">
+              Observações para a cozinha
+            </label>
+            <textarea id="tableObservation" value={observation} rows={2} onChange={(e) => setObservation(e.target.value)} className={FIELD} />
+          </div>
+        </section>
+
+        <section className="space-y-2 rounded-2xl border border-border bg-surface-subdued/60 p-4">
+          <h2 className="text-body-lg font-bold text-graphite">Resumo</h2>
+          <div className="space-y-1 text-xs">
+            {items.map((item) => (
+              <div key={item.key} className="flex justify-between gap-2 text-text-muted">
+                <span className="truncate">
+                  {item.quantity}x {item.name}
+                </span>
+                <span className="shrink-0 font-semibold text-graphite">{formatCurrencyBRL(item.subtotal)}</span>
+              </div>
+            ))}
+          </div>
+          {discount > 0 && (
+            <div className="flex justify-between border-t border-border pt-2 text-sm text-emerald">
+              <span>Promoção {promotion?.name}</span>
+              <span className="font-semibold">-{formatCurrencyBRL(discount)}</span>
+            </div>
+          )}
+          <div className="flex items-baseline justify-between border-t border-border pt-2 text-headline-sm text-graphite">
+            <span>Total deste pedido</span>
+            <span>{formatCurrencyBRL(total)}</span>
+          </div>
+          <p className="text-body-sm text-text-muted">O pagamento é feito no caixa, junto com o restante da conta da mesa.</p>
+        </section>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center border-t border-border bg-surface-card px-3.5 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
+        <div className="w-full max-w-xl space-y-2">
+          {error && <p className="text-center text-xs font-semibold text-red">{error}</p>}
+          {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} />}
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={handleSubmit}
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loading ? "Enviando pedido..." : "Enviar para a cozinha"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

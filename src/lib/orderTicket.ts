@@ -36,6 +36,8 @@ export function buildOrderTicketHtml(order: OrderWithItems, storeName: string | 
     })
     .join("");
 
+  const fulfillment = `${FULFILLMENT_TYPE_LABELS[order.fulfillment_type]}${order.table_label ? ` ${order.table_label}` : ""}`;
+
   const delivery =
     order.fulfillment_type === "delivery"
       ? `<div class="block"><b>Entrega</b><div>${e(
@@ -48,7 +50,7 @@ export function buildOrderTicketHtml(order: OrderWithItems, storeName: string | 
             .filter((part) => part && part.trim() !== ",")
             .join(" - ")
         )}</div>${order.delivery_reference ? `<div>Ref.: ${e(order.delivery_reference)}</div>` : ""}</div>`
-      : `<div class="block"><b>${e(FULFILLMENT_TYPE_LABELS[order.fulfillment_type])}</b></div>`;
+      : `<div class="block"><b>${e(fulfillment)}</b></div>`;
 
   const observation = order.observation
     ? `<div class="block alert"><b>Observação</b><div>${e(order.observation)}</div></div>`
@@ -78,7 +80,7 @@ export function buildOrderTicketHtml(order: OrderWithItems, storeName: string | 
   .total { font-size: 14px; font-weight: bold; }
 </style></head><body>
   <h1>${storeName ? `${e(storeName)} — ` : ""}Pedido #${order.order_number}</h1>
-  <div class="muted">${e(dateTime(order.created_at))} · ${e(FULFILLMENT_TYPE_LABELS[order.fulfillment_type])}</div>
+  <div class="muted">${e(dateTime(order.created_at))} · ${e(fulfillment)}</div>
   <div class="block"><b>${e(order.customer_name)}</b><div>${e(order.customer_phone)}</div></div>
   ${delivery}
   <div class="block">${items}</div>

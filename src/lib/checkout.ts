@@ -12,19 +12,22 @@ import type { BagItem } from "@/lib/bag";
 
 export type FieldValidation = { ok: true } | { ok: false; error: string };
 
-export type FulfillmentType = "delivery" | "pickup" | "counter";
+export type FulfillmentType = "delivery" | "pickup" | "counter" | "dine_in";
 export type PaymentMethod = "pix" | "cash" | "card";
 
 export const FULFILLMENT_TYPE_LABELS: Record<FulfillmentType, string> = {
   delivery: "Entrega",
   pickup: "Retirada",
   counter: "Balcão",
+  dine_in: "Mesa",
 };
 
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+/** "tab" só existe em pedido de mesa ainda não pago: a forma é escolhida no fechamento da conta. */
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod | "tab", string> = {
   pix: "Pix",
   cash: "Dinheiro",
   card: "Cartão na entrega/retirada",
+  tab: "Na conta da mesa",
 };
 
 /** Rótulos de status — reaproveitados pela tela de confirmação. A máquina de

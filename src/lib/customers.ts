@@ -74,6 +74,8 @@ export function aggregateCustomers(orders: CustomerOrderRow[]): CustomerSummary[
   const byPhone = new Map<string, CustomerOrderRow[]>();
 
   for (const order of orders) {
+    // Pedido de mesa não tem telefone: não é um cliente a listar.
+    if (order.fulfillment_type === "dine_in") continue;
     const phone = normalizePhone(order.customer_phone);
     const list = byPhone.get(phone) ?? [];
     list.push(order);

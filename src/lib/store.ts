@@ -246,8 +246,8 @@ export type PublicOrder = {
   public_id: string;
   order_number: number;
   status: string;
-  fulfillment_type: "delivery" | "pickup";
-  payment_method: "pix" | "cash" | "card";
+  fulfillment_type: "delivery" | "pickup" | "dine_in";
+  payment_method: "pix" | "cash" | "card" | "tab";
   change_for: number | null;
   customer_name: string;
   customer_phone: string;

@@ -82,8 +82,8 @@ export type SalesReport = {
 export function computeSalesReport(rows: ReportOrder[], topLimit = 10): SalesReport {
   const sold = rows.filter((r) => r.status !== "cancelled");
   const cancelled = rows.length - sold.length;
-  const byPayment = { pix: { orders: 0, revenue: 0 }, cash: { orders: 0, revenue: 0 }, card: { orders: 0, revenue: 0 } };
-  const byFulfillment = { delivery: { orders: 0, revenue: 0 }, pickup: { orders: 0, revenue: 0 }, counter: { orders: 0, revenue: 0 } };
+  const byPayment = { pix: { orders: 0, revenue: 0 }, cash: { orders: 0, revenue: 0 }, card: { orders: 0, revenue: 0 }, tab: { orders: 0, revenue: 0 } };
+  const byFulfillment = { delivery: { orders: 0, revenue: 0 }, pickup: { orders: 0, revenue: 0 }, counter: { orders: 0, revenue: 0 }, dine_in: { orders: 0, revenue: 0 } };
   const days = new Map<string, { orders: number; revenue: number }>();
   const products = new Map<string, { quantity: number; revenue: number }>();
   let revenue = 0;
@@ -149,8 +149,8 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   received: "Recebido", confirmed: "Confirmado", preparing: "Preparando", ready: "Pronto",
   out_for_delivery: "Saiu para entrega", delivered: "Entregue", picked_up: "Retirado", cancelled: "Cancelado",
 };
-const FULFILLMENT_LABEL: Record<FulfillmentType, string> = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão" };
-const PAYMENT_LABEL: Record<PaymentMethod, string> = { pix: "Pix", cash: "Dinheiro", card: "Cartão" };
+const FULFILLMENT_LABEL: Record<FulfillmentType, string> = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão", dine_in: "Mesa" };
+const PAYMENT_LABEL: Record<PaymentMethod, string> = { pix: "Pix", cash: "Dinheiro", card: "Cartão", tab: "Na conta (mesa)" };
 
 /** Uma linha por pedido. Sem nome nem telefone do cliente de propósito (minimização de dados pessoais). */
 export function ordersToCsv(rows: ReportOrder[]): string {
