@@ -7,6 +7,10 @@ import { scrubSensitiveRequestData } from "@/lib/sentryScrub";
 Sentry.init({
   dsn: process.env.SENTRY_DSN,
   tracesSampleRate: process.env.NODE_ENV === "development" ? 1.0 : 0.1,
-  // Credenciais (token do webhook do Asaas, Authorization, cookies) nunca saem do servidor.
+  // O SDK captura por padrão o corpo das requisições recebidas (senha do login, endereço do pedido), e
+  // `dataCollection.httpBodies` NÃO controla essa captura: só esta opção da integração HTTP a desliga.
+  integrations: [Sentry.httpIntegration({ maxIncomingRequestBodySize: "none", disableIncomingRequestSpans: true })],
+  // Segunda barreira, em erros E transações: corpo, cookies e credenciais nunca saem do servidor.
   beforeSend: (event) => scrubSensitiveRequestData(event),
+  beforeSendTransaction: (event) => scrubSensitiveRequestData(event),
 });
