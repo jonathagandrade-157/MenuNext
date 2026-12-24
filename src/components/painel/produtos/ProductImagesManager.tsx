@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { ErrorState } from "@/components/ui/States";
+import { shrinkImage } from "@/lib/storage/shrinkImage";
 import {
   addProductImageAction,
   moveProductImageAction,
@@ -35,7 +36,8 @@ export function ProductImagesManager({ productId, images }: { productId: string;
     setError(null);
     setPendingId("new");
     startTransition(async () => {
-      const result = await addProductImageAction(productId, file);
+      const small = await shrinkImage(file);
+      const result = small.ok ? await addProductImageAction(productId, small.file) : small;
       setPendingId(null);
       if (!result.ok) setError(result.error ?? "Não foi possível adicionar a imagem.");
       if (fileInputRef.current) fileInputRef.current.value = "";
