@@ -11,7 +11,7 @@ import {
   validateChangeFor,
   validateCheckoutObservation,
   validateCustomerName,
-  validateCustomerPhone,
+  toNationalPhone, validateCustomerPhone,
   validateDeliveryAddress,
 } from "./checkout";
 import type { BagItem } from "./bag";
@@ -248,5 +248,23 @@ describe("JON-231: recusas de modalidade dizem como resolver", () => {
   it("manda atualizar a página para ver as opções da loja", () => {
     expect(friendlyOrderError("delivery_not_available")).toBe("Esta loja não oferece entrega no momento. Atualize a página para ver as opções.");
     expect(friendlyOrderError("pickup_not_available")).toBe("Esta loja não oferece retirada no momento. Atualize a página para ver as opções.");
+  });
+});
+
+describe("toNationalPhone — o preenchimento automático traz o +55", () => {
+  it.each([
+    ["+5511912345678", "11912345678"],
+    ["+55 (11) 91234-5678", "(11) 91234-5678"],
+    ["55 11 3234-5678", "11 3234-5678"],
+  ])("tira o código do país de %s", (raw, national) => {
+    expect(toNationalPhone(raw)).toBe(national);
+    expect(validateCustomerPhone(toNationalPhone(raw))).toEqual({ ok: true });
+  });
+  it.each(["", "(11) 91234-5678", "55 99123-4567", "(55) 3222-1234", "+55 11 9"])("não mexe em %j (DDD 55 ou número incompleto)", (raw) => {
+    expect(toNationalPhone(raw)).toBe(raw);
+  });
+  it("digitando o +55 tecla a tecla chega no mesmo número", () => {
+    const typed = [..."+5511912345678"].reduce((value, key) => toNationalPhone(value + key), "");
+    expect(typed).toBe("11912345678");
   });
 });

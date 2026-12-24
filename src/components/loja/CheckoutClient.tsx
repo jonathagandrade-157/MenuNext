@@ -21,7 +21,7 @@ import {
   validateChangeFor,
   validateCheckoutObservation,
   validateCustomerName,
-  validateCustomerPhone,
+  validateCustomerPhone, toNationalPhone,
   validateDeliveryAddress,
   validateMinimumOrder,
   fulfillmentOptions,
@@ -517,7 +517,7 @@ export function CheckoutClient({
               id="customerPhone"
               autoComplete="tel"
               value={customerPhone}
-              onChange={(e) => setCustomerPhone(e.target.value)}
+              onChange={(e) => setCustomerPhone(toNationalPhone(e.target.value))}
               placeholder="(11) 91234-5678"
               inputMode="tel"
               className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"

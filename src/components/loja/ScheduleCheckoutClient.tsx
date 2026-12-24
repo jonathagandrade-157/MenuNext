@@ -14,7 +14,7 @@ import {
   buildOrderItemsPayload,
   validateCheckoutObservation,
   validateCustomerName,
-  validateCustomerPhone,
+  validateCustomerPhone, toNationalPhone,
   type PaymentMethod,
 } from "@/lib/checkout";
 import type { SlotDay } from "@/lib/scheduling";
@@ -178,7 +178,7 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
           <label className="block text-label-md text-graphite" htmlFor="schedulePhone">
             WhatsApp/telefone
           </label>
-          <input id="schedulePhone" autoComplete="tel" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder="(11) 91234-5678" className={FIELD} />
+          <input id="schedulePhone" autoComplete="tel" value={phone} inputMode="tel" onChange={(e) => setPhone(toNationalPhone(e.target.value))} placeholder="(11) 91234-5678" className={FIELD} />
           <label className="block text-label-md text-graphite" htmlFor="scheduleObservation">
             Observações
           </label>

@@ -30,7 +30,7 @@ const EXPECTED = {
 };
 const PROFILE = [
   { name: "NAME_FULL", value: "Pessoa Sintetica" },
-  { name: "PHONE_HOME_WHOLE_NUMBER", value: "11912345678" },
+  { name: "PHONE_HOME_WHOLE_NUMBER", value: "+5511912345678" }, // como o aparelho costuma guardar
   { name: "ADDRESS_HOME_ZIP", value: "01001000" },
   { name: "ADDRESS_HOME_LINE1", value: "Rua do Celular" },
   { name: "ADDRESS_HOME_LINE2", value: "Sala 2" },
@@ -92,13 +92,23 @@ const PROFILE = [
   await cdp.send("Autofill.trigger", { fieldId: node.backendNodeId, address: { fields: PROFILE } });
   await page.waitForTimeout(3000);
   const values = await page.evaluate((ids) => Object.fromEntries(ids.map((id) => [id, document.getElementById(id)?.value])), Object.keys(EXPECTED));
-  ok("autofill: preenche CEP, nome e telefone", values.zip === "01001-000" && values.customerName === "Pessoa Sintetica" && /11 ?9/.test(values.customerPhone.replace(/\D/g, " ").replace(/ /g, "")) , JSON.stringify(values));
+  ok("autofill: preenche CEP, nome e telefone", values.zip === "01001-000" && values.customerName === "Pessoa Sintetica" && values.customerPhone !== "", JSON.stringify(values));
+  ok("autofill: telefone guardado com +55 fica só com DDD e número", values.customerPhone === "11912345678", values.customerPhone);
   ok("autofill: o CEP preenchido dispara a busca do endereço", lookups >= 1 && /Endereço encontrado/.test(await page.locator("body").innerText()), `${lookups} busca(s)`);
   ok("autofill: busca sem rua e sem bairro não apaga o que o celular preencheu", values.street === "Rua do Celular" && values.neighborhood === "Bairro do Celular", JSON.stringify(values));
   ok("autofill: a referência fica para a pessoa", values.reference === "", JSON.stringify(values));
   // O Chromium ignora autocomplete="off" em endereço: o número salvo no aparelho pode vir junto.
   console.log("nota  ", `autofill: o navegador preencheu o número com "${values.number}"`);
 
+  // o pedido preenchido pelo aparelho vai até o fim
+  const orders = () => Number(sql(`select count(*) from public.orders where restaurant_id = ${STORE} and customer_name = 'Pessoa Sintetica' and customer_phone = '11912345678'`));
+  const ordersBefore = orders();
+  if (!values.number) await page.locator("#number").fill("10");
+  await page.getByRole("button", { name: /(Finalizar|Confirmar) pedido/ }).click();
+  await page.waitForTimeout(6000);
+  ok("autofill: o pedido é enviado", orders() === ordersBefore + 1 && /\/pedido\//.test(page.url()), `${orders() - ordersBefore} pedido(s): ${(await page.locator("body").innerText()).slice(-200)}`);
+
+  await add(); // o pedido enviado esvaziou a sacola
   await go("/agendar");
   const scheduled = await attributes(["scheduleName", "schedulePhone"]);
   ok("agendado: nome e telefone", scheduled.scheduleName === "name" && scheduled.schedulePhone === "tel", JSON.stringify(scheduled));
