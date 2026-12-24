@@ -125,6 +125,13 @@ describe("computePaymentSplit", () => {
     expect(result.cash).toEqual({ count: 1, revenue: 30 });
     expect(result.card).toEqual({ count: 0, revenue: 0 });
   });
+
+  it("pedido com tipo ou pagamento desconhecido não derruba o painel (JON-131)", () => {
+    const novo = makeOrder({ fulfillment_type: "locker" as never, payment_method: "voucher" as never, total: 99 });
+    const orders = [novo, makeOrder({ payment_method: "pix", total: 50 })];
+    expect(computePaymentSplit(orders).pix).toEqual({ count: 1, revenue: 50 });
+    expect(computeChannelSplit(orders).delivery).toEqual({ count: 1, revenue: 50 });
+  });
 });
 
 describe("computeDeliveryToday", () => {
