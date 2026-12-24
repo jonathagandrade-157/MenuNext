@@ -38,6 +38,15 @@ function getPartsInTimeZone(date: Date, timeZone: string): DateParts {
   };
 }
 
+/** Relógio civil de `date` em `timeZone`: dia da semana (0 = domingo .. 6 = sábado, mesma convenção de
+ * `business_hours.day_of_week`) e segundos desde a meia-noite local. Não depende do TZ do processo Node.
+ * Lança RangeError se `timeZone` não for um identificador IANA válido. */
+export function getLocalClock(date: Date, timeZone: string): { dayOfWeek: number; secondsOfDay: number } {
+  const parts = getPartsInTimeZone(date, timeZone);
+  const dayOfWeek = new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
+  return { dayOfWeek, secondsOfDay: parts.hour * 3600 + parts.minute * 60 + parts.second };
+}
+
 /** Deslocamento (minutos) de `timeZone` em relação a UTC no instante `date`. */
 function getTimeZoneOffsetMinutes(date: Date, timeZone: string): number {
   const parts = getPartsInTimeZone(date, timeZone);

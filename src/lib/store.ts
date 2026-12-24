@@ -9,6 +9,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DEFAULT_STORE_TIME_ZONE, isWithinBusinessHours, type OpeningPeriod } from "@/lib/storeHours";
 import type {
   Addon,
   AddonGroup,
@@ -301,38 +302,26 @@ export type StoreOpenState =
   | { status: "paused" }
   | { status: "closed_permanently" };
 
-function timeToMinutes(time: string): number {
-  const [h, m] = time.split(":").map(Number);
-  return h * 60 + m;
-}
-
 /**
  * Combina restaurants.status (mecanismo real já existente) com
- * business_hours do dia atual — nunca um "Aberto" fixo no código. `status`
- * "paused"/"closed" sempre vencem (a loja não deve parecer aberta só porque
- * bateu o horário); só quando "active" é que o horário do dia decide.
- * Um dia pode ter múltiplos períodos (área "Horários" do redesign, ex.:
- * almoço/jantar) — aberto se o horário atual cair em QUALQUER um deles.
- * Suporta período que passa da meia-noite (ex.: 18:00–02:00).
+ * business_hours — nunca um "Aberto" fixo no código. `status`
+ * "paused"/"closed"/"draft" sempre vencem (a loja não deve parecer aberta só porque
+ * bateu o horário); só quando "active" é que o horário decide.
+ *
+ * O horário é avaliado por `isWithinBusinessHours` (src/lib/storeHours.ts), no fuso da loja
+ * (America/Sao_Paulo enquanto não houver fuso por loja) e nunca no fuso do servidor: vários períodos
+ * por dia, período que atravessa a meia-noite (vale o do dia anterior depois da 00:00), 24 horas,
+ * dados inválidos (ignorados, falha fechada). Vitrine, produto, sacola e checkout usam esta função.
  */
 export function computeStoreOpenState(
   status: RestaurantStatus,
-  businessHours: BusinessHour[],
-  now: Date = new Date()
+  businessHours: readonly OpeningPeriod[],
+  now: Date = new Date(),
+  timeZone: string = DEFAULT_STORE_TIME_ZONE
 ): StoreOpenState {
   if (status === "paused") return { status: "paused" };
   if (status === "closed" || status === "draft") return { status: "closed_permanently" };
-
-  const todayPeriods = businessHours.filter((h) => h.day_of_week === now.getDay());
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
-  const isWithinAnyPeriod = todayPeriods.some((period) => {
-    const opens = timeToMinutes(period.opens_at);
-    const closes = timeToMinutes(period.closes_at);
-    return closes > opens ? nowMinutes >= opens && nowMinutes < closes : nowMinutes >= opens || nowMinutes < closes;
-  });
-
-  return isWithinAnyPeriod ? { status: "open" } : { status: "closed_hours" };
+  return isWithinBusinessHours(businessHours, now, timeZone) ? { status: "open" } : { status: "closed_hours" };
 }
 
 export function formatCurrencyBRL(value: number): string {

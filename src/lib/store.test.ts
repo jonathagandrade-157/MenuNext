@@ -12,9 +12,16 @@ function hour(overrides: Partial<BusinessHour> & { day_of_week: number }): Busin
   };
 }
 
-// Uma quarta-feira (day_of_week = 3) fixa, para controlar o "now" nos testes.
+// Instantes fixos em horário de Brasília (UTC-3, sem horário de verão), independentes do TZ do processo.
+// 2026-09-09 é uma quarta-feira (day_of_week = 3); 2026-09-10, quinta (4).
+function brasilia(day: number, hours: number, minutes = 0): Date {
+  return new Date(Date.UTC(2026, 8, day, hours + 3, minutes));
+}
 function wednesdayAt(hours: number, minutes = 0): Date {
-  return new Date(2026, 8, 9, hours, minutes); // 2026-09-09 é uma quarta-feira
+  return brasilia(9, hours, minutes);
+}
+function thursdayAt(hours: number, minutes = 0): Date {
+  return brasilia(10, hours, minutes);
 }
 
 describe("computeStoreOpenState — TESTE 12 (loja fechada) e estados básicos", () => {
@@ -71,8 +78,17 @@ describe("computeStoreOpenState — TESTE 12 (loja fechada) e estados básicos",
   });
 
   it("horário que passa da meia-noite: aberto depois da meia-noite (já no dia seguinte)", () => {
+    // O período de quarta 18:00–02:00 termina na QUINTA às 02:00.
     const hours = [hour({ day_of_week: 3, opens_at: "18:00", closes_at: "02:00" })];
-    expect(computeStoreOpenState("active", hours, wednesdayAt(1))).toEqual<StoreOpenState>({ status: "open" });
+    expect(computeStoreOpenState("active", hours, thursdayAt(1))).toEqual<StoreOpenState>({ status: "open" });
+  });
+
+  it("horário que passa da meia-noite: a madrugada do próprio dia NÃO pertence ao período que começa à noite (F11)", () => {
+    // Antes da correção, quarta 01:00 era considerada aberta pelo período de quarta 18:00–02:00.
+    const hours = [hour({ day_of_week: 3, opens_at: "18:00", closes_at: "02:00" })];
+    expect(computeStoreOpenState("active", hours, wednesdayAt(1))).toEqual<StoreOpenState>({
+      status: "closed_hours",
+    });
   });
 
   it("horário que passa da meia-noite: fechado fora da janela", () => {
