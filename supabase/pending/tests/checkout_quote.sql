@@ -1,0 +1,199 @@
+-- MenuNext — TOTAL-CHECKOUT: cotação da tela = pedido gravado (pendente 20261226000000).
+--
+-- ATENÇÃO — RODE SÓ EM BANCO ISOLADO. Tudo numa transação que SEMPRE termina com `raise exception`.
+-- Resultado: "RESULTADO: OK | N verificacoes" ou "FALHOU".
+
+-- Telefone sintético diferente a cada pedido (o freio de pedidos repetidos vale aqui também).
+create function pg_temp.fone() returns text language sql volatile as
+  $f$ select '119' || lpad(floor(random() * 100000000)::bigint::text, 8, '0') $f$;
+
+do $$
+declare
+  u_owner uuid := gen_random_uuid();
+  r_a uuid; r_k uuid; cat_a uuid; cat_k uuid; prod_a uuid; prod_k uuid; grp uuid; add_a uuid; o1 uuid;
+  rec record; q record; s record; n bigint; i int := 0;
+  token text := gen_random_uuid()::text;
+  items jsonb; one jsonb; two jsonb; with_addon jsonb; one_k jsonb; base jsonb;
+  fails text[] := '{}'; total int := 0;
+begin
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (u_owner, 'owner@cq.test', jsonb_build_object('name','Dona Q','phone','11999995522','document','98765432100'));
+  update public.profiles set trial_ends_at = now() + interval '30 days' where user_id = u_owner;
+  insert into public.restaurants (name, slug) values ('Cotacao A', 'cq-loja-a') returning id into r_a;
+  insert into public.restaurants (name, slug) values ('Cotacao KM', 'cq-loja-km') returning id into r_k;
+  insert into public.restaurant_members (restaurant_id, user_id, role) values (r_a, u_owner, 'OWNER'), (r_k, u_owner, 'OWNER');
+  update public.restaurants set onboarding_completed = true, status = 'active', service_delivery = true,
+         service_pickup = true, delivery_fee = 5, minimum_order_value = 20, free_delivery_threshold = 45
+   where id = r_a;
+  update public.restaurants set onboarding_completed = true, status = 'active', service_delivery = true,
+         delivery_fee = 2.5, delivery_fee_method = 'per_km', delivery_radius_km = 10
+   where id = r_k;
+  insert into public.business_hours (restaurant_id, day_of_week, opens_at, closes_at, period_order)
+    select r, d, '00:00', '00:00', 1 from unnest(array[r_a, r_k]) r, generate_series(0, 6) d;
+  insert into public.categories (restaurant_id, name, display_order) values (r_a, 'cat', 1) returning id into cat_a;
+  insert into public.categories (restaurant_id, name, display_order) values (r_k, 'cat', 1) returning id into cat_k;
+  insert into public.products (restaurant_id, name, price, category_id, display_order)
+    values (r_a, 'prato', 25, cat_a, 1) returning id into prod_a;
+  insert into public.products (restaurant_id, name, price, category_id, display_order)
+    values (r_k, 'prato', 25, cat_k, 1) returning id into prod_k;
+  insert into public.addon_groups (restaurant_id, name, min_selections, max_selections, display_order)
+    values (r_a, 'extras', 0, 3, 1) returning id into grp;
+  insert into public.addons (restaurant_id, addon_group_id, name, price, display_order)
+    values (r_a, grp, 'queijo', 3.5, 1) returning id into add_a;
+  insert into public.product_addon_groups (restaurant_id, product_id, addon_group_id, display_order) values (r_a, prod_a, grp, 1);
+  insert into public.delivery_zones (restaurant_id, neighborhood, delivery_fee, minimum_order_value, is_active) values
+    (r_a, 'Bairro Caro', 12, null, true), (r_a, 'Bairro Mínimo', 8, 40, true), (r_a, 'Desligado', 99, 99, false);
+  insert into public.coupons (restaurant_id, code, discount_type, discount_value) values (r_a, 'DEZ', 'percent', 10);
+  one := jsonb_build_array(jsonb_build_object('product_id', prod_a, 'quantity', 1));
+  two := jsonb_build_array(jsonb_build_object('product_id', prod_a, 'quantity', 2));
+  with_addon := jsonb_build_array(jsonb_build_object('product_id', prod_a, 'quantity', 2, 'addon_ids', jsonb_build_array(add_a)));
+  one_k := jsonb_build_array(jsonb_build_object('product_id', prod_k, 'quantity', 1));
+
+  -- ---------- cotação = pedido gravado, caso a caso ----------
+  for s in
+    select * from (values
+      ('bairro com taxa',          'cq-loja-a',  'delivery', one, 'Bairro Caro',       null::numeric, null::text, 37.00::numeric),
+      ('maiusculas e espacos',     'cq-loja-a',  'delivery', one, '  BAIRRO CARO ',    null, null, 37.00),
+      ('acento igual',             'cq-loja-a',  'delivery', two, 'bairro mínimo',     null, null, 50.00),
+      ('sem acento nao casa',      'cq-loja-a',  'delivery', one, 'Bairro Minimo',     null, null, 30.00),
+      ('zona desligada',           'cq-loja-a',  'delivery', one, 'Desligado',         null, null, 30.00),
+      ('frete gratis',             'cq-loja-a',  'delivery', two, 'Centro',            null, null, 50.00),
+      ('taxa de bairro + gratis',  'cq-loja-a',  'delivery', two, 'Bairro Caro',       null, null, 50.00),
+      ('sem zona',                 'cq-loja-a',  'delivery', one, 'Centro',            null, null, 30.00),
+      ('cupom + frete gratis',     'cq-loja-a',  'delivery', two, 'Centro',            null, 'DEZ', 45.00),
+      ('cupom + taxa',             'cq-loja-a',  'delivery', one, 'Bairro Caro',       null, 'dez', 34.50),
+      ('adicionais',               'cq-loja-a',  'delivery', with_addon, 'Centro',     null, null, 57.00),
+      ('retirada',                 'cq-loja-a',  'pickup',   one, 'Bairro Caro',       null, 'DEZ', 22.50),
+      ('por km',                   'cq-loja-km', 'delivery', one_k, 'Centro',          3.333, null, 33.33)
+    ) v(name, slug, mode, items, neighborhood, km, coupon, expected)
+  loop
+    i := i + 1; total := total + 1;
+    select * into q from public.quote_checkout(s.slug, s.mode, s.items, s.neighborhood, s.km, s.coupon);
+    select public_id into o1 from public.create_order(s.slug, 'Ana', pg_temp.fone(), s.mode, 'pix', s.items, 'cq-' || i,
+      '01001000', 'Rua Um', '1', null, s.neighborhood, 'Cidade', 'SP', null, null, null, s.km, s.coupon);
+    select * into rec from public.orders where public_id = o1;
+    if rec.total <> s.expected or q.total <> rec.total or q.delivery_fee <> rec.delivery_fee
+       or q.subtotal <> rec.subtotal or q.discount_amount <> rec.discount_amount then
+      fails := fails || format('%s: cotacao %s/%s, gravado %s/%s, esperado %s', s.name, q.delivery_fee, q.total,
+        rec.delivery_fee, rec.total, s.expected);
+    end if;
+  end loop;
+
+  total := total + 1;  -- mínimo do bairro aparece na cotação e vale no pedido
+  select * into q from public.quote_checkout('cq-loja-a', 'delivery', one, 'Bairro Mínimo');
+  if q.minimum_order_value <> 40 or q.item_subtotals <> array[25]::numeric[] then fails := fails || format('minimo do bairro: %s', q); end if;
+  total := total + 1;
+  begin
+    perform public.create_order('cq-loja-a', 'Ana', pg_temp.fone(), 'delivery', 'pix', one, 'cq-min',
+      '01001000', 'Rua Um', '1', null, 'Bairro Mínimo', 'Cidade', 'SP');
+    fails := fails || 'aceitou abaixo do minimo do bairro'::text;
+  exception when others then
+    if sqlerrm <> 'below_minimum_order' then fails := fails || format('minimo: %s', sqlerrm); end if;
+  end;
+
+  total := total + 1;  -- loja com zonas e sem bairro digitado: taxa fica pendente, nunca um valor chutado
+  select * into q from public.quote_checkout('cq-loja-a', 'delivery', one);
+  if q.delivery_fee is not null or q.total <> 25 then fails := fails || format('taxa sem bairro: %s', q); end if;
+  total := total + 1;  -- por km sem distância / fora do raio: mesmos erros do pedido
+  begin
+    perform public.quote_checkout('cq-loja-km', 'delivery', one_k, 'Centro');
+    fails := fails || 'por km sem distancia'::text;
+  exception when others then
+    if sqlerrm <> 'invalid_distance' then fails := fails || format('distancia: %s', sqlerrm); end if;
+  end;
+  total := total + 1;
+  begin
+    perform public.quote_checkout('cq-loja-km', 'delivery', one_k, 'Centro', 11);
+    fails := fails || 'fora do raio'::text;
+  exception when others then
+    if sqlerrm <> 'address_out_of_range' then fails := fails || format('raio: %s', sqlerrm); end if;
+  end;
+
+  -- ---------- promoção maior que o cupom ----------
+  total := total + 1;
+  insert into public.promotions (restaurant_id, name, discount_type, discount_value) values (r_a, 'Semana', 'percent', 20);
+  select * into q from public.quote_checkout('cq-loja-a', 'delivery', one, 'Centro', null, 'DEZ');
+  select public_id into o1 from public.create_order('cq-loja-a', 'Ana', pg_temp.fone(), 'delivery', 'pix', one, 'cq-promo',
+    '01001000', 'Rua Um', '1', null, 'Centro', 'Cidade', 'SP', null, null, null, null, 'DEZ');
+  select * into rec from public.orders where public_id = o1;
+  if q.total <> 25 or q.total <> rec.total or q.promotion_name is distinct from 'Semana' then
+    fails := fails || format('promocao: cotacao %s, gravado %s', q.total, rec.total);
+  end if;
+  delete from public.promotions where restaurant_id = r_a;
+
+  -- ---------- fidelidade ----------
+  total := total + 1;
+  insert into public.loyalty_settings (restaurant_id, enabled, orders_required, reward_value, min_order_value)
+    values (r_a, true, 2, 10, 0);
+  for i in 1..2 loop
+    select public_id into o1 from public.create_loyalty_order(token, false, 'cq-loja-a', 'Ana', pg_temp.fone(), 'pickup',
+      'pix', one, 'cq-selo-' || i);
+    update public.orders set status = 'picked_up' where public_id = o1;
+  end loop;
+  select * into q from public.quote_checkout('cq-loja-a', 'pickup', one, null, null, null, token, true);
+  select * into rec from public.create_checkout_order(q.total, jsonb_build_object(
+    'p_slug', 'cq-loja-a', 'p_customer_name', 'Ana', 'p_customer_phone', pg_temp.fone(), 'p_fulfillment_type', 'pickup',
+    'p_payment_method', 'pix', 'p_items', one, 'p_idempotency_key', 'cq-premio'), token, true);
+  if q.loyalty_discount <> 10 or q.total <> 15 or rec.total <> 15 or rec.differs then
+    fails := fails || format('fidelidade: cotacao %s/%s, gravado %s', q.loyalty_discount, q.total, rec.total);
+  end if;
+  delete from public.loyalty_settings where restaurant_id = r_a;
+
+  -- ---------- o total visto pelo cliente ----------
+  base := jsonb_build_object('p_slug', 'cq-loja-a', 'p_customer_name', 'Bia', 'p_customer_phone', pg_temp.fone(),
+    'p_fulfillment_type', 'delivery', 'p_payment_method', 'pix', 'p_items', one, 'p_idempotency_key', 'cq-visto',
+    'p_delivery_zip', '01001000', 'p_delivery_street', ' Rua Dois ', 'p_delivery_number', '2',
+    'p_delivery_neighborhood', 'Centro', 'p_delivery_city', 'Cidade', 'p_delivery_state', 'SP');
+  select count(*) into n from public.orders where restaurant_id = r_a;
+  i := n;
+  total := total + 1;  -- preço mudou depois da cotação: nada gravado
+  update public.products set price = 27 where id = prod_a;
+  begin
+    perform public.create_checkout_order(30, base);
+    fails := fails || 'gravou total diferente do visto'::text;
+  exception when others then
+    if sqlerrm <> 'total_changed' then fails := fails || format('total mudou: %s', sqlerrm); end if;
+  end;
+  select count(*) into n from public.orders where restaurant_id = r_a;
+  if n <> i then fails := fails || 'ficou pedido apos total_changed'::text; end if;
+  total := total + 1;  -- confirmando o novo total, grava; repetir o mesmo envio não duplica nem acusa diferença
+  select * into rec from public.create_checkout_order(32, base);
+  o1 := rec.public_id;
+  if rec.total <> 32 or rec.differs then fails := fails || format('confirmado: %s', rec); end if;
+  total := total + 1;
+  select * into rec from public.create_checkout_order(32, base);
+  select count(*) into n from public.orders where restaurant_id = r_a;
+  if rec.public_id <> o1 or rec.differs or n <> i + 1 then fails := fails || format('repeticao: %s %s', rec.differs, n); end if;
+  total := total + 1;  -- mesma chave, agora para retirada: devolve o de entrega e avisa
+  select * into rec from public.create_checkout_order(27, base || '{"p_fulfillment_type": "pickup"}');
+  if rec.public_id <> o1 or rec.fulfillment_type <> 'delivery' or not rec.differs then
+    fails := fails || format('troca para retirada: %s', rec);
+  end if;
+  total := total + 1;  -- mesma chave, outro endereço
+  select * into rec from public.create_checkout_order(32, base || '{"p_delivery_number": "99"}');
+  if rec.public_id <> o1 or not rec.differs then fails := fails || format('troca de endereco: %s', rec); end if;
+  total := total + 1;  -- o total esperado não vaza para outro pedido da mesma transação
+  perform public.create_order('cq-loja-a', 'Ana', pg_temp.fone(), 'pickup', 'pix', one, 'cq-depois');
+
+  -- ---------- permissões e só leitura ----------
+  total := total + 1;
+  if exists (
+    select 1 from unnest(array[
+      'public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean)',
+      'public.create_checkout_order(numeric, jsonb, text, boolean)',
+      'public._delivery_charge(uuid, text, numeric, numeric)']) f, unnest(array['anon', 'authenticated']) who
+    where has_function_privilege(who, f, 'EXECUTE')
+  ) or not has_function_privilege('service_role', 'public.quote_checkout(text, text, jsonb, text, numeric, text, text, boolean)', 'EXECUTE')
+  then
+    fails := fails || 'permissoes'::text;
+  end if;
+  total := total + 1;  -- STABLE: o Postgres recusa escrita dentro dela
+  select count(*) into n from pg_proc where pronamespace = 'public'::regnamespace
+    and proname in ('quote_checkout', '_delivery_charge') and provolatile = 's';
+  if n <> 2 then fails := fails || 'cotacao nao e somente leitura'::text; end if;
+
+  if cardinality(fails) > 0 then
+    raise exception 'FALHOU (% de %): %', cardinality(fails), total, array_to_string(fails, ' | ');
+  end if;
+  raise exception 'RESULTADO: OK | % verificacoes', total;
+end $$;
