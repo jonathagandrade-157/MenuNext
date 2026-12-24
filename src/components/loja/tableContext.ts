@@ -6,9 +6,9 @@ import { parseTableContext, type TableContext } from "@/lib/tables";
 const key = (slug: string) => `menunext-mesa-${slug}`;
 const CHANGED = "menunext-mesa";
 
-export function saveTableContext(slug: string, code: string, label: string): void {
+export function saveTableContext(slug: string, code: string, label: string, kiosk = false): void {
   try {
-    window.localStorage.setItem(key(slug), JSON.stringify({ code, label, at: Date.now() }));
+    window.localStorage.setItem(key(slug), JSON.stringify({ code, label, at: Date.now(), ...(kiosk ? { kiosk } : {}) }));
   } catch {
     // sem armazenamento (modo privado): o cliente segue pelo pedido normal
   }

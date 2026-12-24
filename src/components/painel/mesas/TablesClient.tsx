@@ -9,6 +9,7 @@ import {
   createTableAction,
   newTableCodeAction,
   setTableActiveAction,
+  setTableKioskAction,
   type TableActionResult,
 } from "@/lib/actions/tables";
 import { PAYMENT_METHOD_LABELS } from "@/lib/checkout";
@@ -22,8 +23,11 @@ export type PanelTable = {
   label: string;
   code: string;
   isActive: boolean;
-  bill: { id: string; orders: BillOrder[] } | null;
+  isKiosk: boolean;
+  bills: OpenBillData[];
 };
+
+export type OpenBillData = { id: string; customer: string | null; orders: BillOrder[] };
 
 const METHODS = ["pix", "cash", "card"] as const;
 const METHOD_LABEL = { pix: PAYMENT_METHOD_LABELS.pix, cash: PAYMENT_METHOD_LABELS.cash, card: "Cartão" };
@@ -71,7 +75,7 @@ export function TablesClient({ slug, storeName, isOwner, tables }: { slug: strin
     });
   }
 
-  const open = tables.filter((t) => t.bill);
+  const open = tables.flatMap((table) => table.bills.map((bill) => ({ table, bill })));
 
   return (
     <div className="space-y-6 p-4">
@@ -90,12 +94,13 @@ export function TablesClient({ slug, storeName, isOwner, tables }: { slug: strin
         <h2 className="text-body-lg font-bold text-graphite">Contas abertas</h2>
         {open.length === 0 && <p className="text-body-md text-text-muted">Nenhuma mesa com conta aberta.</p>}
         <div className="grid gap-3 lg:grid-cols-2">
-          {open.map((table) => (
+          {open.map(({ table, bill }) => (
             <OpenBill
-              key={table.id}
-              table={table}
+              key={bill.id}
+              title={bill.customer ? `${table.label} · ${bill.customer}` : `Mesa ${table.label}`}
+              bill={bill}
               pending={pending}
-              onClose={(method) => run(() => closeTableBillAction(table.bill!.id, method))}
+              onClose={(method) => run(() => closeTableBillAction(bill.id, method))}
             />
           ))}
         </div>
@@ -142,6 +147,11 @@ export function TablesClient({ slug, storeName, isOwner, tables }: { slug: strin
                 >
                   Imprimir QR
                 </Button>
+                {table.isKiosk && (
+                  <a href={`/loja/${slug}/totem/${table.code}`} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-lg px-2 text-body-sm font-bold text-primary underline">
+                    Abrir como totem
+                  </a>
+                )}
                 <a
                   href={`/loja/${slug}/mesa/${table.code}`}
                   target="_blank"
@@ -163,6 +173,9 @@ export function TablesClient({ slug, storeName, isOwner, tables }: { slug: strin
                     >
                       Trocar QR
                     </Button>
+                    <Button type="button" size="sm" variant="secondary" disabled={pending} aria-pressed={table.isKiosk} onClick={() => run(() => setTableKioskAction(table.id, !table.isKiosk))}>
+                      {table.isKiosk ? "Desligar totem" : "Usar como totem"}
+                    </Button>
                     <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={() => run(() => setTableActiveAction(table.id, !table.isActive))}>
                       {table.isActive ? "Desativar" : "Ativar"}
                     </Button>
@@ -177,8 +190,8 @@ export function TablesClient({ slug, storeName, isOwner, tables }: { slug: strin
   );
 }
 
-function OpenBill({ table, pending, onClose }: { table: PanelTable; pending: boolean; onClose: (method: (typeof METHODS)[number] | null) => void }) {
-  const orders = table.bill!.orders;
+function OpenBill({ title, bill, pending, onClose }: { title: string; bill: OpenBillData; pending: boolean; onClose: (method: (typeof METHODS)[number] | null) => void }) {
+  const orders = bill.orders;
   const { total, openOrders } = summarizeBill(orders);
   const [method, setMethod] = useState<(typeof METHODS)[number] | null>(null);
   const nothingToCharge = orders.every((o) => o.status === "cancelled");
@@ -186,7 +199,7 @@ function OpenBill({ table, pending, onClose }: { table: PanelTable; pending: boo
   return (
     <Card className="space-y-3 p-4">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-headline-sm text-graphite">Mesa {table.label}</h3>
+        <h3 className="text-headline-sm text-graphite">{title}</h3>
         <span className="text-headline-sm text-primary">{formatCurrencyBRL(total)}</span>
       </div>
       <ul className="space-y-1 text-body-sm text-text-muted">

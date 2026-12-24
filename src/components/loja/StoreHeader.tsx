@@ -97,7 +97,7 @@ export function StoreHeader({
         </div>
 
         {info.length > 0 && (
-          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-3 lg:grid-cols-4">
+          <div data-delivery-info className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-3 lg:grid-cols-4">
             {info.map(({ label, value, icon: Icon, tint }) => (
               <div key={label} className="flex items-center gap-2.5 rounded-xl border border-border bg-surface p-2.5">
                 <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tint}`}>

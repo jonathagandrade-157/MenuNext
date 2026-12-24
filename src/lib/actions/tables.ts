@@ -26,6 +26,13 @@ export async function setTableActiveAction(tableId: string, active: boolean): Pr
   return done(error);
 }
 
+/** Marca ou desmarca o ponto como totem de autoatendimento (JON-213). */
+export async function setTableKioskAction(tableId: string, enabled: boolean): Promise<TableActionResult> {
+  const { supabase } = await requireOwnerAction();
+  const { error } = await supabase.rpc("table_set_kiosk", { p_table_id: tableId, p_enabled: enabled === true });
+  return done(error);
+}
+
 /** Gera outro código: os QRs impressos antes deixam de valer. */
 export async function newTableCodeAction(tableId: string): Promise<TableActionResult> {
   const { supabase } = await requireOwnerAction();
