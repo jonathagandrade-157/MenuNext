@@ -21,6 +21,7 @@ export function StoreHeader({
   deliveryRadiusKm,
   estimatedDeliveryMinMinutes,
   estimatedDeliveryMaxMinutes,
+  busyKitchen = false,
   servicePickup,
   minimumOrderValue,
 }: {
@@ -34,6 +35,8 @@ export function StoreHeader({
   deliveryRadiusKm: number | null;
   estimatedDeliveryMinMinutes: number | null;
   estimatedDeliveryMaxMinutes: number | null;
+  /** Há acréscimo de pico ativo: os minutos recebidos já o incluem. */
+  busyKitchen?: boolean;
   servicePickup: boolean;
   minimumOrderValue: number | null;
 }) {
@@ -42,7 +45,7 @@ export function StoreHeader({
   // Só informações que a loja de fato configurou — nada de valor inventado.
   const info: { label: string; value: string; icon: typeof Clock; tint: string }[] = [];
   if (hasEstimate) {
-    info.push({ label: "Tempo estimado", value: `${estimatedDeliveryMinMinutes}–${estimatedDeliveryMaxMinutes} min`, icon: Clock, tint: "bg-primary/10 text-primary" });
+    info.push({ label: busyKitchen ? "Tempo estimado (movimento alto)" : "Tempo estimado", value: `${estimatedDeliveryMinMinutes}–${estimatedDeliveryMaxMinutes} min`, icon: Clock, tint: "bg-primary/10 text-primary" });
   }
   if (serviceDelivery) {
     info.push({

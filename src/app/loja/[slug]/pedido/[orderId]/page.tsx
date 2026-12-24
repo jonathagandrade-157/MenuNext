@@ -9,6 +9,8 @@ import { CopyButton } from "@/components/loja/CopyButton";
 import { OrderStatusBadgeLive } from "@/components/loja/OrderStatusBadge";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { discountLabel } from "@/lib/promotions";
+import { promisedUntil } from "@/lib/deliveryDelay";
+import { getPublicOrderPromise } from "@/lib/deliveryDelayPublic";
 
 const FULFILLMENT_LABEL: Record<string, string> = { delivery: "Entrega", pickup: "Retirada", counter: "Balcão" };
 
@@ -38,6 +40,8 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
     );
   }
 
+  const promise = await getPublicOrderPromise(slug, orderId);
+
   return (
     <div className="pb-10">
       <div className="flex flex-col items-center gap-2 bg-emerald/10 px-3.5 py-8 text-center md:py-10">
@@ -53,6 +57,16 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
           <span className="text-headline-md text-primary">#{order.order_number}</span>
         </p>
         <OrderStatusBadgeLive publicId={order.public_id} initialStatus={order.status as OrderStatus} />
+        {promise && !["cancelled", "delivered", "picked_up"].includes(order.status) && (
+          <p className="text-body-md text-graphite">
+            Prazo prometido:{" "}
+            <strong>
+              {promise.min !== null ? `${promise.min}–` : "até "}
+              {promise.max} min
+            </strong>{" "}
+            (até {promisedUntil(promise.createdAt, promise.max)})
+          </p>
+        )}
       </div>
 
       <div className="mx-auto grid max-w-5xl items-start gap-4 px-3.5 py-4 lg:grid-cols-2 lg:px-6">

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getAuthedUser, getMyRestaurant } from "@/lib/tenant";
 import { getActiveOrdersForKanban, getDashboardOrderMetrics, KDS_COLUMNS } from "@/lib/orders";
 import { KanbanBoard } from "@/components/painel/pedidos/KanbanBoard";
+import { DelayShortcut } from "@/components/painel/pedidos/DelayShortcut";
 import { SoldOutShortcut } from "@/components/painel/pedidos/SoldOutShortcut";
 
 /**
@@ -33,7 +34,10 @@ export default async function KdsPage() {
       <div className="px-4 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-headline-md text-graphite">Cozinha (KDS)</h1>
-          <SoldOutShortcut />
+          <div className="flex flex-wrap gap-2">
+            <DelayShortcut />
+            <SoldOutShortcut />
+          </div>
         </div>
         <p className="text-body-md text-text-muted">
           Fila de preparo em tempo real — novos pedidos, em preparo e prontos para despacho.

@@ -7,7 +7,7 @@ import { createAdminClient, isAdminConfigured } from "@/lib/supabase/admin";
  *
  * Só importe daqui em Server Actions e rotas de servidor. Falha FECHADO: sem a chave de servidor, nada é feito.
  */
-export type PublicRpcName = "create_order" | "validate_coupon" | "preview_promotion" | "is_document_eligible";
+export type PublicRpcName = "create_order" | "validate_coupon" | "preview_promotion" | "is_document_eligible" | "get_public_delivery_delay" | "get_public_order_promise";
 
 export type PublicRpcResult<T> = { data: T | null; error: { message: string } | null };
 

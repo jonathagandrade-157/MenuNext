@@ -1,5 +1,7 @@
 "use client";
 
+import { promisedUntil } from "@/lib/deliveryDelay";
+
 import { useState, useSyncExternalStore } from "react";
 import { Bike, Info, MapPin, MessageCircle, Printer, ShoppingBag, StickyNote, Store } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer";
@@ -111,7 +113,9 @@ export function OrderDetailModal({
       onClose={handleClose}
       title={order ? `Pedido #${order.order_number}` : ""}
       badge={order ? <StatusBadge status={order.status} /> : undefined}
-      subtitle={order ? `${formatOrderTime(order.created_at)} · ${FULFILLMENT_TYPE_LABELS[order.fulfillment_type]}` : undefined}
+      subtitle={order ? `${formatOrderTime(order.created_at)} · ${FULFILLMENT_TYPE_LABELS[order.fulfillment_type]}${
+        order.promised_max_minutes != null ? ` · prometido até ${promisedUntil(order.created_at, order.promised_max_minutes)}` : ""
+      }` : undefined}
       footer={
         order && !cancelPanelOpen ? (
           <div className="flex gap-2">
