@@ -1,21 +1,10 @@
 import type { Metadata } from "next";
-import { LinkButton } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
-import { Card } from "@/components/ui/Card";
-import { SiteHeader } from "@/components/marketing/SiteHeader";
+import { Comanda, PEDIDO_EXEMPLO } from "@/components/marketing/PedidoExemplo";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
+import { SiteHeader } from "@/components/marketing/SiteHeader";
+import { LinkButton } from "@/components/ui/Button";
+import { CheckCircleIcon, ChevronDownIcon } from "@/components/ui/icons";
 import { getRequestOrigin } from "@/lib/site-url";
-import {
-  ArrowForwardIcon,
-  BoltIcon,
-  CheckCircleIcon,
-  ChevronDownIcon,
-  DevicesIcon,
-  PaletteIcon,
-  PercentIcon,
-  RocketIcon,
-  XCircleIcon,
-} from "@/components/ui/icons";
 
 const SHARE_TITLE = "MenuNext — Seu restaurante. Sua loja. Seus pedidos.";
 const SHARE_DESCRIPTION = "Loja online do seu restaurante, com pedidos direto no seu painel e sem comissão por venda.";
@@ -39,101 +28,65 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-const QUICK_BENEFITS = [
-  { icon: RocketIcon, title: "Canal Próprio", description: "Sua marca, suas regras" },
-  { icon: PercentIcon, title: "0% de Comissão", description: "Sem cortes nos pedidos" },
-  { icon: BoltIcon, title: "Pedido Direto", description: "Cliente fala com você" },
-  { icon: PaletteIcon, title: "100% Customizável", description: "Cores, logo e produtos" },
-  { icon: DevicesIcon, title: "Sem App pra Baixar", description: "Abre direto no link" },
-];
-
-const STEPS = [
+/** Só o que o produto entrega hoje, na ordem em que o lojista usa. */
+const RECURSOS = [
   {
-    number: "01",
-    title: "Crie sua loja",
-    description:
-      "Cadastre seu restaurante em menos de 2 minutos. Defina nome comercial, logotipo, horários e dados para entregas ou retiradas.",
-    note: "Tempo estimado: ~2 min",
+    title: "Vender",
+    items: [
+      "Cardápio com fotos, categorias, adicionais e combos",
+      "Cupons de desconto e promoções automáticas",
+      "Logotipo, capa e cor da sua marca",
+    ],
   },
   {
-    number: "02",
-    title: "Monte seu cardápio",
-    description:
-      "Adicione categorias com fotos reais, grupos de adicionais, combos promocionais, tamanhos e observações detalhadas com total autonomia.",
-    note: "Passo a passo, sem complicação",
+    title: "Receber",
+    items: [
+      "Pix direto na sua chave: o cliente copia o código e paga para você",
+      "Dinheiro ou cartão na entrega",
+      "Você confere o recebimento no seu banco",
+    ],
   },
   {
-    number: "03",
-    title: "Publique e venda",
-    description:
-      "Divulgue seu link no Instagram, WhatsApp e Google Meu Negócio. Receba os pedidos direto no painel com zero intermediários.",
-    note: "Pronto para receber pedidos",
+    title: "Entregar",
+    items: [
+      "Taxa fixa, por distância ou por bairro",
+      "Pedido mínimo e prazo de entrega",
+      "Horários por turno e botão para pausar a loja",
+    ],
   },
-];
-
-const MODULES = [
-  { title: "Cardápio Digital Interativo", description: "Fotos, variações de tamanhos, grupos de adicionais obrigatórios ou opcionais e combos." },
-  { title: "Pedidos em Tempo Real", description: "Alerta sonoro para você nunca perder um pedido. Painel visual em Kanban para agilizar o despacho." },
-  { title: "Delivery Próprio & Bairros", description: "Configure taxa fixa, cálculo por bairro atendido ou retirada no balcão sem cobrança de frete." },
-  { title: "Pix direto na sua chave", description: "Seu cliente paga com Pix Copia e Cola na sua chave e o valor vai direto para a sua conta, sem intermediários retendo recebíveis. Você confere o recebimento no seu banco." },
-  { title: "Cupons & Campanhas", description: "Crie cupons de porcentagem ou de desconto fixo e promoções automáticas para atrair e fidelizar clientes." },
-  { title: "Base de Clientes Própria", description: "Nome, telefone e histórico de pedidos de cada cliente que já comprou de você." },
-  { title: "Horários de Funcionamento", description: "Abertura e fechamento por turnos, ou botão de pausa de emergência com um clique." },
-  { title: "Personalização de Marca", description: "Logotipo, imagem de capa, cor da marca e texto de apresentação da sua loja." },
-];
-
-const MENUNEXT_ADVANTAGES = [
-  { title: "Sua marca e identidade própria", description: "o cliente compra na sua página sem distrações." },
-  { title: "Base de contatos 100% sua", description: "nome e telefone de quem compra de você, para falar direto com seus clientes." },
-  { title: "0% de comissão por venda", description: "o valor total do pedido fica integralmente no seu caixa." },
-  { title: "Pix direto na sua conta bancária", description: "sem aguardar dias de repasse." },
-  { title: "Sem concorrência na sua vitrine", description: "nenhum cupom de outros restaurantes é exibido." },
-];
-
-const MARKETPLACE_DISADVANTAGES = [
-  { title: "Comissão sobre cada pedido", description: "uma parte do valor de cada venda fica com a plataforma." },
-  { title: "O cliente pertence à plataforma", description: "você não tem acesso ao telefone direto do comprador." },
-  { title: "Concorrentes patrocinados", description: "restaurantes vizinhos pagam para aparecer no seu perfil." },
-  { title: "Guerra constante por descontos", description: "desvalorização do seu produto para figurar no topo." },
-  { title: "Repasses atrasados", description: "fluxos demorados que prejudicam seu capital de giro." },
-];
-
-/** Só o que o produto entrega hoje. Valores dos planos não aparecem aqui: são
- * apresentados no painel antes da contratação (e só existem depois de cadastrados). */
-const INCLUDED_FEATURES = [
-  "Cardápio digital com fotos, categorias, adicionais e combos",
-  "Pedidos em tempo real, com alerta sonoro e painel Kanban",
-  "Delivery com taxa por distância ou por zona, e retirada no balcão",
-  "Pix direto na sua chave, dinheiro e cartão na entrega",
-  "Cupons de desconto e base de clientes com histórico",
-  "Horários de funcionamento e pausa de emergência com um clique",
-  "Equipe com permissões diferentes para proprietário e atendentes",
-  "Comanda para impressão e loja com a sua marca",
+  {
+    title: "Organizar",
+    items: [
+      "Pedidos em colunas, com aviso sonoro e comanda para imprimir",
+      "Nome, telefone e histórico de quem comprou",
+      "Acessos diferentes para dono e atendentes",
+    ],
+  },
 ];
 
 const FAQ_ITEMS = [
   {
     question: "Preciso instalar algum aplicativo?",
     answer:
-      "Não! O MenuNext funciona 100% no navegador, tanto no celular quanto em computadores, notebooks ou tablets. Você e sua equipe não precisam baixar nada, e seus clientes abrem o cardápio num piscar de olhos.",
+      "Não. O MenuNext abre no navegador do celular, do tablet ou do computador, para você, sua equipe e seus clientes.",
   },
   {
-    question: "Meus clientes precisam criar uma conta ou senha?",
+    question: "Meu cliente precisa criar conta ou senha?",
+    answer: "Não. Ele abre o link, escolhe os itens, informa nome, telefone e endereço e envia o pedido.",
+  },
+  {
+    question: "Existe comissão por pedido?",
     answer:
-      "Não! Seu cliente acessa o link, escolhe os pratos, adiciona itens extras, digita o endereço e conclui a compra sem cadastro.",
+      "Não. O MenuNext cobra uma assinatura mensal fixa, e o valor não muda com a quantidade de pedidos.",
   },
   {
-    question: "Existe cobrança de comissão por cada pedido?",
+    question: "Quanto custa depois do teste?",
+    answer: "Os valores dos planos aparecem no painel antes de você contratar.",
+  },
+  {
+    question: "Posso receber pedidos para entrega e para retirada no local?",
     answer:
-      "Zero comissão. Você paga apenas o valor mensal fixo da sua assinatura, independentemente do volume de pedidos.",
-  },
-  {
-    question: "Posso personalizar a loja com a identidade do meu restaurante?",
-    answer: "Sim! Logotipo, banner de capa, cores predominantes, bio descritiva e organização das categorias.",
-  },
-  {
-    question: "Posso trabalhar com entrega (delivery) e retirada no local?",
-    answer: "Sim! O sistema permite ativar Delivery (taxa fixa ou por bairro) e Retirada no Balcão.",
+      "Pela loja online, hoje os pedidos são para entrega, com taxa fixa, por distância ou por bairro. A retirada ainda não é uma opção para o cliente na loja. As vendas feitas no balcão você registra no caixa do painel.",
   },
   {
     question: "Como funciona o pagamento por Pix?",
@@ -141,243 +94,170 @@ const FAQ_ITEMS = [
       "Você cadastra sua própria chave Pix no painel. O cliente recebe o código Copia e Cola e o valor cai direto na sua conta. O MenuNext não intermedeia o pagamento nem confirma o recebimento automaticamente: você confere no seu banco.",
   },
   {
-    question: "Como funciona o período de teste grátis?",
-    answer: "30 dias de acesso gratuito completo, sem pedir cartão de crédito no cadastro.",
+    question: "Como funciona o teste grátis?",
+    answer: "São 30 dias de acesso, sem pedir cartão de crédito no cadastro.",
   },
 ];
 
+const container = "mx-auto max-w-6xl px-5 sm:px-6";
+const h2 = "text-3xl font-extrabold leading-tight tracking-tight text-graphite md:text-4xl";
+
+/** O mesmo pedido visto por quem compra e por quem vende. */
+function Etapa({ title, text, children }: { title: string; text: string; children: React.ReactNode }) {
+  return (
+    <li className="flex flex-col border-t-2 border-graphite pt-5">
+      <h3 className="text-xl font-bold text-graphite">{title}</h3>
+      <p className="mt-2 text-base text-text-muted">{text}</p>
+      <div className="mt-5 text-sm text-graphite">{children}</div>
+    </li>
+  );
+}
+
 export default function FanpagePage() {
+  const pedido = PEDIDO_EXEMPLO;
   return (
     <>
       <SiteHeader />
       <main>
-        <section className="border-b border-border bg-surface">
-          <div className="mx-auto grid max-w-[1440px] gap-12 px-6 py-16 md:grid-cols-2 md:items-center md:py-24">
-            <div className="space-y-6">
-              <Badge tone="warning">O SaaS completo para vender direto sem taxas abusivas</Badge>
-              <h1 className="text-4xl font-extrabold leading-tight text-graphite md:text-5xl">
-                Seu restaurante.
-                <br />
-                <span className="text-primary">Seu cardápio.</span>
-                <br />
-                Seus pedidos.
+        <section className="bg-primary text-white">
+          <div className={`${container} grid gap-12 py-12 md:grid-cols-[1.15fr_1fr] md:items-center md:py-20`}>
+            <div>
+              <h1 className="text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
+                O pedido sai do celular do cliente e chega na sua cozinha.
               </h1>
-              <p className="max-w-lg text-base text-text-muted">
-                Crie sua loja online personalizada, receba pedidos em tempo real direto dos seus clientes e livre
-                sua operação da dependência de marketplaces caros.
+              <p className="mt-5 max-w-lg text-lg text-white/90">
+                Uma loja online com a sua marca, os pedidos no seu painel e 0% de comissão por venda.
               </p>
-              <div className="flex flex-wrap items-center gap-4">
-                <LinkButton href="/cadastro" size="lg">
-                  <RocketIcon className="h-5 w-5" />
-                  Criar minha loja grátis
-                </LinkButton>
-                <a href="#como-funciona" className="text-sm font-semibold text-graphite hover:text-primary">
-                  ▶ Ver como funciona
-                </a>
-              </div>
-              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium text-text-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircleIcon className="h-4 w-4 text-emerald" /> 30 dias grátis
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircleIcon className="h-4 w-4 text-emerald" /> Sem cartão de crédito
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircleIcon className="h-4 w-4 text-emerald" /> 0% de comissão
-                </span>
-              </div>
-            </div>
-
-            <Card className="p-5">
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-graphite">Next Burger • Delivery</p>
-                  <p className="text-xs text-text-muted">Painel Operacional · exemplo ilustrativo</p>
-                </div>
-                <Badge tone="success" pulse>
-                  Loja Aberta
-                </Badge>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-lg bg-surface-subdued p-3">
-                  <p className="text-xs text-text-muted">Faturamento Hoje</p>
-                  <p className="text-lg font-bold text-graphite">R$ 1.248,00</p>
-                  <p className="text-xs font-semibold text-emerald">+18% vs ontem</p>
-                </div>
-                <div className="rounded-lg bg-surface-subdued p-3">
-                  <p className="text-xs text-text-muted">Pedidos Ativos</p>
-                  <p className="text-lg font-bold text-graphite">4 em preparo</p>
-                  <p className="text-xs text-text-muted">Tempo médio: 24 min</p>
-                </div>
-              </div>
-              <div className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3">
-                <p className="text-xs font-semibold text-primary">Novo pedido #1048 recebido</p>
-                <p className="text-xs text-text-muted">R$ 54,80 • Pix direto na sua chave</p>
-              </div>
-            </Card>
-          </div>
-        </section>
-
-        <section className="border-b border-border bg-surface-card">
-          <div className="mx-auto grid max-w-[1440px] grid-cols-2 gap-6 px-6 py-10 md:grid-cols-5">
-            {QUICK_BENEFITS.map((benefit) => (
-              <div key={benefit.title} className="flex flex-col items-center gap-2 text-center">
-                <benefit.icon className="h-6 w-6 text-primary" />
-                <p className="text-sm font-semibold text-graphite">{benefit.title}</p>
-                <p className="text-xs text-text-muted">{benefit.description}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section id="como-funciona" className="mx-auto max-w-[1440px] px-6 py-20">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-extrabold text-graphite">Processo Rápido &amp; Sem Complicações</h2>
-            <p className="mt-3 text-text-muted">
-              Do cardápio ao primeiro pedido em poucos minutos. Criado para donos de restaurantes que não querem
-              perder tempo com burocracias técnicas.
-            </p>
-          </div>
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
-            {STEPS.map((step) => (
-              <Card key={step.number} className="p-6">
-                <span className="text-sm font-extrabold text-primary">{step.number}</span>
-                <h3 className="mt-2 text-lg font-bold text-graphite">{step.title}</h3>
-                <p className="mt-2 text-sm text-text-muted">{step.description}</p>
-                <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald">
-                  <CheckCircleIcon className="h-4 w-4" /> {step.note}
-                </p>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        <section id="recursos" className="border-y border-border bg-surface-card">
-          <div className="mx-auto max-w-[1440px] px-6 py-20">
-            <div className="mx-auto max-w-2xl text-center">
-              <h2 className="text-3xl font-extrabold text-graphite">Módulos Estratégicos</h2>
-              <p className="mt-3 text-text-muted">
-                Tudo o que seu negócio gastronômico precisa para crescer, pensado para a rotina dinâmica da operação
-                de alimentos.
-              </p>
-            </div>
-            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {MODULES.map((module) => (
-                <Card key={module.title} className="p-5">
-                  <h3 className="text-sm font-bold text-graphite">{module.title}</h3>
-                  <p className="mt-2 text-xs text-text-muted">{module.description}</p>
-                </Card>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="mx-auto max-w-[1440px] px-6 py-20">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-extrabold text-graphite">
-              Você não precisa dividir seu lucro com marketplaces.
-            </h2>
-            <p className="mt-3 text-text-muted">
-              Nos grandes aplicativos de entrega você é apenas mais uma opção disputando preço com dezenas de
-              concorrentes. Com o MenuNext, a marca e o cliente são seus.
-            </p>
-          </div>
-          <div className="mt-12 grid gap-6 md:grid-cols-2">
-            <Card className="border-emerald/30 bg-[#ECFDF5]/40 p-6">
-              <p className="text-sm font-semibold text-emerald">Com o MenuNext</p>
-              <h3 className="mt-1 text-lg font-bold text-graphite">Canal próprio de alta conversão</h3>
-              <ul className="mt-4 space-y-3">
-                {MENUNEXT_ADVANTAGES.map((item) => (
-                  <li key={item.title} className="flex gap-2 text-sm">
-                    <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-emerald" />
-                    <span>
-                      <span className="font-semibold text-graphite">{item.title}:</span>{" "}
-                      <span className="text-text-muted">{item.description}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-            <Card className="border-red/20 bg-[#FEF2F2]/40 p-6">
-              <p className="text-sm font-semibold text-red">Marketplaces Tradicionais</p>
-              <h3 className="mt-1 text-lg font-bold text-graphite">Intermediação e perda de margem</h3>
-              <ul className="mt-4 space-y-3">
-                {MARKETPLACE_DISADVANTAGES.map((item) => (
-                  <li key={item.title} className="flex gap-2 text-sm">
-                    <XCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-red" />
-                    <span>
-                      <span className="font-semibold text-graphite">{item.title}:</span>{" "}
-                      <span className="text-text-muted">{item.description}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          </div>
-        </section>
-
-        <section id="planos" className="border-y border-border bg-surface-card">
-          <div className="mx-auto max-w-3xl px-6 py-20">
-            <div className="text-center">
-              <h2 className="text-3xl font-extrabold text-graphite">Comece com 30 dias grátis.</h2>
-              <p className="mt-3 text-text-muted">
-                Sem cartão de crédito no cadastro e sem comissão sobre os seus pedidos. Os valores dos planos são
-                apresentados no painel antes de você contratar.
-              </p>
-            </div>
-            <Card className="mt-10 border-primary p-6 shadow-[0_8px_20px_-4px_rgba(171,47,0,0.25)]">
-              <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Tudo isso no teste grátis</p>
-              <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                {INCLUDED_FEATURES.map((feature) => (
-                  <li key={feature} className="flex gap-2 text-sm text-text-muted">
-                    <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-emerald" />
-                    {feature}
-                  </li>
-                ))}
-              </ul>
-              <LinkButton href="/cadastro" className="mt-6 w-full">
+              <LinkButton
+                href="/cadastro"
+                size="lg"
+                variant="secondary"
+                className="mt-8 w-full border-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:w-auto"
+              >
                 Criar minha loja grátis
               </LinkButton>
-            </Card>
+              <p className="mt-4 text-base text-white/90">30 dias grátis. Sem cartão de crédito.</p>
+            </div>
+            <Comanda className="w-full max-w-sm md:justify-self-end" />
           </div>
         </section>
 
-        <section id="faq" className="mx-auto max-w-[1440px] px-6 py-20">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-extrabold text-graphite">Perguntas Frequentes</h2>
-            <p className="mt-3 text-text-muted">
-              Tudo o que você precisa saber para começar a usar o MenuNext hoje mesmo.
-            </p>
+        <section id="como-funciona" className={`${container} scroll-mt-16 py-16 md:py-24`}>
+          <h2 className={`${h2} max-w-2xl`}>Um pedido, do link à entrega</h2>
+          <ol className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
+            <Etapa
+              title="O cliente pede pelo seu link"
+              text="Você divulga no Instagram e no WhatsApp. Ele escolhe e envia, sem baixar aplicativo."
+            >
+              <ul className="space-y-2">
+                {pedido.itens.map((item) => (
+                  <li key={item.nome} className="flex justify-between gap-4 rounded-xl bg-surface-card px-4 py-3">
+                    <span>
+                      {item.quantidade}x {item.nome}
+                    </span>
+                    <span className="font-bold tabular-nums">{item.valor}</span>
+                  </li>
+                ))}
+              </ul>
+            </Etapa>
+            <Etapa
+              title="Seu painel toca"
+              text="O pedido aparece na coluna Novos com itens, endereço e forma de pagamento."
+            >
+              <div className="rounded-xl bg-surface-card px-4 py-3">
+                <p className="flex justify-between font-bold">
+                  <span>Pedido #{pedido.numero}</span>
+                  <span className="tabular-nums">{pedido.total}</span>
+                </p>
+                <p className="mt-1 text-text-muted">3 itens, entrega, Pix</p>
+                <p className="mt-3 font-semibold text-primary">Imprimir comanda</p>
+              </div>
+            </Etapa>
+            <Etapa
+              title="O cliente acompanha"
+              text="Conforme você avança o pedido no painel, ele vê a situação na página do pedido."
+            >
+              <ul className="space-y-3 rounded-xl bg-surface-card px-4 py-3">
+                <li className="flex items-center gap-2">
+                  <CheckCircleIcon className="h-5 w-5 shrink-0 text-emerald" /> Pedido #{pedido.numero} recebido
+                </li>
+                <li className="flex items-center gap-2 font-bold">
+                  <span aria-hidden className="mx-1 h-3 w-3 shrink-0 rounded-full bg-primary" /> Em preparo
+                </li>
+              </ul>
+            </Etapa>
+          </ol>
+        </section>
+
+        <section className="bg-graphite text-white">
+          <div className={`${container} grid gap-10 py-16 md:grid-cols-2 md:items-center md:py-20`}>
+            <div>
+              <h2 className="text-3xl font-extrabold leading-tight tracking-tight md:text-4xl">
+                Faça a conta da comissão
+              </h2>
+              <p className="mt-4 max-w-md text-lg text-white/85">
+                Se um aplicativo cobra 20% por venda, um pedido de R$&nbsp;60 deixa R$&nbsp;12 com ele. No MenuNext você paga uma
+                assinatura fixa por mês e nada por pedido.
+              </p>
+              <p className="mt-4 max-w-md text-sm text-white/75">
+                Exemplo de cálculo. A porcentagem varia em cada aplicativo e contrato.
+              </p>
+            </div>
+            <dl className="text-lg">
+              <div className="flex items-baseline justify-between gap-4 border-b border-white/25 py-4">
+                <dt>Pedido de R$ 60 com comissão de 20%</dt>
+                <dd className="shrink-0 text-2xl font-bold tabular-nums">− R$ 12</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4 py-4">
+                <dt>O mesmo pedido na sua loja MenuNext</dt>
+                <dd className="shrink-0 text-4xl font-extrabold tabular-nums">R$ 0</dd>
+              </div>
+            </dl>
           </div>
-          <div className="mx-auto mt-10 max-w-3xl divide-y divide-border rounded-xl border border-border bg-surface-card">
-            {FAQ_ITEMS.map((item) => (
-              <details key={item.question} className="group px-6 py-4">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-graphite">
-                  {item.question}
-                  <ChevronDownIcon className="h-4 w-4 shrink-0 text-text-muted transition-transform group-open:rotate-180" />
-                </summary>
-                <p className="mt-3 text-sm text-text-muted">{item.answer}</p>
-              </details>
+        </section>
+
+        <section id="recursos" className={`${container} scroll-mt-16 py-16 md:py-24`}>
+          <h2 className={h2}>O que vem na sua loja</h2>
+          <div className="mt-8 divide-y divide-border border-y border-border">
+            {RECURSOS.map((grupo) => (
+              <div key={grupo.title} className="grid gap-3 py-6 md:grid-cols-[14rem_1fr] md:gap-8">
+                <h3 className="text-xl font-bold text-graphite">{grupo.title}</h3>
+                <ul className="grid gap-x-8 gap-y-2 text-base text-text-muted lg:grid-cols-3">
+                  {grupo.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
             ))}
           </div>
         </section>
 
-        <section className="bg-graphite">
-          <div className="mx-auto max-w-[1440px] px-6 py-20 text-center">
-            <p className="text-xs font-bold uppercase tracking-widest text-primary">Comece Hoje Mesmo</p>
-            <h2 className="mt-3 text-3xl font-extrabold text-white md:text-4xl">
-              Seu restaurante já tem clientes.
-              <br />
-              Agora tenha seu próprio canal de vendas.
-            </h2>
-            <p className="mx-auto mt-4 max-w-xl text-white/70">
-              Crie sua loja online no MenuNext em menos de 5 minutos e comece a receber pedidos diretamente pelo
-              WhatsApp e web com 100% do lucro no seu caixa.
-            </p>
-            <LinkButton href="/cadastro" size="lg" className="mt-8">
+        <section id="planos" className="scroll-mt-16 bg-surface-subdued">
+          <div className={`${container} flex flex-col gap-8 py-14 md:flex-row md:items-center md:justify-between md:py-16`}>
+            <div className="max-w-xl">
+              <h2 className={h2}>Teste por 30 dias com o seu cardápio</h2>
+              <p className="mt-4 text-lg text-text-muted">
+                Sem cartão no cadastro. Os valores dos planos aparecem no painel antes de você contratar.
+              </p>
+            </div>
+            <LinkButton href="/cadastro" size="lg" className="w-full shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-graphite sm:w-auto">
               Criar minha loja grátis
-              <ArrowForwardIcon className="h-5 w-5" />
             </LinkButton>
+          </div>
+        </section>
+
+        <section id="faq" className={`${container} grid scroll-mt-16 gap-8 py-16 md:grid-cols-[14rem_1fr] md:py-24`}>
+          <h2 className={h2}>Dúvidas</h2>
+          <div className="divide-y divide-border border-y border-border">
+            {FAQ_ITEMS.map((item) => (
+              <details key={item.question} className="group">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 text-base font-semibold text-graphite [&::-webkit-details-marker]:hidden">
+                  {item.question}
+                  <ChevronDownIcon className="h-5 w-5 shrink-0 text-text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                </summary>
+                <p className="max-w-2xl pb-5 text-base text-text-muted">{item.answer}</p>
+              </details>
+            ))}
           </div>
         </section>
       </main>

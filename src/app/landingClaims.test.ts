@@ -41,6 +41,16 @@ describe("promessas das páginas públicas", () => {
     });
   }
 
+  it("não promete retirada nem tamanhos ao consumidor enquanto o checkout só faz entrega", () => {
+    // Enquanto o checkout recusar loja sem delivery, estes textos não podem oferecer retirada.
+    expect(read("app/loja/[slug]/checkout/page.tsx")).toMatch(/!restaurant\.service_delivery/);
+    const page = read("app/page.tsx");
+    expect(page).not.toMatch(/retirada no balc[aã]o|entregas ou retiradas|varia[çc][oõ]es de tamanho/i);
+    expect(page).toMatch(/retirada ainda não é uma opção para o cliente/i);
+    expect(read("components/painel/ajuda/AjudaClient.tsx")).not.toMatch(/delivery ou retirada/i);
+    expect(read("components/onboarding/Passo3Form.tsx")).toMatch(/deixe o Delivery marcado/);
+  });
+
   it("a landing diz com clareza que o MenuNext não confirma o Pix e que o lojista confere no banco", () => {
     const page = read("app/page.tsx");
     expect(page).toMatch(/não[^.]{0,80}confirma[^.]{0,60}recebimento/i);
