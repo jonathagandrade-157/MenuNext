@@ -55,8 +55,9 @@ export function StoreHeader({
       tint: "bg-emerald/10 text-emerald",
     });
   }
-  if (minimumOrderValue !== null && minimumOrderValue > 0) {
-    info.push({ label: "Pedido mínimo", value: formatCurrencyBRL(minimumOrderValue), icon: Wallet, tint: "bg-blue/10 text-blue" });
+  // O mínimo vale só para entrega: com retirada ligada a vitrine diz isso; sem entrega, não há mínimo.
+  if (serviceDelivery && minimumOrderValue !== null && minimumOrderValue > 0) {
+    info.push({ label: servicePickup ? "Pedido mínimo na entrega" : "Pedido mínimo", value: formatCurrencyBRL(minimumOrderValue), icon: Wallet, tint: "bg-blue/10 text-blue" });
   }
   const modes = [serviceDelivery && "Delivery", servicePickup && "Retirada"].filter(Boolean).join(" • ");
   if (modes) {
