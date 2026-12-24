@@ -22,7 +22,7 @@ const INPUT =
 
 const DIFFERENCE_STYLE: Record<CashDifference["kind"], string> = {
   ok: "border-emerald/30 bg-emerald/10 text-emerald",
-  over: "border-amber/40 bg-amber/10 text-amber-strong",
+  over: "border-amber/40 bg-amber/10 text-amber-ink",
   short: "border-red/30 bg-red/10 text-red",
 };
 

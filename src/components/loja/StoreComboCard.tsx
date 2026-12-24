@@ -39,7 +39,7 @@ export function StoreComboCard({ combo }: { combo: PublicCombo }) {
           <span className="rounded-full bg-red/10 px-2 py-0.5 text-[10px] font-bold text-red">Indisponível</span>
         ) : (
           hasUnavailableProduct && (
-            <span className="rounded-full bg-amber/10 px-2 py-0.5 text-[10px] font-bold text-amber">
+            <span className="rounded-full bg-amber/10 px-2 py-0.5 text-[10px] font-bold text-amber-ink">
               ⚠️ Produto indisponível
             </span>
           )

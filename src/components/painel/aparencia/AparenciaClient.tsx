@@ -103,7 +103,7 @@ function ContrastNotice({ color }: { color: string }) {
     );
   }
   return (
-    <p className="flex items-start gap-2 rounded-xl bg-amber/10 px-3 py-2 text-body-sm text-amber-strong">
+    <p className="flex items-start gap-2 rounded-xl bg-amber/10 px-3 py-2 text-body-sm text-amber-ink">
       <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       {level === "AA-large"
         ? `Leitura limitada (${ratioText}): o texto branco dos botões fica difícil de ler. Prefira uma cor mais escura.`

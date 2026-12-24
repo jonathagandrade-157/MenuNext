@@ -135,7 +135,7 @@ export function PlanoClient({
       )}
 
       {!billingConfigured && (
-        <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-body-sm font-medium text-amber">
+        <div className="rounded-xl border border-amber/20 bg-amber/10 px-3.5 py-2.5 text-body-sm font-medium text-amber-ink">
           A cobrança de assinaturas ainda não foi configurada pela plataforma. Tente novamente mais tarde.
         </div>
       )}

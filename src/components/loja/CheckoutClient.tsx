@@ -41,6 +41,21 @@ import { ArrowLeft, Banknote, Bike, CreditCard, QrCode, Store, type LucideIcon }
 import { LoyaltySection, type LoyaltyChoice } from "./LoyaltySection";
 import { loyaltyDiscountFor, type LoyaltyStatus } from "@/lib/loyalty";
 
+function AddressField({ id, label, wrapper = "", className = "", ...input }: React.InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; wrapper?: string }) {
+  return (
+    <div className={`min-w-0 ${wrapper}`}>
+      <label htmlFor={id} className="mb-1 block text-label-sm text-text-muted">
+        {label}
+      </label>
+      <input
+        id={id}
+        {...input}
+        className={`w-full min-h-11 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15 ${className}`}
+      />
+    </div>
+  );
+}
+
 const PAYMENT_ICONS: Record<string, LucideIcon> = { pix: QrCode, cash: Banknote, card: CreditCard };
 
 const FULFILLMENT_CHOICES = {
@@ -577,14 +592,7 @@ export function CheckoutClient({
           ) : (
             <>
             <div>
-              <input
-                value={zip}
-                onChange={(e) => handleZipChange(e.target.value)}
-                placeholder="CEP"
-                inputMode="numeric"
-                maxLength={9}
-                className="w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-              />
+              <AddressField id="zip" label="CEP" value={zip} onChange={(e) => handleZipChange(e.target.value)} placeholder="00000-000" inputMode="numeric" maxLength={9} />
               {cepStatus === "loading" && <p className="mt-1 text-xs text-text-muted">Buscando endereço...</p>}
               {cepStatus === "found" && <p className="mt-1 text-xs font-semibold text-emerald">✓ Endereço encontrado.</p>}
               {cepStatus === "not_found" && (
@@ -597,50 +605,15 @@ export function CheckoutClient({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                value={street}
-                onChange={(e) => setStreet(e.target.value)}
-                placeholder="Rua"
-                className="col-span-2 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-              />
-              <input
-                value={number}
-                onChange={(e) => setNumber(e.target.value)}
-                placeholder="Número"
-                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-              />
-              <input
-                value={complement}
-                onChange={(e) => setComplement(e.target.value)}
-                placeholder="Complemento (opcional)"
-                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-              />
-              <input
-                value={neighborhood}
-                onChange={(e) => setNeighborhood(e.target.value)}
-                placeholder="Bairro"
-                className="col-span-2 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-              />
-              <input
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                placeholder="Cidade"
-                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-              />
-              <input
-                value={state}
-                onChange={(e) => setState(e.target.value)}
-                placeholder="UF"
-                maxLength={2}
-                className="rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md uppercase text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-              />
-              <input
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-                placeholder="Referência (opcional)"
-                className="col-span-2 rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-              />
+            {/* Rótulo sempre à vista: o texto de exemplo some ao digitar. */}
+            <div className="grid grid-cols-3 gap-2">
+              <AddressField id="street" label="Rua" wrapper="col-span-3" value={street} onChange={(e) => setStreet(e.target.value)} />
+              <AddressField id="number" label="Número" value={number} onChange={(e) => setNumber(e.target.value)} />
+              <AddressField id="complement" label="Complemento (opcional)" wrapper="col-span-2" value={complement} onChange={(e) => setComplement(e.target.value)} />
+              <AddressField id="neighborhood" label="Bairro" wrapper="col-span-3" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} />
+              <AddressField id="city" label="Cidade" wrapper="col-span-2" value={city} onChange={(e) => setCity(e.target.value)} />
+              <AddressField id="state" label="UF" value={state} onChange={(e) => setState(e.target.value)} maxLength={2} className="uppercase" />
+              <AddressField id="reference" label="Referência (opcional)" wrapper="col-span-3" value={reference} onChange={(e) => setReference(e.target.value)} />
             </div>
 
             {quote && quote.distanceKm !== null && (

@@ -17,7 +17,7 @@ import { PromotionFormFields } from "./PromotionFormFields";
 
 const STATUS_BADGE: Record<ReturnType<typeof promotionStatus>, { label: string; className: string }> = {
   on: { label: "No ar", className: "bg-emerald/10 text-emerald" },
-  scheduled: { label: "Agendada", className: "bg-amber/15 text-amber-strong" },
+  scheduled: { label: "Agendada", className: "bg-amber/15 text-amber-ink" },
   ended: { label: "Encerrada", className: "bg-surface-subdued text-text-muted" },
   off: { label: "Desligada", className: "bg-surface-subdued text-text-muted" },
 };

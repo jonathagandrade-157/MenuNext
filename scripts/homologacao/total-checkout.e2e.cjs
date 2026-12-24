@@ -61,13 +61,13 @@ async function customer(size = "360") {
   const address = async (name, phone, neighborhood) => {
     await fill("customerName", name);
     await fill("customerPhone", phone);
-    await fill("CEP", "01001000");
+    await fill("zip", "01001000");
     await page.waitForTimeout(1500);
-    await fill("Rua", "Rua Sintetica");
-    await fill("Número", "20");
-    await fill("Bairro", neighborhood);
-    await fill("Cidade", "Sao Paulo");
-    await fill("UF", "SP");
+    await fill("street", "Rua Sintetica");
+    await fill("number", "20");
+    await fill("neighborhood", neighborhood);
+    await fill("city", "Sao Paulo");
+    await fill("state", "SP");
     await page.waitForTimeout(3000);
   };
   const body = async () => flat(await page.locator("body").innerText());

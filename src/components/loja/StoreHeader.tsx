@@ -67,7 +67,7 @@ export function StoreHeader({
   }
   const modes = [serviceDelivery && "Delivery", servicePickup && "Retirada"].filter(Boolean).join(" • ");
   if (modes) {
-    info.push({ label: "Modalidade", value: modes, icon: serviceDelivery ? ShoppingBag : Store, tint: "bg-amber/10 text-amber" });
+    info.push({ label: "Modalidade", value: modes, icon: serviceDelivery ? ShoppingBag : Store, tint: "bg-amber/10 text-amber-ink" });
   }
 
   return (

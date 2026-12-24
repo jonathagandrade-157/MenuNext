@@ -34,7 +34,7 @@ export function ScheduleSettingsForm({ initial, pickupEnabled }: { initial: Sche
         <p className="text-body-sm text-text-muted">O cliente escolhe o horário para retirar, mesmo com a loja fechada. O pagamento é na retirada.</p>
       </div>
       {!pickupEnabled && (
-        <p className="rounded-xl bg-amber/10 px-3.5 py-2.5 text-body-sm font-semibold text-amber">
+        <p className="rounded-xl bg-amber/10 px-3.5 py-2.5 text-body-sm font-semibold text-amber-ink">
           Para ativar, ligue antes a retirada no local no menu Delivery.
         </p>
       )}

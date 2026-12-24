@@ -213,7 +213,7 @@ function OpenBill({ title, bill, pending, onClose }: { title: string; bill: Open
         ))}
       </ul>
       {openOrders > 0 ? (
-        <p className="text-body-sm font-semibold text-amber">Há pedido na cozinha. A conta fecha quando tudo estiver pronto ou cancelado.</p>
+        <p className="text-body-sm font-semibold text-amber-ink">Há pedido na cozinha. A conta fecha quando tudo estiver pronto ou cancelado.</p>
       ) : (
         <>
           {!nothingToCharge && (

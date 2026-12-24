@@ -35,7 +35,7 @@ const TERMINAL_STATUSES = new Set(["delivered", "picked_up", "cancelled"]);
 /** Cor e ícone de cada etapa (borda do cartão, ponto, contador e métrica do topo). */
 const COLUMN_STYLE: Record<string, { accent: string; dot: string; pill: string; text: string; tint: string; icon: LucideIcon }> = {
   novos: { accent: "border-l-primary", dot: "bg-primary", pill: "bg-primary text-white", text: "text-primary", tint: "bg-primary/10 text-primary", icon: BellRing },
-  preparando: { accent: "border-l-amber", dot: "bg-amber", pill: "bg-amber text-white", text: "text-amber", tint: "bg-amber/10 text-amber", icon: ChefHat },
+  preparando: { accent: "border-l-amber", dot: "bg-amber", pill: "bg-amber text-graphite", text: "text-amber-ink", tint: "bg-amber/10 text-amber-strong", icon: ChefHat },
   prontos: { accent: "border-l-emerald", dot: "bg-emerald", pill: "bg-emerald text-white", text: "text-emerald", tint: "bg-emerald/10 text-emerald", icon: PackageCheck },
   saiu_para_entrega: { accent: "border-l-blue", dot: "bg-blue", pill: "bg-blue text-white", text: "text-blue", tint: "bg-blue/10 text-blue", icon: Bike },
   entregues: { accent: "border-l-slate-300", dot: "bg-slate-300", pill: "bg-slate-300 text-graphite", text: "text-text-muted", tint: "bg-surface-subdued text-text-muted", icon: PackageCheck },
@@ -449,7 +449,7 @@ export function KanbanBoard({
           role="status"
           aria-live="polite"
           className={`flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-label-md ${
-            connection === "live" ? "bg-emerald/10 text-emerald" : "bg-amber/10 text-amber-strong"
+            connection === "live" ? "bg-emerald/10 text-emerald" : "bg-amber/10 text-amber-ink"
           }`}
         >
           <span className={`h-2 w-2 rounded-full bg-current ${connection === "live" ? "" : "animate-pulse"}`} aria-hidden />

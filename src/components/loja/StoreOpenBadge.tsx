@@ -3,7 +3,7 @@ import type { StoreOpenState } from "@/lib/store";
 const LABEL_BY_STATUS: Record<StoreOpenState["status"], { label: string; className: string }> = {
   open: { label: "Aberto agora", className: "bg-emerald/10 text-emerald border-emerald/20" },
   closed_hours: { label: "Fechado no momento", className: "bg-surface-subdued text-text-muted border-border" },
-  paused: { label: "Pausada temporariamente", className: "bg-amber/10 text-amber border-amber/20" },
+  paused: { label: "Pausada temporariamente", className: "bg-white text-amber-ink border-amber/40" },
   closed_permanently: { label: "Loja encerrada", className: "bg-red/10 text-red border-red/20" },
 };
 

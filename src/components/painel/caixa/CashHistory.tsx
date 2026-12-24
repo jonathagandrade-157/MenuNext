@@ -4,7 +4,7 @@ import { formatCurrencyBRL } from "@/lib/store";
 
 const BADGE: Record<CashDifference["kind"], string> = {
   ok: "bg-emerald/10 text-emerald",
-  over: "bg-amber/15 text-amber-strong",
+  over: "bg-amber/15 text-amber-ink",
   short: "bg-red/10 text-red",
 };
 

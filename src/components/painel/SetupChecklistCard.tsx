@@ -40,7 +40,7 @@ export function SetupChecklistCard({ checklist, storeSlug }: { checklist: SetupC
       </div>
 
       {checklist.percent < 100 && checklist.completedCount < checklist.totalCount && (
-        <p className="mt-4 text-body-sm font-medium text-amber">
+        <p className="mt-4 text-body-sm font-medium text-amber-ink">
           Faltam algumas configurações para sua loja começar a vender.
         </p>
       )}
