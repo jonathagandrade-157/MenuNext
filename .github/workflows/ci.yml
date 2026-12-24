@@ -35,6 +35,20 @@ jobs:
       - name: Smoke HTTP do build com configuracao sintetica
         run: node scripts/smoke-public.mjs
 
+  # JON-119 — política: falha conhecida alta ou crítica em qualquer dependência reprova o PR. As moderadas não
+  # reprovam: ficam registradas na JON-119 com o motivo. Job separado para não esconder o resultado dos testes.
+  dependencias:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --package-lock-only --audit-level=high
+
   checkout-sql:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
