@@ -4,6 +4,8 @@ import { Card } from "@/components/ui/Card";
 import { formatCurrencyBRL } from "@/lib/products";
 import { StatCard } from "./StatCard";
 import { TrialCourtesyForm } from "./TrialCourtesyForm";
+import { RestaurantFeaturesCard } from "./RestaurantFeaturesCard";
+import type { RestaurantFeatureState } from "@/lib/restaurantFeatures";
 import type { TrialSummary } from "@/lib/trialExtension";
 import {
   RESTAURANT_STATUS_BADGE,
@@ -43,10 +45,12 @@ export function RestaurantDetailView({
   detail,
   trial,
   audit,
+  features,
 }: {
   detail: MasterRestaurantDetail;
   trial: TrialSummary;
   audit: MasterAuditEntry[];
+  features: RestaurantFeatureState[] | null;
 }) {
   const status = RESTAURANT_STATUS_BADGE[detail.status];
   const subscription = subscriptionBadge(detail.subscription_status, detail.access_state);
@@ -86,7 +90,7 @@ export function RestaurantDetailView({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Pedidos"
           value={detail.orders_total.toLocaleString("pt-BR")}
@@ -162,6 +166,8 @@ export function RestaurantDetailView({
               </div>
             </Card>
           )}
+
+          {features && <RestaurantFeaturesCard restaurantId={detail.id} features={features} />}
 
           <Card className="space-y-4 p-6">
             <div className="flex items-start justify-between gap-3">

@@ -7,8 +7,7 @@ import { CheckoutSwitch } from "@/components/loja/CheckoutSwitch";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
 import { getPublicLoyalty } from "@/lib/loyaltyPublic";
-import { cartRemindersEnabled } from "@/lib/cartReminders";
-import { whatsappNoticesEnabled } from "@/lib/whatsappNotices";
+import { getStoreOffers } from "@/lib/storeFeatures";
 import { fulfillmentOptions } from "@/lib/checkout";
 import { getPublicPickupAddress } from "@/lib/pickupAddressPublic";
 
@@ -55,10 +54,11 @@ export default async function Page({ params, searchParams }: PageProps<"/loja/[s
     );
   }
 
-  const [delay, loyaltyRule, pickupAddress] = await Promise.all([
+  const [delay, loyaltyRule, pickupAddress, offers] = await Promise.all([
     getPublicDeliveryDelay(slug),
     getPublicLoyalty(slug),
     restaurant.service_pickup ? getPublicPickupAddress(slug) : Promise.resolve(null),
+    getStoreOffers(slug),
   ]);
 
   return (
@@ -75,8 +75,8 @@ export default async function Page({ params, searchParams }: PageProps<"/loja/[s
       paymentCash={restaurant.payment_cash}
       paymentCard={restaurant.payment_card}
       loyaltyRule={loyaltyRule}
-      whatsappNotices={whatsappNoticesEnabled()}
-      cartReminders={cartRemindersEnabled()}
+      whatsappNotices={offers.whatsappNotices}
+      cartReminders={offers.cartReminders}
       serviceDelivery={restaurant.service_delivery}
       servicePickup={restaurant.service_pickup}
       initialFulfillment={modo === "retirada" ? "pickup" : undefined}

@@ -9,6 +9,8 @@ declare
   fails text[] := '{}'; total int := 0;
 begin
   insert into public.restaurants (name, slug) values ('Zap A', 'wz-loja-a') returning id into r_a;
+  -- JON-225: o recurso é por loja e nasce desligado
+  insert into public.restaurant_features (restaurant_id, feature, enabled, updated_by) values (r_a, 'whatsapp_notices', true, gen_random_uuid());
   insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, idempotency_key, status)
     values (r_a, 1, 'C1', '11999990001', 'pickup', 'card', 30, 30, 'wz-1', 'received') returning id, public_id into o1, p1;
   insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, subtotal, total, idempotency_key, status)

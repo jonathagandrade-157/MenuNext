@@ -82,6 +82,9 @@ export const initialPlatformSettingsState: PlatformSettingsActionState = { statu
 export type TrialExtensionActionState = { status: "idle" | "success" | "error"; message?: string };
 export const initialTrialExtensionState: TrialExtensionActionState = { status: "idle" };
 
+export type RestaurantFeatureActionState = { status: "idle" | "success" | "error"; message?: string };
+export const initialRestaurantFeatureState: RestaurantFeatureActionState = { status: "idle" };
+
 // Contato e bio do restaurante (/painel/configuracoes) — mesmo formato de
 // CategoryActionState/ProductActionState.
 export type ContactInfoActionState = { status: "idle" | "success" | "error"; message?: string };
