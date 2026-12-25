@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { requireMasterPage } from "@/lib/tenant";
-import type { PlatformSettingsActionState, TrialExtensionActionState } from "@/lib/form-state";
+import type { PlatformSettingsActionState, RestaurantFeatureActionState, TrialExtensionActionState } from "@/lib/form-state";
+import { isRestaurantFeature } from "@/lib/restaurantFeatures";
 import { parseExtensionDays } from "@/lib/trialExtension";
 
-export type { PlatformSettingsActionState, TrialExtensionActionState };
+export type { PlatformSettingsActionState, RestaurantFeatureActionState, TrialExtensionActionState };
 
 const CONFIGURACOES_PATH = "/master/configuracoes";
 
@@ -69,5 +70,36 @@ export async function extendTrialAction(
 
   revalidatePath(`/master/restaurantes/${restaurantId}`);
   revalidatePath("/master/restaurantes");
+  return { status: "success" };
+}
+
+/** JON-225: liga ou desliga um recurso do piloto em uma loja. Permissão e auditoria vivem na função do banco. */
+export async function setRestaurantFeatureAction(
+  _prev: RestaurantFeatureActionState,
+  formData: FormData
+): Promise<RestaurantFeatureActionState> {
+  const { supabase } = await requireMasterPage();
+
+  const restaurantId = String(formData.get("restaurantId") ?? "");
+  const feature = String(formData.get("feature") ?? "");
+  const enabled = String(formData.get("enabled") ?? "");
+  if (!UUID_PATTERN.test(restaurantId)) return { status: "error", message: "Restaurante inválido." };
+  if (!isRestaurantFeature(feature) || (enabled !== "0" && enabled !== "1")) return { status: "error", message: "Recurso inválido." };
+
+  const { error } = await supabase.rpc("master_set_restaurant_feature", {
+    p_restaurant_id: restaurantId,
+    p_feature: feature,
+    p_enabled: enabled === "1",
+  });
+  if (error) {
+    return {
+      status: "error",
+      message: error.message.includes("not_authorized")
+        ? "Você não tem permissão para alterar os recursos."
+        : "Não foi possível alterar o recurso. Tente novamente.",
+    };
+  }
+
+  revalidatePath(`/master/restaurantes/${restaurantId}`);
   return { status: "success" };
 }

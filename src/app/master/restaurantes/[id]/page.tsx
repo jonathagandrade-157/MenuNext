@@ -4,6 +4,7 @@ import { getMasterRestaurant } from "@/lib/masterRestaurants";
 import { RestaurantDetailView } from "@/components/master/RestaurantDetailView";
 import { getMasterRestaurantTrialEnd, summarizeTrial } from "@/lib/trialExtension";
 import { getMasterAudit } from "@/lib/audit";
+import { getMasterRestaurantFeatures } from "@/lib/restaurantFeatures";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -18,11 +19,12 @@ export default async function Page(props: PageProps<"/master/restaurantes/[id]">
   const detail = await getMasterRestaurant(supabase, id);
   if (!detail) notFound();
 
-  const [trialEnd, audit] = await Promise.all([
+  const [trialEnd, audit, features] = await Promise.all([
     getMasterRestaurantTrialEnd(supabase, id),
     getMasterAudit(supabase, { limit: 10, restaurantId: id }),
+    getMasterRestaurantFeatures(supabase, id),
   ]);
   const trial = summarizeTrial(trialEnd, new Date());
 
-  return <RestaurantDetailView detail={detail} trial={trial} audit={audit.rows} />;
+  return <RestaurantDetailView detail={detail} trial={trial} audit={audit.rows} features={features} />;
 }
