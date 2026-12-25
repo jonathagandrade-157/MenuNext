@@ -64,6 +64,7 @@ const OTHER_GUARDS: Record<string, string> = {
   "couponValidate.ts": "validação pública de cupom no checkout",
   "delivery-quote.ts": "distância da entrega: módulo só de servidor (não é Server Action), usado pela cotação e pelo pedido",
   "checkoutQuote.ts": "total do checkout: público; quote_checkout só lê, com limite por IP",
+  "deliveryLookup.ts": "consulta de entrega da vitrine: pública; só lê, com limite por IP",
   "legalAcceptance.ts": "reaceite dos termos: cada usuário logado grava só o próprio aceite nos metadados",
   "invites.ts": "convites: requireOwner próprio e RPCs que exigem OWNER",
   "customerNotes.ts": "notas de clientes: checagem de OWNER própria e RLS só do OWNER",

@@ -12,8 +12,9 @@ import { whatsappNoticesEnabled } from "@/lib/whatsappNotices";
 import { fulfillmentOptions } from "@/lib/checkout";
 import { getPublicPickupAddress } from "@/lib/pickupAddressPublic";
 
-export default async function Page({ params }: PageProps<"/loja/[slug]/checkout">) {
+export default async function Page({ params, searchParams }: PageProps<"/loja/[slug]/checkout">) {
   const { slug } = await params;
+  const { modo } = await searchParams;
   const supabase = await createClient();
 
   const restaurant = await getCachedPublicRestaurant(slug);
@@ -78,6 +79,7 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/checkout"
       cartReminders={cartRemindersEnabled()}
       serviceDelivery={restaurant.service_delivery}
       servicePickup={restaurant.service_pickup}
+      initialFulfillment={modo === "retirada" ? "pickup" : undefined}
       pickupAddress={pickupAddress}
       storeWhatsapp={restaurant.contact_whatsapp}
     />

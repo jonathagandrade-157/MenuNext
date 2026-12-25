@@ -38,23 +38,9 @@ import { AlreadyPlacedNotice, TotalNotices } from "./TotalNotices";
 import { getCheckoutDelayAction } from "@/lib/actions/deliveryDelay";
 import { adjustEstimate, type DeliveryDelay } from "@/lib/deliveryDelay";
 import { ArrowLeft, Banknote, Bike, CreditCard, QrCode, Store, type LucideIcon } from "lucide-react";
+import { AddressField } from "./AddressField";
 import { LoyaltySection, type LoyaltyChoice } from "./LoyaltySection";
 import { loyaltyDiscountFor, type LoyaltyStatus } from "@/lib/loyalty";
-
-function AddressField({ id, label, wrapper = "", className = "", ...input }: React.InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; wrapper?: string }) {
-  return (
-    <div className={`min-w-0 ${wrapper}`}>
-      <label htmlFor={id} className="mb-1 block text-label-sm text-text-muted">
-        {label}
-      </label>
-      <input
-        id={id}
-        {...input}
-        className={`w-full min-h-11 rounded-xl border border-border bg-surface-card px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15 ${className}`}
-      />
-    </div>
-  );
-}
 
 const PAYMENT_ICONS: Record<string, LucideIcon> = { pix: QrCode, cash: Banknote, card: CreditCard };
 
@@ -90,6 +76,7 @@ export function CheckoutClient({
   cartReminders = false,
   serviceDelivery,
   servicePickup,
+  initialFulfillment,
   pickupAddress = null,
   storeWhatsapp = null,
 }: {
@@ -112,6 +99,8 @@ export function CheckoutClient({
   /** JON-231: modalidades que a loja ligou (ao menos uma). */
   serviceDelivery: boolean;
   servicePickup: boolean;
+  /** Vindo da consulta de entrega: fora da área, o cliente chega com "Retirada" marcada. */
+  initialFulfillment?: "pickup";
   /** Endereço da loja em uma linha; null quando não há o que mostrar. */
   pickupAddress?: string | null;
   storeWhatsapp?: string | null;
@@ -145,7 +134,9 @@ export function CheckoutClient({
 
   const options = fulfillmentOptions(serviceDelivery, servicePickup);
   const canChoose = options.length > 1;
-  const [fulfillment, setFulfillment] = useState(options[0] ?? "delivery");
+  const [fulfillment, setFulfillment] = useState(
+    initialFulfillment && options.includes(initialFulfillment) ? initialFulfillment : (options[0] ?? "delivery"),
+  );
   const isPickup = fulfillment === "pickup";
   const minimumOrder = minimumOrderFor(fulfillment, minimumOrderValue);
 

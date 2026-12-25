@@ -3,6 +3,7 @@
  *  - corpo da requisição: sempre removido (senha do login, telefone e endereço do pedido);
  *  - cookies: sempre removidos (sessão);
  *  - cabeçalhos que carregam credenciais (token do webhook do Asaas, Authorization, chaves de API).
+ *  - consulta da chamada ao mapa: leva o endereço do cliente e a chave; é cortada em qualquer campo do evento.
  * O corpo também deixa de ser capturado na origem (sentry.server.config.ts); aqui é a segunda barreira.
  */
 const SENSITIVE_HEADERS = new Set([
@@ -34,6 +35,29 @@ function scrubAttributes(data: unknown) {
   }
 }
 
+/** A geocodificação manda o endereço na consulta da URL (`?address=...&key=...`), que os spans guardam inteira. */
+const ADDRESS_QUERY = /(^|\?|&)address=[^\s"']*/g;
+
+/** Só troca texto, e nunca lança: propriedade somente de leitura fica como está. */
+function scrubAddressQuery(target: object, seen: WeakSet<object>) {
+  if (seen.has(target)) return;
+  seen.add(target);
+  for (const [key, value] of Object.entries(target)) {
+    // metadados internos do SDK: não são enviados e têm objetos vivos
+    if (key === "sdkProcessingMetadata") continue;
+    if (typeof value === "string") {
+      const clean = value.replace(ADDRESS_QUERY, `$1${REMOVED}`);
+      if (clean !== value) Reflect.set(target, key, clean);
+    } else if (value && typeof value === "object") scrubAddressQuery(value, seen);
+  }
+}
+
+/** Migalhas entram também nos erros internos do SDK, que não passam pelo beforeSend: limpa na criação. */
+export function scrubBreadcrumb<T extends object>(breadcrumb: T): T {
+  scrubAddressQuery(breadcrumb, new WeakSet());
+  return breadcrumb;
+}
+
 /** Aceita erro ou transação (o tipo do Sentry varia por versão) e devolve o mesmo evento, já limpo. */
 export function scrubSensitiveRequestData<T extends { request?: unknown; contexts?: unknown; spans?: unknown }>(event: T): T {
   const request = event.request as RequestLike | undefined;
@@ -48,5 +72,6 @@ export function scrubSensitiveRequestData<T extends { request?: unknown; context
   }
   scrubAttributes((event.contexts as { trace?: { data?: unknown } } | undefined)?.trace?.data);
   if (Array.isArray(event.spans)) for (const span of event.spans) scrubAttributes((span as { data?: unknown })?.data);
+  scrubAddressQuery(event, new WeakSet());
   return event;
 }
