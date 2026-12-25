@@ -24,6 +24,8 @@ import { adjustEstimate } from "@/lib/deliveryDelay";
 import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
 import { getScheduleSlots } from "@/lib/schedulePublic";
 import { hasNeighborhoodDeliveryFee } from "@/lib/neighborhoodFeePublic";
+import { DeliveryLookup } from "@/components/loja/DeliveryLookup";
+import { deliveryLookupAvailable } from "@/lib/deliveryLookupPublic";
 
 export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug]">) {
   const { slug } = await params;
@@ -49,13 +51,14 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
 
   const getImageUrl = (path: string) => getPublicAssetUrl(supabase, path);
 
-  const [categories, combos, businessHours, banner, delay, neighborhoodFees] = await Promise.all([
+  const [categories, combos, businessHours, banner, delay, neighborhoodFees, deliveryLookup] = await Promise.all([
     getPublicCategoriesWithProducts(supabase, restaurant.id, getImageUrl),
     getPublicCombosWithItems(supabase, restaurant.id, getImageUrl),
     getPublicBusinessHours(supabase, restaurant.id),
     getPublicBanner(supabase, restaurant.id),
     getPublicDeliveryDelay(slug),
     hasNeighborhoodDeliveryFee(slug),
+    restaurant.service_delivery ? deliveryLookupAvailable(slug) : false,
   ]);
   const estimate = adjustEstimate(restaurant.estimated_delivery_min_minutes, restaurant.estimated_delivery_max_minutes, delay);
   const featuredProducts = pickFeaturedProducts(categories.flatMap((category) => category.products));
@@ -98,6 +101,15 @@ export default async function LojaPublicaPage({ params }: PageProps<"/loja/[slug
       />
 
       {banner && <StoreBanner message={banner.message} />}
+
+      {deliveryLookup && isBrowsable && (
+        <DeliveryLookup
+          slug={slug}
+          needsDistance={restaurant.delivery_radius_km !== null || restaurant.delivery_fee_method === "per_km"}
+          servicePickup={restaurant.service_pickup}
+          storeOpen={openState.status === "open"}
+        />
+      )}
 
       <InstallHint storageKey={slug} appName={restaurant.name} />
 
