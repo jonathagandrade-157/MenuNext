@@ -30,7 +30,7 @@ begin
     (u_master, 'master@rf.test', jsonb_build_object('name','Plataforma','phone','11999995820','document','98765432100')),
     (u_owner_a, 'owner-a@rf.test', jsonb_build_object('name','Dona A','phone','11999995821','document','13579246828')),
     (u_staff_a, 'staff-a@rf.test', jsonb_build_object('name','Equipe A','phone','11999995822','document','11144477735')),
-    (u_owner_b, 'owner-b@rf.test', jsonb_build_object('name','Dono B','phone','11999995823','document','12345678909'));
+    (u_owner_b, 'owner-b@rf.test', jsonb_build_object('name','Dono B','phone','11999995823','document','16899535009'));
   update public.profiles set is_master = true where user_id = u_master;
   update public.profiles set trial_ends_at = now() + interval '30 days' where user_id in (u_owner_a, u_owner_b);
   insert into public.restaurants (name, slug) values ('Rec A', 'rf-loja-a') returning id into r_a;
