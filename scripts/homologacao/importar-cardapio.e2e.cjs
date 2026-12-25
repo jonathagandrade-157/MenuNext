@@ -140,6 +140,39 @@ const FILE = [
   ok("repetir: produto renomeado no painel não volta", /Não há produto novo/.test(text) && counts(STORE) === after, text.slice(-500));
   ok("outra loja: nada mudou", counts(OTHER) === otherBefore, `${otherBefore} -> ${counts(OTHER)}`);
 
+  // ---------- erro num adicional: o produto espera o arquivo corrigido, e então entra completo ----------
+  const cycle = (bacon) => [
+    HEADER,
+    "Plan Ciclo;Plan Duplo;;22,00;Plan Molhos;Ovo;2,00",
+    `Plan Ciclo;Plan Duplo;;;Plan Molhos;Bacon;${bacon}`,
+    "Plan Ciclo;Plan Citado;;9,00;Plan Molhos;;",
+    "Plan Ciclo;Plan Simples;;7,00;;;",
+  ].join("\n");
+  const cycleState = () => sql(`select concat_ws('|',
+    (select string_agg(p.name, ',' order by p.name) from public.products p join public.categories c on c.id = p.category_id where c.restaurant_id = ${STORE} and c.name = 'Plan Ciclo'),
+    (select string_agg(a.name, ',' order by a.name) from public.addons a join public.addon_groups g on g.id = a.addon_group_id where g.restaurant_id = ${STORE} and g.name = 'Plan Molhos'),
+    (select count(*) from public.product_addon_groups l join public.addon_groups g on g.id = l.addon_group_id where g.restaurant_id = ${STORE} and g.name = 'Plan Molhos'))`);
+  const importNow = async () => {
+    await owner.page.getByRole("button", { name: /^Importar \d/ }).click();
+    await owner.page.getByRole("heading", { name: "Importação concluída" }).waitFor();
+  };
+  await owner.upload(cycle("abc"));
+  await owner.page.getByText("Plan Citado").first().waitFor();
+  text = await owner.body();
+  ok("ciclo: erro no adicional deixa o produto e quem cita o grupo de fora, e diz o que fazer",
+    /2 produtos ficaram inteiros de fora/.test(text) && /envie o mesmo arquivo de novo/.test(text) && /Plan Duplo/.test(text) && (await owner.sideScroll()) <= 0, text.slice(-800));
+  await owner.shot("erro-360");
+  await importNow();
+  ok("ciclo: o resto entra, nada pela metade", cycleState() === "Plan Simples|0", cycleState());
+  await owner.upload(cycle("3,00"));
+  await owner.page.getByRole("button", { name: "Importar 2 produtos" }).click();
+  await owner.page.getByRole("heading", { name: "Importação concluída" }).waitFor();
+  const complete = "Plan Citado,Plan Duplo,Plan Simples|Bacon,Ovo|2";
+  ok("ciclo: corrigido e reenviado, entra completo", cycleState() === complete, cycleState());
+  await owner.upload(cycle("3,00"));
+  await owner.page.getByText(/Não há produto novo/).waitFor();
+  ok("ciclo: reenviar de novo não duplica", cycleState() === complete, cycleState());
+
   // ---------- vitrine: produto sem foto e com adicional ----------
   await owner.go("/loja/lanchonete-teste");
   await owner.page.getByText("Plan Pão da casa", { exact: true }).first().click();

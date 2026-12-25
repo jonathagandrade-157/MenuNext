@@ -26,7 +26,7 @@ declare
     {"line":2,"category":"Lanches","name":"X-Salada","description":"Pão e carne","price":19.9,
      "groups":[{"name":"Extras","items":[{"name":"Bacon","price":3.5},{"name":"Queijo","price":2}]}]},
     {"line":4,"category":"Lanches","name":"X-Burger","description":null,"price":17,
-     "groups":[{"name":"extras","items":[{"name":"Bacon","price":3.5},{"name":"Queijo","price":2}]},{"name":"Nao existe","items":[]}]},
+     "groups":[{"name":"extras","items":[{"name":"Bacon","price":3.5},{"name":"Queijo","price":2}]}]},
     {"line":5,"category":"Bebidas","name":"Suco","price":8,"groups":[]}
   ]';
   fails text[] := '{}'; total int := 0;
@@ -70,7 +70,7 @@ begin
   if res <> dry then fails := fails || format('previa difere da gravacao: %s / %s', dry, res); end if;
   total := total + 1;
   if jsonb_array_length(res->'created') <> 3 or res->>'categories' <> '2' or res->>'groups' <> '1' or res->>'addons' <> '2'
-     or jsonb_array_length(res->'missing_groups') <> 1 or res->'missing_groups'->0->>'group' <> 'Nao existe'
+     or jsonb_array_length(res->'missing_groups') <> 0
      or jsonb_array_length(res->'reused_groups') <> 0 then
     fails := fails || format('contagens: %s', res);
   end if;
@@ -88,6 +88,34 @@ begin
   if jsonb_array_length(res->'created') <> 0 or jsonb_array_length(res->'existing') <> 3 or pg_temp.retrato(r_a) <> antes then
     fails := fails || format('reenvio mudou algo: %s', res);
   end if;
+
+  -- grupo citado sem lista e que a loja não tem: o produto fica inteiro de fora (nem a categoria é criada)...
+  set local role authenticated;
+  res := public.import_menu(r_a, '[{"line":2,"category":"Porções","name":"Fritas","price":9,"groups":[{"name":"Molhos","items":[]}]},
+    {"line":3,"category":"Bebidas","name":"Suco","price":8,"groups":[]}]', false);
+  reset role;
+  total := total + 1;
+  if jsonb_array_length(res->'created') <> 0 or res->>'categories' <> '0' or pg_temp.retrato(r_a) <> antes
+     or res->'missing_groups' <> '[{"line": 2, "name": "Fritas", "group": "Molhos"}]' then
+    fails := fails || format('produto incompleto entrou: %s', res);
+  end if;
+  -- ...e, com a lista corrigida no mesmo arquivo, entra completo e uma vez só
+  set local role authenticated;
+  res := public.import_menu(r_a, '[{"line":2,"category":"Porções","name":"Fritas","price":9,
+     "groups":[{"name":"Molhos","items":[{"name":"Ovo","price":2},{"name":"Bacon","price":3}]}]},
+    {"line":3,"category":"Bebidas","name":"Suco","price":8,"groups":[]}]', false);
+  reset role;
+  total := total + 1;
+  if jsonb_array_length(res->'created') <> 1 or res->>'categories' <> '1' or res->>'groups' <> '1' or res->>'addons' <> '2' then
+    fails := fails || format('reenvio corrigido: %s', res);
+  end if;
+  antes := pg_temp.retrato(r_a);
+  set local role authenticated;
+  res := public.import_menu(r_a, '[{"line":2,"category":"Porções","name":"Fritas","price":9,
+     "groups":[{"name":"Molhos","items":[{"name":"Ovo","price":2},{"name":"Bacon","price":3}]}]}]', false);
+  reset role;
+  total := total + 1;
+  if jsonb_array_length(res->'created') <> 0 or pg_temp.retrato(r_a) <> antes then fails := fails || format('duplicou: %s', res); end if;
 
   -- ajuste manual (preço, nome, categoria, adicional removido) continua como ficou
   select id into p1 from public.products where restaurant_id = r_a and name = 'X-Salada';

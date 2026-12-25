@@ -70,26 +70,50 @@ describe("linha inválida nunca entra", () => {
     expect(r.products).toEqual([]);
     expect(r.errors[1].message).toContain("linha 2");
   });
-  it("adicional com erro fica de fora, o produto entra", () => {
-    const r = read("A;P;;10;G;Bom;1", "A;P;;;G;SemPreco;", "A;P;;;;SemGrupo;2", "A;P;;;G;;2", "A;P;;;G;Negativo;-1");
-    expect(errorsAt(r)).toEqual([3, 4, 5, 6]);
-    expect(r.products[0].groups).toEqual([{ name: "G", items: [{ name: "Bom", price: 1 }] }]);
+  const names = (r: ReturnType<typeof read>) => r.products.map((p) => p.name);
+
+  it("qualquer linha com erro deixa o produto inteiro de fora", () => {
+    for (const bad of ["A;P;;;G;SemPreco;", "A;P;;;;SemGrupo;2", "A;P;;;G;;2", "A;P;;;G;Negativo;-1", "A;P;;;G;Bom;2", "A;P"]) {
+      const r = read("A;P;;10;G;Bom;1", bad, "A;Q;;5");
+      expect([bad, names(r), r.leftOut, errorsAt(r)]).toEqual([bad, ["Q"], ["P"], [3]]);
+    }
+  });
+  it("linha sem categoria segura o produto de mesmo nome; sem nome, o produto da linha de cima", () => {
+    for (const bad of [";P;;;G;Dois;2", ";;;;G;Dois;2", "A;;;;G;Dois;2"]) {
+      const r = read("A;Q;;5", "A;P;;10;G;Um;1", bad);
+      expect([bad, names(r), r.leftOut]).toEqual([bad, ["Q"], ["P"]]);
+    }
+    // linha de produto sem nome, sem adicional: nada ficaria pela metade
+    expect(names(read("A;P;;10", "A;;;7"))).toEqual(["P"]);
+  });
+  it("a lista de um produto com erro não vale para os outros nem os acusa de lista diferente", () => {
+    const quoted = read("A;P;;10;Extras;Bacon;abc", "A;P;;;Extras;Ovo;2", "A;Q;;12;Extras");
+    expect(quoted.products.map((p) => [p.name, p.groups])).toEqual([["Q", [{ name: "Extras", items: [] }]]]);
+    const listed = read("A;P;;10;Extras;Bacon;abc", "A;P;;;Extras;Ovo;2", "A;R;;14;Extras;Bacon;3", "A;R;;;Extras;Ovo;2");
+    expect(listed.products.map((p) => [p.name, p.groups[0].items.length])).toEqual([["R", 2]]);
+  });
+  it("produto fora por lista diferente não define os outros grupos que trazia", () => {
+    const r = read("A;P;;1;X;a;1", "A;Q;;1;X;b;1", "A;Q;;;Y;c;1", "A;R;;1;Y;d;1");
+    expect(r.products.map((p) => [p.name, p.groups.map((g) => g.items.map((i) => i.name))])).toEqual([["P", [["a"]]], ["R", [["d"]]]]);
+    expect(r.leftOut).toEqual(["Q"]);
   });
   it("não escolhe sozinho entre valores diferentes", () => {
     const r = read("A;P;um;10", "A;P;;11", "A;P;outra;10", "A;P;;;G;I;1", "A;P;;;G;I;2", "A;P;;10");
     expect(errorsAt(r)).toEqual([3, 4, 6, 7]);
-    expect(r.products).toEqual([{ line: 2, category: "A", name: "P", description: "um", price: 10, groups: [{ name: "G", items: [{ name: "I", price: 1 }] }] }]);
+    expect(r.products).toEqual([]);
+    expect(r.leftOut).toEqual(["P"]);
   });
   it("mesmo nome de grupo com listas diferentes não é misturado", () => {
     const r = read("A;Lanche;;10;Extras;Bacon;3", "A;Pizza;;30;Extras;Borda;8");
     expect(errorsAt(r)).toEqual([3]);
     expect(r.errors[0].message).toContain("Lanche");
-    expect(r.products.map((p) => [p.name, p.groups.map((g) => g.name)])).toEqual([["Lanche", ["Extras"]], ["Pizza", []]]);
+    expect(r.products.map((p) => p.name)).toEqual(["Lanche"]);
+    expect(r.leftOut).toEqual(["Pizza"]);
   });
   it("respeita o tamanho dos nomes e da descrição", () => {
     const r = read(`${"c".repeat(81)};P;;1`, `A;${"p".repeat(121)};;1`, `A;Q;${"d".repeat(501)};1`, `A;R;;1;${"g".repeat(81)};I;1`);
     expect(errorsAt(r)).toEqual([2, 3, 4, 5]);
-    expect(r.products.map((p) => p.name)).toEqual(["R"]);
+    expect(r.products).toEqual([]);
   });
 });
 

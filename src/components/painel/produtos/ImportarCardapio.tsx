@@ -104,7 +104,9 @@ function Result({
   onConfirm: () => void;
   finishOnboarding: boolean;
 }) {
-  const { result, errors } = state;
+  const { result, errors, leftOut } = state;
+  const missingNames = result.missing_groups.map((m) => m.name);
+  const out = [...new Set([...leftOut, ...missingNames])];
   const done = state.status === "done";
   const created = result.created.length;
 
@@ -133,30 +135,30 @@ function Result({
         </details>
       )}
 
-      {errors.length > 0 && (
+      {(errors.length > 0 || out.length > 0) && (
         <div className="rounded-xl border border-amber/40 bg-amber/10 p-4">
           <p className="font-semibold text-amber-ink">
-            {plural(errors.length, "linha com erro ficou de fora", "linhas com erro ficaram de fora")}
+            {out.length > 0
+              ? plural(out.length, "produto ficou inteiro de fora", "produtos ficaram inteiros de fora")
+              : plural(errors.length, "linha com erro ficou de fora", "linhas com erro ficaram de fora")}
           </p>
+          {out.length > 0 && <p className="mt-1 break-words text-body-sm text-graphite">{out.join(", ")}.</p>}
+          <p className="mt-1 text-body-sm text-graphite">Corrija e envie o mesmo arquivo de novo: o que já entrou não é duplicado.</p>
           <ul className="mt-2 max-h-60 space-y-1 overflow-y-auto text-body-sm text-graphite">
             {errors.map((e, i) => (
               <li key={i} className="break-words">Linha {e.line}: {e.message}</li>
+            ))}
+            {result.missing_groups.map((m) => (
+              <li key={`${m.line}-${m.group}`} className="break-words">
+                Linha {m.line}: o grupo “{m.group}” não existe na loja e nenhuma linha sem erro traz a lista dele.
+              </li>
             ))}
           </ul>
         </div>
       )}
 
-      {(result.reused_groups.length > 0 || result.missing_groups.length > 0) && (
-        <ul className="space-y-1 text-body-sm text-text-muted">
-          {result.reused_groups.length > 0 && (
-            <li>Grupos que já existem são usados como estão: {result.reused_groups.join(", ")}.</li>
-          )}
-          {result.missing_groups.map((m) => (
-            <li key={`${m.line}-${m.group}`}>
-              Linha {m.line}: o grupo “{m.group}” não existe e não tem adicionais no arquivo; o produto entra sem ele.
-            </li>
-          ))}
-        </ul>
+      {result.reused_groups.length > 0 && (
+        <p className="text-body-sm text-text-muted">Grupos que já existem são usados como estão: {result.reused_groups.join(", ")}.</p>
       )}
 
       {!done && created > 0 && (

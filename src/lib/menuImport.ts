@@ -1,7 +1,8 @@
 /**
  * Cardápio por planilha: transforma as linhas do CSV em produtos com seus grupos de adicionais, com o erro de cada
- * linha em linguagem simples. Uma linha é um produto, um adicional de um produto, ou os dois juntos. O que já existe
- * na loja é decidido no banco (função import_menu), não aqui.
+ * linha em linguagem simples. Uma linha é um produto, um adicional de um produto, ou os dois juntos. Produto com
+ * qualquer linha com erro fica inteiro de fora: se entrasse sem um adicional, o reenvio o trataria como existente e
+ * nunca o completaria. O que já existe na loja é decidido no banco (função import_menu), não aqui.
  */
 import { decodeCsvBytes, parseCsv, parsePriceBR } from "./csv";
 import { CATEGORY_NAME_MAX_LENGTH } from "./categories";
@@ -25,7 +26,9 @@ export type ImportProduct = {
   groups: ImportGroup[];
 };
 export type RowError = { line: number; message: string };
-export type MenuFile = { ok: true; products: ImportProduct[]; errors: RowError[] } | { ok: false; error: string };
+export type MenuFile =
+  | { ok: true; products: ImportProduct[]; errors: RowError[]; leftOut: string[] }
+  | { ok: false; error: string };
 
 const COLUMNS = {
   category: ["categoria"],
@@ -59,12 +62,13 @@ export type MenuImportResult = {
   groups: number;
   addons: number;
   reused_groups: string[];
-  missing_groups: { line: number; group: string }[];
+  /** Produtos que ficaram de fora por citar um grupo sem lista que a loja não tem. */
+  missing_groups: { line: number; name: string; group: string }[];
 };
 export type MenuImportState =
   | { status: "idle" }
   | { status: "error"; message: string }
-  | { status: "preview" | "done"; result: MenuImportResult; errors: RowError[] };
+  | { status: "preview" | "done"; result: MenuImportResult; errors: RowError[]; leftOut: string[] };
 
 export function readMenuBytes(bytes: Uint8Array): MenuFile {
   if (bytes.length > MENU_IMPORT_MAX_BYTES) {
@@ -97,30 +101,42 @@ export function readMenuCsv(text: string): MenuFile {
   const errors: RowError[] = [];
   const fail = (line: number, message: string) => errors.push({ line, message });
 
-  // 1) junta as linhas por produto
+  // 1) junta as linhas por produto; linha com erro que não dá para atribuir marca o produto que ficaria pela metade
   const byProduct = new Map<string, Row[]>();
+  const broken = new Set<string>();
+  const brokenNames = new Set<string>();
+  let previous = "";
   for (const { line, cells } of rows.slice(1)) {
     const row = { line } as Row;
     for (const c of Object.keys(COLUMNS) as Column[]) row[c] = at[c] < 0 ? "" : clean(cells[at[c]] ?? "");
-    if (!row.category) fail(line, "Informe a categoria.");
-    else if (row.category.length > CATEGORY_NAME_MAX_LENGTH) fail(line, `A categoria passa de ${CATEGORY_NAME_MAX_LENGTH} letras.`);
-    else if (!row.name) fail(line, "Informe o nome do produto.");
-    else if (row.name.length > PRODUCT_NAME_MAX_LENGTH) fail(line, `O nome do produto passa de ${PRODUCT_NAME_MAX_LENGTH} letras.`);
+    const badCategory = !row.category ? "Informe a categoria."
+      : row.category.length > CATEGORY_NAME_MAX_LENGTH ? `A categoria passa de ${CATEGORY_NAME_MAX_LENGTH} letras.`
+      : null;
+    if (badCategory || !row.name) {
+      fail(line, badCategory ?? "Informe o nome do produto.");
+      if (row.name) brokenNames.add(key(row.name));
+      // sem nome, mas com adicional: é continuação do produto da linha de cima
+      else if (row.group || row.addon || row.addonPrice) broken.add(previous);
+    } else if (row.name.length > PRODUCT_NAME_MAX_LENGTH) fail(line, `O nome do produto passa de ${PRODUCT_NAME_MAX_LENGTH} letras.`);
     else {
       const id = key(`${row.category}\n${row.name}`);
       byProduct.set(id, [...(byProduct.get(id) ?? []), row]);
+      previous = id;
     }
   }
 
   // 2) cada produto: a primeira linha com preço o define; o resto acrescenta grupos e adicionais
   const products: ImportProduct[] = [];
   const groupLines = new Map<ImportGroup, number>();
-  for (const list of byProduct.values()) {
+  const leftOut: string[] = [];
+  for (const [id, list] of byProduct) {
     const main = list.find((r) => r.price);
     if (!main) {
       for (const r of list) fail(r.line, `"${r.name}" não tem nenhuma linha com preço.`);
+      leftOut.push(list[0].name);
       continue;
     }
+    const errorsBefore = errors.length;
     const value = price(main.price, "O preço");
     const problem =
       typeof value === "string" ? value
@@ -129,6 +145,7 @@ export function readMenuCsv(text: string): MenuFile {
       : null;
     if (problem) {
       for (const r of list) fail(r.line, r === main ? problem : `Este produto tem erro na linha ${main.line}.`);
+      leftOut.push(main.name);
       continue;
     }
     const product: ImportProduct = {
@@ -175,30 +192,36 @@ export function readMenuCsv(text: string): MenuFile {
         fail(r.line, `Use até ${MAX_ITEMS_PER_GROUP} adicionais por grupo.`);
       } else group.items.push({ name: r.addon, price: extra });
     }
-    products.push(product);
+    if (errors.length > errorsBefore || broken.has(id) || brokenNames.has(key(main.name))) leftOut.push(main.name);
+    else products.push(product);
   }
 
   // 3) o mesmo nome de grupo é um grupo só na loja: todas as listas dele precisam ser iguais
   products.sort((a, b) => a.line - b.line);
   const signature = (items: ImportAddon[]) => items.map((i) => `${key(i.name)}=${i.price}`).sort().join("|");
   const groups = new Map<string, { items: ImportAddon[]; product: string }>();
-  for (const product of products) {
-    product.groups = product.groups.filter((group) => {
-      if (group.items.length === 0) return true;
+  const accepted = products.filter((product) => {
+    const listed = product.groups.filter((group) => group.items.length > 0);
+    const clashes = listed.filter((group) => {
       const first = groups.get(key(group.name));
-      if (!first) {
-        groups.set(key(group.name), { items: group.items, product: product.name });
-        return true;
-      }
-      if (signature(first.items) === signature(group.items)) return true;
-      fail(groupLines.get(group)!, `O grupo "${group.name}" já apareceu em "${first.product}" com outra lista. Use outro nome de grupo ou repita a mesma lista.`);
-      return false;
+      return first !== undefined && signature(first.items) !== signature(group.items);
     });
-  }
-  for (const product of products) {
+    for (const group of clashes) {
+      fail(groupLines.get(group)!, `O grupo "${group.name}" já apareceu em "${groups.get(key(group.name))!.product}" com outra lista. Use outro nome de grupo ou repita a mesma lista.`);
+    }
+    if (clashes.length > 0) {
+      leftOut.push(product.name);
+      return false;
+    }
+    for (const group of listed) {
+      if (!groups.has(key(group.name))) groups.set(key(group.name), { items: group.items, product: product.name });
+    }
+    return true;
+  });
+  for (const product of accepted) {
     for (const group of product.groups) group.items = groups.get(key(group.name))?.items ?? [];
   }
 
   errors.sort((a, b) => a.line - b.line);
-  return { ok: true, products, errors };
+  return { ok: true, products: accepted, errors, leftOut };
 }

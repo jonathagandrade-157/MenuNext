@@ -38,5 +38,5 @@ export async function importMenuAction(_prev: MenuImportState, formData: FormDat
     };
   }
   if (confirm) revalidatePath("/painel/produtos");
-  return { status: confirm ? "done" : "preview", result: data, errors: menu.errors };
+  return { status: confirm ? "done" : "preview", result: data, errors: menu.errors, leftOut: menu.leftOut };
 }

@@ -50,6 +50,7 @@ declare
   v_new_groups uuid[] := '{}';
   v_reused text[] := '{}';
   v_missing jsonb := '[]';
+  v_incomplete boolean;
   v_created jsonb := '[]';
   v_existing jsonb := '[]';
   v_categories integer := 0;
@@ -84,6 +85,21 @@ begin
         continue;
       end if;
 
+      -- grupo citado sem lista e que a loja não tem: o produto fica inteiro de fora. Se entrasse sem os adicionais, o
+      -- reenvio o trataria como existente e nunca o completaria.
+      v_incomplete := false;
+      for v_group_name in
+        select btrim(g.value->>'name') from jsonb_array_elements(coalesce(v_item->'groups', '[]')) g
+         where jsonb_array_length(coalesce(g.value->'items', '[]')) = 0
+      loop
+        if not exists (select 1 from public.addon_groups
+                        where restaurant_id = p_restaurant_id and public._menu_key(name) = public._menu_key(v_group_name)) then
+          v_missing := v_missing || jsonb_build_object('line', v_item->'line', 'name', v_name, 'group', v_group_name);
+          v_incomplete := true;
+        end if;
+      end loop;
+      continue when v_incomplete;
+
       select id into v_category_id from public.categories
        where restaurant_id = p_restaurant_id and public._menu_key(name) = public._menu_key(v_category)
        order by display_order limit 1;
@@ -111,10 +127,6 @@ begin
          where restaurant_id = p_restaurant_id and public._menu_key(name) = public._menu_key(v_group_name)
          order by created_at, display_order limit 1;
         if v_group_id is null then
-          if v_items = 0 then
-            v_missing := v_missing || jsonb_build_object('line', v_item->'line', 'group', v_group_name);
-            continue;
-          end if;
           select coalesce(max(display_order), 0) + 1 into v_order from public.addon_groups where restaurant_id = p_restaurant_id;
           insert into public.addon_groups (restaurant_id, name, min_selections, max_selections, is_required, display_order)
           values (p_restaurant_id, v_group_name, 0, least(v_items, 20), false, v_order) returning id into v_group_id;
