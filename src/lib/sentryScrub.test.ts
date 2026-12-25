@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scrubSensitiveRequestData } from "./sentryScrub";
+import { scrubBreadcrumb, scrubSensitiveRequestData } from "./sentryScrub";
 
 describe("scrubSensitiveRequestData", () => {
   it("remove o token do webhook, Authorization, cookies e chaves de API, sem diferenciar maiúsculas", () => {
@@ -53,5 +53,41 @@ describe("scrubSensitiveRequestData", () => {
     expect(JSON.stringify(event)).not.toMatch(/segredo|sessao/);
     expect(event.contexts.trace.data["http.request.header.user_agent"]).toBe("Navegador");
     expect(event.contexts.trace.data["http.response.status_code"]).toBe(200);
+  });
+});
+
+describe("chamada ao mapa: o endereço do cliente vai na URL", () => {
+  const query = "address=Rua+Um%2C+10&region=br&key=chave-do-mapa";
+  const url = `https://maps.googleapis.com/maps/api/geocode/json?${query}`;
+
+  it("não sai em span, atributo, migalha nem nome, com ou sem o resto da URL", () => {
+    const event = scrubSensitiveRequestData({
+      transaction: `GET ${url}`,
+      contexts: { trace: { data: { "url.full": url } } },
+      spans: [{ description: `fetch GET ${url}`, data: { "http.url": url, "http.query": `?${query}`, "url.query": query } }],
+      breadcrumbs: [{ category: "http", data: { url, "http.query": `?${query}` } }],
+      extra: { urls: [url] },
+    } as never);
+    const text = JSON.stringify(event);
+    expect(text).not.toMatch(/Rua\+Um|chave-do-mapa/);
+    // o resto continua servindo para diagnóstico
+    expect(text).toContain("https://maps.googleapis.com/maps/api/geocode/json?[removido]");
+  });
+
+  it("não quebra com propriedade somente de leitura (se o filtro lança, o evento se perde)", () => {
+    const readOnly = Object.defineProperties({}, {
+      $: { enumerable: true, get: () => ({ url }) },
+      texto: { enumerable: true, get: () => url },
+    });
+    expect(() => scrubSensitiveRequestData({ extra: { readOnly } } as never)).not.toThrow();
+  });
+
+  it("limpa a migalha já na criação", () => {
+    expect(JSON.stringify(scrubBreadcrumb({ category: "http", data: { "http.query": `?${query}` } }))).not.toMatch(/Rua\+Um|chave-do-mapa/);
+  });
+
+  it("não mexe em outras URLs", () => {
+    const other = "https://exemplo.invalid/pedidos?pagina=2&ordem=data";
+    expect(scrubSensitiveRequestData({ spans: [{ description: other, data: {} }] } as never)).toEqual({ spans: [{ description: other, data: {} }] });
   });
 });
