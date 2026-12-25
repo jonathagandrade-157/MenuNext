@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getPublicRestaurantBySlug } from "@/lib/store";
 import { buildGeocodableAddress, haversineDistanceKm, needsRestaurantLocation } from "@/lib/delivery";
-import { geocodeAddress } from "@/lib/geocoding";
+import { geocodeAddress, isGeocodingConfigured } from "@/lib/geocoding";
 
 export type DeliveryAddressInputForQuote = {
   street: string;
@@ -12,7 +12,7 @@ export type DeliveryAddressInputForQuote = {
   zip: string;
 };
 
-type DistanceResolution = { ok: true; distanceKm: number | null } | { ok: false; message: string };
+type DistanceResolution = { ok: true; distanceKm: number | null } | { ok: false; message: string; overBudget?: true };
 
 /**
  * Resolve a distância (em km) entre o restaurante e o endereço do cliente,
@@ -24,7 +24,8 @@ type DistanceResolution = { ok: true; distanceKm: number | null } | { ok: false;
  */
 async function resolveDeliveryDistanceKm(
   slug: string,
-  address: DeliveryAddressInputForQuote
+  address: DeliveryAddressInputForQuote,
+  allowGeocoding?: () => Promise<boolean>
 ): Promise<DistanceResolution> {
   const supabase = await createClient();
   const restaurant = await getPublicRestaurantBySlug(supabase, slug);
@@ -46,6 +47,11 @@ async function resolveDeliveryDistanceKm(
     };
   }
 
+  // Só conta quem vai mesmo chamar o mapa; sem chave, geocodeAddress não chama nada.
+  if (allowGeocoding && isGeocodingConfigured() && !(await allowGeocoding())) {
+    return { ok: false, message: "", overBudget: true };
+  }
+
   const geocoded = await geocodeAddress(buildGeocodableAddress(address));
   if (!geocoded.ok) {
     return {
@@ -64,7 +70,9 @@ export type ResolvedDeliveryDistance = DistanceResolution;
  * duplicar a decisão de quando geocodificar. */
 export async function resolveDeliveryDistanceForOrder(
   slug: string,
-  address: DeliveryAddressInputForQuote
+  address: DeliveryAddressInputForQuote,
+  /** Teto de chamadas ao mapa de quem consulta; o checkout não passa nenhum. */
+  allowGeocoding?: () => Promise<boolean>
 ): Promise<ResolvedDeliveryDistance> {
-  return resolveDeliveryDistanceKm(slug, address);
+  return resolveDeliveryDistanceKm(slug, address, allowGeocoding);
 }

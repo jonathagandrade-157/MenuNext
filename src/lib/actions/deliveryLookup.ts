@@ -8,6 +8,7 @@ import { CHECKOUT_LIMITS, isValidItemsShape } from "@/lib/checkoutInput";
 import { isMissingFunctionError, type CheckoutQuoteRow } from "@/lib/checkoutQuote";
 import type { CreateOrderItemPayload } from "@/lib/checkout";
 import type { DeliveryLookupResult } from "@/lib/deliveryLookup";
+import { takeLookupGeocoding } from "@/lib/geocodingBudget";
 
 export type DeliveryLookupRequest = { slug: string; address: DeliveryAddressInputForQuote; items: CreateOrderItemPayload[] };
 
@@ -53,8 +54,8 @@ export async function lookupDeliveryAction(input: DeliveryLookupRequest): Promis
     // Geocodificar é chamada externa paga: mesmo limite do checkout.
     const geocoding = await checkIpRateLimit("frete:ip", { limit: 30, windowSeconds: 60 });
     if (!geocoding.allowed) return { status: "error", message: tooManyAttemptsMessage(geocoding.retryAfterSeconds) };
-    const distance = await resolveDeliveryDistanceForOrder(slug, address);
-    if (!distance.ok) return { status: "error", message: distance.message };
+    const distance = await resolveDeliveryDistanceForOrder(slug, address, takeLookupGeocoding);
+    if (!distance.ok) return distance.overBudget ? { status: "unavailable" } : { status: "error", message: distance.message };
     distanceKm = distance.distanceKm;
     response = await quote(distanceKm);
   }
