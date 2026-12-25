@@ -15,6 +15,9 @@ begin
   update public.profiles set trial_ends_at = now() + interval '30 days' where user_id in (u_a, u_b);
   insert into public.restaurants (name, slug) values ('Carrinho A', 'cr-loja-a') returning id into r_a;
   insert into public.restaurants (name, slug) values ('Carrinho B', 'cr-loja-b') returning id into r_b;
+  -- JON-225: o recurso é por loja e nasce desligado
+  insert into public.restaurant_features (restaurant_id, feature, enabled, updated_by)
+    values (r_a, 'cart_reminders', true, gen_random_uuid()), (r_b, 'cart_reminders', true, gen_random_uuid());
   insert into public.restaurant_members (restaurant_id, user_id, role) values (r_a, u_a, 'OWNER'), (r_b, u_b, 'OWNER');
   delete from public.cart_reminders;
 
