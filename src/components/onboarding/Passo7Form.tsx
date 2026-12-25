@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import Link from "next/link";
 import { savePasso7Action, skipOnboardingStepAction } from "@/lib/actions/onboarding";
 import { withSmallImages } from "@/lib/storage/shrinkImage";
 import { initialStepState } from "@/lib/form-state";
@@ -28,6 +29,13 @@ export function Passo7Form({ categories }: { categories: Category[] }) {
 
   return (
     <form action={formAction} className="space-y-5">
+      <p className="rounded-lg border border-border bg-surface-card px-4 py-3 text-body-md text-graphite">
+        Já tem o cardápio numa planilha?{" "}
+        <Link href="/painel/produtos/importar" className="font-semibold text-primary underline">
+          Importe tudo de uma vez
+        </Link>
+        .
+      </p>
       <div>
         <FieldLabel>Foto do produto (opcional)</FieldLabel>
         <input

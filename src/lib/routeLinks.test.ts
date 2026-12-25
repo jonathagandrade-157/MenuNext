@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 /**
  * Guarda de links: todo destino interno escrito no código (href, redirect,
- * router.push/replace) precisa casar com uma rota que existe em src/app.
+ * router.push/replace) precisa casar com uma rota que existe em src/app, ou
+ * com um arquivo de public/ (o que se baixa, como o modelo de planilha).
  * Pega o link quebrado (que cai no 404 ou, pior, num destino errado) antes de
  * ir para produção. `${...}` num template vale como um segmento dinâmico.
  */
@@ -68,7 +69,7 @@ describe("links internos", () => {
     const broken = links
       .map(({ file, link }) => {
         const path = link.split(/[?#]/)[0].replace(/\$\{[^}]*\}/g, "x");
-        return { file, link, ok: path === "" || matchesRoute(path) };
+        return { file, link, ok: path === "" || matchesRoute(path) || (path.includes(".") && existsSync(join(process.cwd(), "public", path))) };
       })
       .filter((l) => !l.ok);
     expect(broken).toEqual([]);
