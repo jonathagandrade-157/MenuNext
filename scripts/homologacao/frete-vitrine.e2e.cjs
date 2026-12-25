@@ -165,6 +165,9 @@ const sink = http.createServer((req, res) => {
   ok("com sacola que atinge o frete grátis: grátis nos dois", /entrega grátis/.test(text) && /porque a sacola chega a R\$ 45,00/.test(text) && fee === "Grátis", `${text} // ${fee}`);
   await c.context.close();
 
+  const used = () => Number(sql("select coalesce(sum(hits), 0) from public.rate_limits where bucket = 'consulta-entrega:dia:todas'"));
+  ok("teto do dia: taxa fixa e por bairro não gastam", used() === 0, String(used()));
+
   // ---------- por distância ----------
   limits();
   sql(`delete from public.delivery_zones where restaurant_id = ${STORE}`);
@@ -176,6 +179,7 @@ const sink = http.createServer((req, res) => {
   text = await d.ask(address("Perto"));
   fee = await d.checkoutFee({ ...checkout, neighborhood: "Centro" });
   ok("dentro do raio: vitrine e checkout iguais", /taxa de R\$ 4,00/.test(text) && fee === "R$ 4,00", `${text} // ${fee}`);
+  ok("teto do dia: a consulta conta, o checkout não", used() === 1 && geocodings >= 2, `contador ${used()}, ${geocodings} chamadas`);
   await d.go();
   text = await d.ask(address("Quase"));
   ok("na divisa, do lado de dentro (4,99 de 5 km)", /taxa de R\$ 9,98/.test(text), text);
@@ -211,6 +215,18 @@ const sink = http.createServer((req, res) => {
   text = await d.ask(address("Longe"));
   ok("sem conexão: explica e oferece tentar de novo", /Confira sua conexão/.test(text) && /Tentar de novo/.test(text), text);
   await d.context.unroute(`${BASE}/loja/${SLUG}`);
+  // ---------- teto diário das chamadas ao mapa pela vitrine (padrão: 100) ----------
+  limits();
+  sql("insert into public.rate_limits (bucket, window_start, hits) values ('consulta-entrega:dia:todas', date_trunc('day', now(), 'UTC'), 99)");
+  await d.go();
+  text = await d.ask(address("Perto"));
+  ok("teto: a centésima consulta do dia ainda calcula", /taxa de R\$ 4,00/.test(text), text);
+  const before = geocodings;
+  text = await d.ask(address("Quase"));
+  ok("teto atingido: diz que a taxa aparece ao finalizar e não chama o mapa", /A taxa aparece ao finalizar o pedido/.test(text) && geocodings === before, `${geocodings - before} chamadas; ${text}`);
+  fee = await d.checkoutFee({ ...checkout, neighborhood: "Centro" });
+  ok("teto atingido: o checkout continua calculando", fee === "R$ 4,00" && geocodings > before, `${fee}, ${geocodings - before} chamadas`);
+  await d.go();
   ok("o endereço não vai para a URL", !/Sigilosa|01001/.test(decodeURIComponent(d.page.url())), d.page.url());
   await d.context.close();
 
