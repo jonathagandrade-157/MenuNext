@@ -145,7 +145,7 @@ function ThemeColorCard({
             value={color}
             onChange={(e) => onColorChange(e.target.value)}
             placeholder={DEFAULT_PRIMARY_COLOR}
-            className="h-11 flex-1 rounded-xl border border-border bg-surface-card px-3 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-surface-card px-3 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
           />
           <button
             type="button"
@@ -386,7 +386,7 @@ export function AparenciaClient({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <ImageUploadCard
           title="Logo"
           description="Aparece no cabeçalho da sua loja e na área do lojista."

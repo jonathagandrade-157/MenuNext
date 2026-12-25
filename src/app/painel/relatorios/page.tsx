@@ -93,7 +93,7 @@ export default async function RelatoriosPage(props: PageProps<"/painel/relatorio
             </Card>
           </section>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <section className="space-y-3" aria-labelledby="top-produtos">
               <h2 id="top-produtos" className="text-headline-sm text-graphite">Produtos mais vendidos</h2>
               <Card className="overflow-hidden p-0">

@@ -58,13 +58,13 @@ function StatTile({
   tint: string;
 }) {
   return (
-    <Card className="flex items-center gap-3 p-4">
+    <Card className="flex flex-col items-start gap-2 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
       <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tint}`}>
         <Icon className="h-5 w-5" aria-hidden />
       </span>
-      <div className="min-w-0">
+      <div className="w-full min-w-0 sm:w-auto">
         <p className="truncate text-label-sm uppercase text-text-muted">{label}</p>
-        <p className="text-headline-md text-graphite">{value}</p>
+        <p className="text-headline-md text-graphite [overflow-wrap:anywhere]">{value}</p>
         {hint && <p className="text-body-sm text-text-muted">{hint}</p>}
       </div>
     </Card>
