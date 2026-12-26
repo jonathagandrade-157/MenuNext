@@ -572,7 +572,7 @@ export function CaixaClient({
             <p className="text-headline-sm text-graphite">{formatCurrencyBRL(pickedProduct.price)}</p>
 
             {half && (
-              <StoreFlavorSelector half={half} productName={pickedProduct.name} price={unitPrice} selectedIds={flavorIds} onChange={setFlavorIds} />
+              <StoreFlavorSelector half={half} productName={pickedProduct.name} price={unitPrice} hasAddons={pickedProduct.addonGroups.length > 0} selectedIds={flavorIds} onChange={setFlavorIds} />
             )}
 
             {pickedProduct.addonGroups.length > 0 && (

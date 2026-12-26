@@ -213,7 +213,7 @@ export function ProductDetailClient({
         )}
 
         {half && (
-          <StoreFlavorSelector half={half} productName={product.name} price={unitPrice} selectedIds={flavorIds} onChange={setFlavorIds} />
+          <StoreFlavorSelector half={half} productName={product.name} price={unitPrice} hasAddons={product.addonGroups.length > 0} selectedIds={flavorIds} onChange={setFlavorIds} />
         )}
 
         {product.addonGroups.length > 0 && (

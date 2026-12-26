@@ -6,12 +6,15 @@ export function StoreFlavorSelector({
   half,
   productName,
   price,
+  hasAddons,
   selectedIds,
   onChange,
 }: {
   half: HalfOptions;
   productName: string;
   price: number;
+  /** Este produto tem adicionais: eles seguem o primeiro sabor e valem para a pizza inteira. */
+  hasAddons: boolean;
   selectedIds: string[];
   onChange: (ids: string[]) => void;
 }) {
@@ -23,11 +26,13 @@ export function StoreFlavorSelector({
       <details className="rounded-xl border border-border bg-surface-card">
         <summary className="cursor-pointer px-3.5 py-3 text-sm font-bold text-graphite">
           Dividir com outro sabor (até {half.maxFlavors})
+          <span className="mt-0.5 block text-xs font-normal text-text-muted">{HALF_RULE_TEXT[half.priceRule]}</span>
         </summary>
         <fieldset className="border-t border-border px-3.5 py-3">
           <legend className="sr-only">Sabores para dividir com {productName}</legend>
           <p className="mb-2 text-xs text-text-muted">
-            Escolha {limit === 1 ? "1 sabor" : `até ${limit} sabores`} para dividir com {productName}. {HALF_RULE_TEXT[half.priceRule]}
+            Escolha {limit === 1 ? "1 sabor" : `até ${limit} sabores`} para dividir com {productName}.
+            {hasAddons && ` Os adicionais valem para a pizza inteira e são os de ${productName}.`}
           </p>
           <ul className="divide-y divide-border">
             {half.flavors.map((flavor) => {

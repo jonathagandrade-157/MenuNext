@@ -40,6 +40,9 @@ const ok = (name, cond, extra = "") => {
   const mussarela = product("Mussarela", 45.01, 2);
   product(LONG, 50, 3);
   product("Sabor pausado", 60, 4, false);
+  const borda = sql(`insert into public.addon_groups (restaurant_id, name, display_order) values ('${STORE}', 'Borda', 90) returning id`);
+  sql(`insert into public.addons (restaurant_id, addon_group_id, name, price, display_order) values ('${STORE}', '${borda}', 'Catupiry', 8, 1)`);
+  sql(`insert into public.product_addon_groups (restaurant_id, product_id, addon_group_id, display_order) values ('${STORE}', '${calabresa}', '${borda}', 1)`);
 
   const browser = await chromium.launch();
   const open = async () => {
@@ -99,7 +102,9 @@ const ok = (name, cond, extra = "") => {
   ok("painel: a regra foi gravada", rule() === "3:average", rule());
 
   await go(customer, `/loja/${SLUG}/produto/${calabresa}`);
+  ok("vitrine: a regra de preço aparece antes de abrir a lista", (await text(customer)).includes("O preço é a média dos sabores."));
   await customer.getByText("Dividir com outro sabor (até 3)").click();
+  ok("vitrine: diz que a borda vale para a pizza inteira", (await text(customer)).includes("Os adicionais valem para a pizza inteira"));
   ok("vitrine: sabor pausado não aparece", (await customer.getByText("Sabor pausado").count()) === 0);
   await customer.getByRole("checkbox", { name: /Mussarela/ }).check();
   const button = customer.getByRole("button", { name: /Adicionar à sacola/ });
@@ -110,11 +115,16 @@ const ok = (name, cond, extra = "") => {
   await button.click();
   await customer.waitForTimeout(1500);
 
+  await go(customer, `/loja/${SLUG}/sacola`);
+  ok("sacola mostra os dois sabores e o preço", (await text(customer)).includes(HALF) && (await text(customer)).includes("R$ 42,51"));
+  await noSideScroll(customer, "sacola");
+  await shot(customer, "meio-sacola");
+
   await go(customer, `/loja/${SLUG}/checkout`);
   const fill = (id, value) => customer.locator(`input[id="${id}"], input[placeholder="${id}"]`).first().fill(value);
   // loja com uma só modalidade não mostra a escolha
   const choose = async () => {
-    for (const [name, value] of [["fulfillment", "pickup"], ["paymentMethod", "pix"]]) {
+    for (const value of ["pickup", "pix"]) {
       const radio = customer.locator(`input[value="${value}"][type="radio"]`);
       if (await radio.count()) await radio.first().check({ force: true });
     }
@@ -149,13 +159,22 @@ const ok = (name, cond, extra = "") => {
   await noSideScroll(customer, "acompanhamento");
 
   await go(owner, "/painel/pedidos");
-  ok("painel de pedidos mostra os dois sabores ou o cliente", /Cliente Meio/.test(await text(owner)));
-  await go(owner, "/painel/cozinha");
-  const kitchen = await text(owner);
+  ok("painel de pedidos mostra os dois sabores", (await text(owner)).includes(HALF), (await text(owner)).slice(0, 400));
+  await go(owner, "/painel/kds");
+  ok("cozinha mostra os dois sabores", (await text(owner)).includes(HALF), (await text(owner)).slice(0, 400));
   await shot(owner, "meio-cozinha");
-  ok("cozinha: sem erro na tela", !/Application error/i.test(kitchen));
 
   await go(owner, "/painel/caixa");
+  // com o caixa fechado os produtos ficam desabilitados
+  const openCash = owner.getByRole("button", { name: "Abrir caixa" });
+  if (await openCash.count()) {
+    await openCash.first().click();
+    const cash = owner.getByRole("dialog");
+    await cash.locator("input").first().fill("100");
+    await cash.getByRole("button", { name: "Abrir caixa" }).click();
+    await cash.waitFor({ state: "hidden" });
+    await owner.waitForTimeout(1500);
+  }
   await owner.getByRole("button", { name: /Calabresa/ }).first().click();
   const picker = owner.getByRole("dialog");
   await picker.getByText("Dividir com outro sabor (até 3)").click();
