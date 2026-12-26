@@ -216,6 +216,13 @@ const ok = (name, cond, extra = "") => {
   sql(`update public.profiles p set document = '64209876526' from auth.users u where u.id = p.user_id and u.email = '${NEW}'`);
   await go(staff, "/onboarding/passo-1");
   ok("passo 1 não pede CPF/CNPJ a quem já informou", (await staff.locator('input[name="document"]').count()) === 0, await text(staff));
+  // sem nome sugerido, o endereço acompanha o nome até a pessoa mexer no endereço
+  const address = staff.locator('input[name="slug"]');
+  await staff.locator('input[name="name"]').pressSequentially("Loja da Nova", { delay: 60 });
+  ok("passo 1: o endereço acompanha o nome digitado", (await address.inputValue()) === "loja-da-nova", await address.inputValue());
+  await address.fill("meu-endereco-31");
+  await staff.locator('input[name="name"]').pressSequentially(" Centro", { delay: 60 });
+  ok("passo 1: endereço editado à mão não é sobrescrito", (await address.inputValue()) === "meu-endereco-31", await address.inputValue());
   sql(`update public.profiles p set document = null from auth.users u where u.id = p.user_id and u.email = '${NEW}'`);
   await staff.locator('input[name="name"]').fill("Loja da Nova");
   await staff.locator('input[name="slug"]').fill("loja-da-nova-31");

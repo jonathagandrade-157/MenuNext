@@ -25,6 +25,8 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
   const [slugStatus, setSlugStatus] = useState<"idle" | "checking" | "available" | "taken">(() =>
     normalizePreview(suggestedName).length >= 3 ? "checking" : "idle"
   );
+  // o endereço acompanha o nome até a pessoa editar o endereço à mão
+  const [slugEdited, setSlugEdited] = useState(false);
   const [, startTransition] = useTransition();
   // pedido pelo servidor uma vez, o campo fica: um erro seguinte não pode escondê-lo
   const [asked, setAsked] = useState(false);
@@ -85,7 +87,7 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
           className={inputClass}
           onChange={(e) => {
             setName(e.target.value);
-            if (!slug) handleSlugChange(e.target.value);
+            if (!slugEdited) handleSlugChange(e.target.value);
           }}
         />
       </div>
@@ -100,7 +102,10 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
             required
             minLength={3}
             value={slug}
-            onChange={(e) => handleSlugChange(e.target.value)}
+            onChange={(e) => {
+              setSlugEdited(true);
+              handleSlugChange(e.target.value);
+            }}
             placeholder="seurestaurante"
             className="h-11 flex-1 rounded-r-lg bg-transparent px-1 text-body-md text-graphite placeholder:text-slate-400 focus:outline-none"
           />
