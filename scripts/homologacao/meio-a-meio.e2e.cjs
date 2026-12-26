@@ -135,6 +135,7 @@ const ok = (name, cond, extra = "") => {
   await customer.waitForTimeout(2500);
   ok("sacola e checkout mostram os dois sabores", (await text(customer)).includes(HALF));
   await noSideScroll(customer, "checkout");
+  await customer.getByText("Resumo do pedido").first().evaluate((el) => el.scrollIntoView({ block: "start" }));
   await shot(customer, "meio-checkout");
   const submit = customer.getByRole("button", { name: /(Finalizar|Confirmar) pedido/ });
 
