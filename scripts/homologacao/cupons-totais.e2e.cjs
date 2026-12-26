@@ -245,6 +245,16 @@ const ok = (name, cond, extra = "") => {
     await tab.context().close();
   }
 
+  // balcão com a promoção ativa: a tela mostra o desconto dela e é o que grava
+  await reset();
+  await add("X-Burger Teste");
+  await pay();
+  shown = await screen();
+  before = orders();
+  await finish.click();
+  await page.waitForTimeout(4000);
+  ok("balcão com promoção: tela = gravado, com o desconto", shown === "R$ 20,00" && orders() === before + 1 && last() === "20.00", `tela ${shown}, gravado ${last()}`);
+
   // cupom que vence entre o "Aplicar" e o envio: nada gravado, motivo claro, e dá para concluir sem ele
   sql(`delete from public.promotions where restaurant_id = '${STORE}'`);
   {
