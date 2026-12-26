@@ -455,3 +455,40 @@ describe("mesa e retirada agendada: o total da tela é o gravado", () => {
     });
   }
 });
+
+describe("JON-28: o balcão grava só o total que a tela mostrou", () => {
+  const sale = {
+    customerName: "", customerPhone: "", paymentMethod: "cash" as const, changeFor: null, observation: "",
+    items: [{ product_id: "p1", quantity: 1, addon_ids: [], observation: "" }] as never,
+    idempotencyKey: "k-total", couponCode: "PROMO10", expectedTotal: 22.5,
+  };
+  const saved = { public_id: "pub-7", order_number: 4, total: "22.50", differs: false };
+
+  it("manda o total visto junto do pedido", async () => {
+    h.sessionRpc.mockResolvedValue({ data: [saved], error: null });
+    expect(await createCounterOrderAction(sale)).toEqual({ status: "success", publicId: "pub-7", orderNumber: 4 });
+    expect(h.sessionRpc.mock.calls[0]).toEqual([
+      "create_counter_checkout_order",
+      { p_expected_total: 22.5, p_order: expect.objectContaining({ p_slug: "loja-a", p_coupon_code: "PROMO10" }) },
+    ]);
+  });
+
+  it("banco sem a migration: vende como antes, por create_counter_order", async () => {
+    h.sessionRpc
+      .mockResolvedValueOnce({ data: null, error: { message: "Could not find the function public.create_counter_checkout_order" } })
+      .mockResolvedValueOnce({ data: [{ public_id: "pub-8", order_number: 5 }], error: null });
+    expect(await createCounterOrderAction(sale)).toEqual({ status: "success", publicId: "pub-8", orderNumber: 5 });
+    expect(h.sessionRpc.mock.calls.map((call) => call[0])).toEqual(["create_counter_checkout_order", "create_counter_order"]);
+  });
+
+  it("total mudou: avisa a tela e não tenta o caminho antigo", async () => {
+    h.sessionRpc.mockResolvedValue({ data: null, error: { message: "total_changed" } });
+    expect(await createCounterOrderAction(sale)).toEqual({ status: "total_changed" });
+    expect(h.sessionRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("a chave já tinha venda com outro total: diz qual, em vez de confirmar a de agora", async () => {
+    h.sessionRpc.mockResolvedValue({ data: [{ ...saved, total: "30.00", differs: true }], error: null });
+    expect(await createCounterOrderAction(sale)).toEqual({ status: "already_placed", orderNumber: 4, total: 30 });
+  });
+});
