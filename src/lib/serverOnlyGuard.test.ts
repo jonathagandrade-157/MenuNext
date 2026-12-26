@@ -82,7 +82,7 @@ describe("credenciais de servidor da cobrança", () => {
 
   it("o CRON_SECRET só é lido na rota agendada", () => {
     const users = prod.filter((f) => read(f).includes("process.env.CRON_SECRET")).map(rel);
-    expect(users).toEqual(["app/api/cron/billing-reconcile/route.ts"]);
+    expect(users).toEqual(["app/api/cron/billing-reconcile/route.ts", "app/api/cron/purge-expired/route.ts"]);
   });
 
   it("nenhuma credencial de servidor ganha o prefixo NEXT_PUBLIC_", () => {
@@ -94,6 +94,7 @@ describe("credenciais de servidor da cobrança", () => {
     const importers = prod.filter((f) => importsModule(read(f), "supabase/admin")).map(rel).sort();
     expect(importers).toEqual([
       "app/api/cron/billing-reconcile/route.ts",
+      "app/api/cron/purge-expired/route.ts", // limpeza agendada: só com CRON_SECRET
       "app/api/webhooks/mercadopago/route.ts",
       "lib/actions/subscription.ts",
       "lib/billingConfig.ts",
