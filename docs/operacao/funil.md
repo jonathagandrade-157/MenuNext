@@ -11,7 +11,7 @@ Painel → Insights (só o dono). Últimos 30 dias: visitas → sacola → check
 ## Privacidade e limites
 Código aleatório por aba e por loja, sem nome, telefone, endereço ou IP gravado. Limite por IP no servidor e teto de
 5.000 códigos novos por loja por dia. Retenção: registros com mais de 90 dias são apagados quando a loja recebe uma
-visita nova.
+visita nova. A rotina de `limpeza.md`, quando agendada, apaga também nas lojas sem visita.
 
 Contagem aproximada: navegador sem armazenamento ou bloqueador não conta, e visitas do próprio dono à loja contam.
 O pedido é informado pelo navegador; para vendas use o financeiro.
