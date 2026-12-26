@@ -12,6 +12,7 @@ import { ProductDetailClient } from "@/components/loja/ProductDetailClient";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { StoreProductNotFound } from "@/components/loja/StoreProductNotFound";
 import { getScheduleSlots } from "@/lib/schedulePublic";
+import { loadHalfOptions } from "@/lib/halfAndHalf";
 
 /** Detalhe do produto, uma consulta por requisição (o título da aba e a página pedem o mesmo dado). */
 const loadProduct = cache(async (slug: string, productId: string) => {
@@ -74,5 +75,7 @@ export default async function ProdutoPublicoPage({ params }: PageProps<"/loja/[s
           ? "Esta loja está fechada no momento. Volte durante o horário de funcionamento para adicionar itens."
           : null;
 
-  return <ProductDetailClient slug={slug} product={product} canAddToBag={canAddToBag} unavailableReason={unavailableReason} />;
+  const half = await loadHalfOptions(supabase, restaurant.id, product);
+
+  return <ProductDetailClient slug={slug} product={product} half={half} canAddToBag={canAddToBag} unavailableReason={unavailableReason} />;
 }

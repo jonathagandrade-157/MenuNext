@@ -9,6 +9,8 @@ export type RepeatOrderLine = {
   quantity: number;
   observation: string | null;
   addons: { addon_id: string | null; addon_name: string; unit_price: number }[];
+  /** Meio a meio (JON-204). */
+  flavor_ids?: string[];
 };
 
 /** Produto à venda agora, já só com grupos ativos e adicionais disponíveis. */
@@ -31,6 +33,11 @@ export function rebuildBag(lines: RepeatOrderLine[], products: RepeatProduct[]):
   };
 
   for (const line of lines) {
+    // repetir só o primeiro sabor venderia outra pizza
+    if (line.flavor_ids?.length) {
+      notes.add(`${line.product_name} ficou de fora: monte os sabores de novo no cardápio.`);
+      continue;
+    }
     const product = line.product_id ? byId.get(line.product_id) : undefined;
     if (!product) {
       notes.add(`${line.product_name} não está disponível e ficou de fora.`);

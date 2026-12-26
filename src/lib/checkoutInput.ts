@@ -4,6 +4,7 @@
  * requisição aceita pelos limites de tentativas poderia mandar milhares de linhas de item ou endereços gigantes para o
  * banco. Os tetos ficam muito acima de qualquer pedido real e NÃO mudam nenhuma regra comercial.
  */
+import { HALF_MAX_FLAVORS } from "@/lib/halfAndHalf";
 export const CHECKOUT_LIMITS = {
   slug: 80,
   name: 120,
@@ -34,6 +35,11 @@ export function isValidItemsShape(items: unknown): boolean {
     if (addons !== undefined && addons !== null) {
       if (!Array.isArray(addons) || addons.length > CHECKOUT_LIMITS.addonsPerLine) return false;
       if (!addons.every((a) => typeof a === "string" && a.length > 0 && a.length <= CHECKOUT_LIMITS.idLength)) return false;
+    }
+    const flavors = item.flavor_ids;
+    if (flavors !== undefined && flavors !== null) {
+      if (!Array.isArray(flavors) || flavors.length >= HALF_MAX_FLAVORS) return false;
+      if (!flavors.every((f) => typeof f === "string" && f.length > 0 && f.length <= CHECKOUT_LIMITS.idLength)) return false;
     }
     return true;
   });
