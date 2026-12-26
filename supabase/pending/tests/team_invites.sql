@@ -38,6 +38,14 @@ exception when others then
   return sqlerrm;
 end $f$;
 
+create function pg_temp.pelo_servidor(u uuid, p_document text) returns text language plpgsql as $f$
+begin
+  perform public.set_document_for_user(u, p_document);
+  return 'ok';
+exception when others then
+  return sqlerrm;
+end $f$;
+
 do $$
 declare
   u_owner uuid := gen_random_uuid(); u_other uuid := gen_random_uuid(); u_staff uuid := gen_random_uuid(); u_tmp uuid;
@@ -170,9 +178,24 @@ begin
   total := total + 1; if pg_temp.como(u_staff, format($q$select order_number::text from public.create_counter_order('ti-loja-a', '', '', 'cash', '[{"product_id":"%s","quantity":1}]'::jsonb, 'ti-venda-3')$q$, prod)) not like 'ERRO %' then fails := fails || 'removida ainda vende no balcão'::text; end if;
   total := total + 1; if pg_temp.como(u_staff, format($q$update public.products set is_available = false where id = %L returning 'ok'$q$, prod)) is not null or not (select is_available from public.products where id = prod) then fails := fails || 'removida ainda pausa item'::text; end if;
 
-  -- quem entrou por convite e depois abre a própria loja não ganha teste grátis
+  -- ---------- documento depois do cadastro, para abrir a própria loja ----------
+  total := total + 1; if has_function_privilege('authenticated', 'public.set_document_for_user(uuid,text)', 'execute') or has_function_privilege('anon', 'public.set_document_for_user(uuid,text)', 'execute') then fails := fails || 'API chama set_document_for_user direto'::text; end if;
+  total := total + 1; if pg_temp.pelo_servidor(u_staff, '111.111.111-11') <> 'invalid_document' then fails := fails || 'documento inválido aceito'::text; end if;
+  total := total + 1; if pg_temp.pelo_servidor(u_staff, '98765432100') <> 'document_in_use' then fails := fails || 'documento de outra conta aceito'::text; end if;
+  total := total + 1; if pg_temp.pelo_servidor(u_owner, '31415926590') <> 'document_already_set' then fails := fails || 'trocou o documento de quem já tem'::text; end if;
+
+  -- quem entrou por convite e abre a própria loja SEM informar documento não ganha teste grátis
   perform pg_temp.como(u_staff, $q$select (public.create_restaurant('Própria', 'ti-loja-propria')).id::text$q$);
-  total := total + 1; if pg_temp.como(u_staff, 'select public.get_my_access_state()') is distinct from 'trial_expired' then fails := fails || 'loja de quem entrou por convite ganhou teste'::text; end if;
+  total := total + 1; if pg_temp.como(u_staff, 'select public.get_my_access_state()') is distinct from 'trial_expired' then fails := fails || 'loja sem documento ganhou teste'::text; end if;
+  total := total + 1; if pg_temp.pelo_servidor(u_staff, '31415926590') <> 'document_already_set' then fails := fails || 'membro de loja ganhou teste depois'::text; end if;
+
+  -- outra pessoa convidada: informa o documento antes de criar a loja e ganha o teste
+  insert into public.restaurant_invites (restaurant_id, email, invited_by) values (r_a, 'depois@ti.test', u_owner) returning token into tok;
+  u_tmp := gen_random_uuid();
+  perform pg_temp.cadastrar(u_tmp, 'depois@ti.test', jsonb_build_object('invite_token', tok));
+  total := total + 1; if pg_temp.pelo_servidor(u_tmp, '314.159.265-90') <> 'ok' then fails := fails || 'não gravou o documento'::text; end if;
+  perform pg_temp.como(u_tmp, $q$select (public.create_restaurant('Depois', 'ti-loja-depois')).id::text$q$);
+  total := total + 1; if pg_temp.como(u_tmp, 'select public.get_my_access_state()') is not null then fails := fails || 'loja com documento nasceu bloqueada'::text; end if;
 
   if fails = '{}' then raise exception 'RESULTADO: OK | % verificacoes', total;
   else raise exception 'RESULTADO: FALHOU (%) | %: %', array_length(fails, 1), total, array_to_string(fails, '; ');

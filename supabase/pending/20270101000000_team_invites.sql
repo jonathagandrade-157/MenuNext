@@ -2,8 +2,8 @@
 --
 -- 1. Quem cria a conta por um convite pendente, com o mesmo e-mail convidado, não informa CPF/CNPJ e não ganha
 --    teste grátis: entra para a equipe de uma loja que já existe. Qualquer outro cadastro continua exigindo o
---    documento. Sem documento não há teste grátis: se essa pessoa depois abrir a própria loja, ela nasce bloqueada
---    até assinar um plano (get_my_access_state).
+--    documento. Se depois essa pessoa abrir a própria loja, o primeiro passo pede o documento e só então libera o
+--    teste grátis (set_document_for_user), com a mesma regra de um teste por CPF/CNPJ.
 --
 -- 2. Uma conta fica em uma loja só. Aceitar dois convites ao mesmo tempo, ou aceitar um enquanto cria a própria
 --    loja, deixava a pessoa com dois vínculos, e o painel não abre nesse estado. As duas funções agora entram em
@@ -160,3 +160,38 @@ begin
   return v_member;
 end;
 $function$;
+
+-- Documento informado depois do cadastro, por quem ainda não tem loja. Só o servidor do app chama (depois do
+-- limite de tentativas): a resposta revela se o documento já foi usado, como is_document_eligible.
+create or replace function public.set_document_for_user(p_user_id uuid, p_document text)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  v_document text := regexp_replace(coalesce(p_document, ''), '\D', '', 'g');
+begin
+  if not public.is_valid_document(v_document) then
+    raise exception 'invalid_document' using errcode = '22023';
+  end if;
+
+  update public.profiles p set
+    document = v_document,
+    trial_started_at = now(),
+    trial_ends_at = now() + interval '30 days',
+    trial_status = 'active'
+  where p.user_id = p_user_id and p.document is null and p.trial_started_at is null
+    and not exists (select 1 from public.restaurant_members m where m.user_id = p_user_id);
+
+  if not found then
+    raise exception 'document_already_set' using errcode = '22023';
+  end if;
+exception
+  when unique_violation then
+    raise exception 'document_in_use' using errcode = '23505';
+end;
+$function$;
+
+revoke all on function public.set_document_for_user(uuid, text) from public, anon, authenticated;
+grant execute on function public.set_document_for_user(uuid, text) to service_role;

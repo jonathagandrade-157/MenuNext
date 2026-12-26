@@ -11,6 +11,9 @@ import { uploadProductImage } from "@/lib/storage/assets";
 import { buildGeocodableAddress, needsRestaurantLocation } from "@/lib/delivery";
 import { geocodeAddress, isGeocodingConfigured } from "@/lib/geocoding";
 import { validateCategoryName } from "@/lib/categories";
+import { isValidDocument, normalizeDocument } from "@/lib/document";
+import { callPublicRpc } from "@/lib/publicRpc";
+import { checkIpRateLimit, tooManyAttemptsMessage } from "@/lib/rateLimit";
 
 export type { StepActionState };
 
@@ -114,6 +117,25 @@ export async function savePasso1Action(_prev: StepActionState, formData: FormDat
   if (!name) return { status: "error", message: "Informe o nome do restaurante." };
   if (slug.length < 3) {
     return { status: "error", message: "Escolha uma URL com pelo menos 3 caracteres (letras, números e hífen)." };
+  }
+
+  // Conta que entrou por convite não informou CPF/CNPJ (JON-31): é aqui, ao abrir a própria loja, que ele é pedido.
+  if (formData.has("document")) {
+    const document = normalizeDocument(String(formData.get("document")));
+    if (!isValidDocument(document)) return { status: "error", message: "Informe um CPF ou CNPJ válido." };
+    // a resposta revela se o documento já foi usado: mesmo limite e mesmo caminho só do servidor do cadastro
+    const limit = await checkIpRateLimit("cadastro:documento", { limit: 5, windowSeconds: 600 });
+    if (!limit.allowed) return { status: "error", message: tooManyAttemptsMessage(limit.retryAfterSeconds) };
+    const { error: documentError } = await callPublicRpc("set_document_for_user", { p_user_id: user.id, p_document: document });
+    // já tem documento (segunda tentativa do passo) ou banco sem a migration: segue como antes
+    if (documentError && !/document_already_set|could not find the function/i.test(documentError.message)) {
+      return {
+        status: "error",
+        message: documentError.message.includes("document_in_use")
+          ? "Este CPF/CNPJ já utilizou o período de teste grátis do MenuNext."
+          : "Não foi possível salvar. Tente novamente.",
+      };
+    }
   }
 
   const { data: restaurant, error } = await supabase.rpc("create_restaurant", { p_name: name, p_slug: slug });

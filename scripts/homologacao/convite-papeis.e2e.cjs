@@ -210,6 +210,21 @@ const ok = (name, cond, extra = "") => {
   ok("removida: a sessão aberta perde o painel", !where(staff).startsWith("/painel"), `${where(staff)} ${before.slice(0, 80)}`);
   await shot(staff, "convite-removida");
 
+  // quem saiu da equipe pode abrir a própria loja: o passo 1 pede o documento que o convite não pediu
+  await go(staff, "/onboarding/passo-1");
+  ok("passo 1 pede CPF/CNPJ a quem não informou", (await staff.locator('input[name="document"]').count()) === 1, await text(staff));
+  await noSideScroll(staff, "passo 1 com documento");
+  sql("delete from public.rate_limits");
+  await staff.locator('input[name="name"]').fill("Loja da Nova");
+  await staff.locator('input[name="slug"]').fill("loja-da-nova-31");
+  await staff.locator('input[name="document"]').fill("75318642900");
+  await staff.waitForTimeout(1500);
+  await shot(staff, "convite-passo1-documento");
+  await staff.locator('form button[type="submit"]').click();
+  await staff.waitForURL(/\/onboarding\/passo-2/, { timeout: 60000 }).catch(() => {});
+  const own = sql(`select coalesce((select p.trial_ends_at > now() from public.profiles p join auth.users u on u.id = p.user_id where u.email = '${NEW}'), false) || '|' || (select count(*) from public.restaurant_members m join auth.users u on u.id = m.user_id where u.email = '${NEW}' and m.role = 'OWNER')`);
+  ok("a própria loja nasce com o teste grátis", where(staff) === "/onboarding/passo-2" && own === "true|1", `${where(staff)} ${own}`);
+
   await browser.close();
   console.log(`RESULTADO: ${total - fails}/${total}`);
   process.exit(fails ? 1 : 0);
