@@ -136,6 +136,129 @@ const ok = (name, cond, extra = "") => {
   const saved = sql(`select coalesce(sum(total), 0)::numeric(10,2) || '|' || coalesce(sum(total) filter (where payment_method = 'cash'), 0)::numeric(10,2) from public.orders where cash_session_id = '${session}' and status <> 'cancelled'`);
   ok("caixa: vendas da sessão = soma dos pedidos gravados", booked === saved && !booked.startsWith("0"), `caixa ${booked}, pedidos ${saved}`);
 
+  // cupom que vence com a venda aberta: nada gravado, o desconto sai da tela
+  await reset();
+  await add("X-Burger Teste");
+  await coupon("TESTE10");
+  await pay();
+  sql(`update public.coupons set expires_at = now() - interval '1 minute' where restaurant_id = '${STORE}' and code = 'TESTE10'`);
+  before = orders();
+  await finish.click();
+  await page.waitForTimeout(5000);
+  ok("balcão: cupom vencido no envio, nada gravado, o desconto sai e o motivo aparece", orders() === before && (await screen()) === "R$ 25,00" && /cupom expirou/i.test(await text()), `${await screen()} ${(await text()).slice(-400)}`);
+  sql(`update public.coupons set expires_at = null where restaurant_id = '${STORE}' and code = 'TESTE10'`);
+
+  // ---------- canais do cliente com promoção ativa: tela = gravado ----------
+  const burger = sql(`select id from public.products where restaurant_id = '${STORE}' and name = 'X-Burger Teste'`);
+  sql(`update public.restaurants set service_pickup = true, service_delivery = true, payment_pix = true, payment_cash = true, delivery_fee = 5, minimum_order_value = 0, delivery_fee_method = 'fixed', delivery_radius_km = null where id = '${STORE}'`);
+  sql(`delete from public.delivery_zones where restaurant_id = '${STORE}'`);
+  const table = (label, kiosk) => sql(`insert into public.restaurant_tables (restaurant_id, label, is_kiosk) values ('${STORE}', '${label}' || floor(random() * 100000)::int, ${kiosk}) returning code`);
+  const mesa = table("C", false);
+  const totem = table("K", true);
+  sql(`insert into public.scheduling_settings (restaurant_id, enabled, slot_minutes, capacity, min_notice_minutes, max_days_ahead, kitchen_lead_minutes)
+       values ('${STORE}', true, 30, 50, 60, 2, 30) on conflict (restaurant_id) do update set enabled = true, capacity = 50`);
+  sql(`insert into public.promotions (restaurant_id, name, discount_type, discount_value) values ('${STORE}', 'Semana Teste', 'percent', 20)`);
+
+  const open = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "pt-BR", timezoneId: "America/Sao_Paulo" });
+    await ctx.route(/^https:\/\/[^/]*(posthog|sentry)/, (r) => r.abort());
+    const tab = await ctx.newPage();
+    tab.setDefaultTimeout(30000);
+    return tab;
+  };
+  const store = async (tab, to) => {
+    await tab.goto(`${BASE}/loja/lanchonete-teste${to}`, { waitUntil: "networkidle", timeout: 150000 });
+    await tab.waitForTimeout(1500);
+  };
+  const body = async (tab) => (await tab.locator("body").innerText()).replace(/\u00a0/g, " ");
+  const field = (tab, id, value) => tab.locator(`input[id="${id}"], input[placeholder="${id}"]`).first().fill(value);
+  const addBurger = async (tab) => {
+    await store(tab, `/produto/${burger}`);
+    await tab.getByRole("button", { name: /Adicionar à sacola/ }).click();
+    await tab.waitForTimeout(1500);
+  };
+  const shownTotal = async (tab) => {
+    const found = [...(await body(tab)).matchAll(/(?:^|\n)\s*Total(?: deste pedido)?\s*R\$ ([0-9.,]+)/g)];
+    return found.length ? found[found.length - 1][1].replace(".", "").replace(",", ".") : "";
+  };
+  const submit = async (tab) => {
+    sql("delete from public.rate_limits");
+    await tab.getByRole("button", { name: /Enviar para a cozinha|Confirmar retirada agendada|(Finalizar|Confirmar) pedido/ }).click();
+    await tab.waitForTimeout(6000);
+  };
+  const savedBy = (who) => sql(`select total || '|' || discount_amount || '|' || coalesce(promotion_name, coupon_code, '-') from public.orders where restaurant_id = '${STORE}' and customer_name = '${who}' order by created_at desc limit 1`);
+  const same = (channel, shown, who, expected) =>
+    ok(`${channel}: tela = gravado, com o desconto`, `${shown}|${savedBy(who).split("|").slice(1).join("|")}` === expected && savedBy(who) === expected, `tela ${shown}, gravado ${savedBy(who)}`);
+
+  const pickup = async (who, phone, coupon) => {
+    const tab = await open();
+    await addBurger(tab);
+    await store(tab, "/checkout");
+    await field(tab, "customerName", who);
+    await field(tab, "customerPhone", phone);
+    for (const value of ["pickup", "pix"]) {
+      const radio = tab.locator(`input[value="${value}"][type="radio"]`);
+      if (await radio.count()) await radio.first().check({ force: true });
+    }
+    if (coupon) {
+      await tab.getByPlaceholder("Código do cupom").fill(coupon);
+      await tab.getByRole("button", { name: "Aplicar" }).click();
+    }
+    await tab.waitForTimeout(3500);
+    return tab;
+  };
+  {
+    const tab = await pickup("Retira Promo", "11970000501", "TESTE10");
+    const shown = await shownTotal(tab);
+    await submit(tab);
+    same("retirada com cupom menor que a promoção", shown, "Retira Promo", "20.00|5.00|Semana Teste");
+    await tab.context().close();
+  }
+  {
+    const tab = await open();
+    await addBurger(tab);
+    await store(tab, "/agendar");
+    await tab.getByRole("group", { name: "Horários disponíveis" }).getByRole("button").first().click();
+    await field(tab, "scheduleName", "Agenda Promo");
+    await field(tab, "schedulePhone", "11970000502");
+    await tab.waitForTimeout(3000);
+    const shown = await shownTotal(tab);
+    await submit(tab);
+    same("agendado", shown, "Agenda Promo", "20.00|5.00|Semana Teste");
+    await tab.context().close();
+  }
+  for (const [channel, code, who] of [["mesa", mesa, "Mesa Promo"], ["totem", totem, "Totem Promo"]]) {
+    const tab = await open();
+    await store(tab, `/${channel}/${code}`);
+    if (channel === "totem") {
+      await tab.getByRole("button", { name: "Ligar o totem" }).click();
+      await tab.waitForURL(/\/loja\/lanchonete-teste$/);
+    }
+    await tab.waitForTimeout(2000);
+    await addBurger(tab);
+    await store(tab, "/checkout");
+    await field(tab, "tableName", who);
+    await tab.waitForTimeout(3000);
+    const shown = await shownTotal(tab);
+    await submit(tab);
+    same(channel, shown, who, "20.00|5.00|Semana Teste");
+    await tab.context().close();
+  }
+
+  // cupom que vence entre o "Aplicar" e o envio: nada gravado, motivo claro, e dá para concluir sem ele
+  sql(`delete from public.promotions where restaurant_id = '${STORE}'`);
+  {
+    const tab = await pickup("Retira Vencido", "11970000503", "TESTE10");
+    ok("cupom aplicado na tela", (await shownTotal(tab)) === "22.50", await shownTotal(tab));
+    sql(`update public.coupons set expires_at = now() - interval '1 minute' where restaurant_id = '${STORE}' and code = 'TESTE10'`);
+    await submit(tab);
+    ok("cupom vencido no envio: nada gravado e o motivo aparece", savedBy("Retira Vencido") === "" && /cupom[^.]*(expirou|venc)/i.test(await body(tab)), `${savedBy("Retira Vencido")} ${(await body(tab)).slice(-500)}`);
+    if (SHOTS) await tab.screenshot({ path: path.join(SHOTS, "cupons-vencido.png"), fullPage: true });
+    ok("cupom vencido: a tela não continua mostrando o desconto", (await shownTotal(tab)) === "25.00", await shownTotal(tab));
+    sql(`update public.coupons set expires_at = null where restaurant_id = '${STORE}' and code = 'TESTE10'`);
+    await tab.context().close();
+  }
+
   await browser.close();
   console.log(`RESULTADO: ${total - fails}/${total}`);
   process.exit(fails ? 1 : 0);

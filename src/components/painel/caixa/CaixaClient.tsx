@@ -325,6 +325,14 @@ export function CaixaClient({
 
     if (result.status === "error") {
       setSubmitError(result.message);
+      // se foi o cupom (venceu, esgotou), ele sai da conta e o total é cotado de novo
+      if (couponApplied) {
+        const check = await validateCounterCouponAction(couponApplied.code, subtotal);
+        if (check.status === "error") {
+          setCouponApplied(null);
+          setCouponError(check.message);
+        }
+      }
       return;
     }
 
