@@ -4,7 +4,7 @@
 -- Não usa variações de produto (JON-128): o tamanho é a categoria (ex.: "Pizzas grandes").
 --
 -- PENDENTE: não aplicada em produção. Ordem: este arquivo antes do app; depende de 20261226000000 (conferência de
--- reenvio) e de 20261222010000 (repetir pedido).
+-- reenvio e cotação do checkout) e de 20261222010000 (repetir pedido).
 
 create table public.category_half_rules (
   category_id uuid primary key references public.categories (id) on delete cascade,
@@ -110,8 +110,10 @@ revoke all on function public._half_and_half(uuid, uuid, jsonb) from public, ano
 
 -- Remendos nas funções existentes (mesma técnica das pendentes anteriores). Âncora ausente = erro, nada muda.
 create function pg_temp.remendar(p_function regprocedure, p_old text, p_new text) returns void language plpgsql as $f$
-declare v_def text := pg_get_functiondef(p_function);
+declare v_def text := replace(pg_get_functiondef(p_function), chr(13), '');
 begin
+  p_old := replace(p_old, chr(13), '');
+  p_new := replace(p_new, chr(13), '');
   if (length(v_def) - length(replace(v_def, p_old, ''))) <> length(p_old) then
     raise exception 'ancora_nao_encontrada em %: %', p_function, p_old;
   end if;
@@ -163,4 +165,13 @@ $x$);
     $x$'observation', oi.observation,$x$,
     $x$'observation', oi.observation,
       'flavor_ids', coalesce(to_jsonb(oi.flavor_ids), '[]'::jsonb),$x$);
+  -- a cotação da tela usa a mesma conta, senão o total mostrado nunca bate com o do pedido
+  perform pg_temp.remendar('public.quote_checkout(text,text,jsonb,text,numeric,text,text,boolean)'::regprocedure,
+    $x$    v_line := v_product.price * v_quantity;
+$x$,
+    $x$    if v_item ? 'flavor_ids' then
+      select h.o_price into v_product.price from public._half_and_half(v_restaurant, v_product.id, v_item -> 'flavor_ids') h;
+    end if;
+    v_line := v_product.price * v_quantity;
+$x$);
 end $patch$;

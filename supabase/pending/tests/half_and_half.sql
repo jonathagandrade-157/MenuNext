@@ -20,6 +20,24 @@ $f$;
 create function pg_temp.pedir(p_items jsonb, p_key text, p_total numeric) returns text language sql as $f$
   select pg_temp.recusa(format('select * from public.create_checkout_order(%s, %L::jsonb)', p_total, pg_temp.pedido(p_items, p_key)))
 $f$;
+-- o total que a tela mostra (quote_checkout) é o mesmo que vai no pedido
+create function pg_temp.cotar(p jsonb) returns numeric language sql as $f$
+  select q.total from public.quote_checkout(p ->> 'p_slug', p ->> 'p_fulfillment_type', p -> 'p_items', p ->> 'p_delivery_neighborhood', null, p ->> 'p_coupon_code') q
+$f$;
+create function pg_temp.fechar(p_items jsonb, p_key text, p_expected numeric, p_extra jsonb default '{}') returns text language plpgsql as $f$
+declare
+  p jsonb := pg_temp.pedido(p_items, p_key) || p_extra;
+  v_quoted numeric;
+  v_saved numeric;
+  v_reply text;
+begin
+  v_quoted := pg_temp.cotar(p);
+  v_reply := pg_temp.recusa(format('select * from public.create_checkout_order(%s, %L::jsonb)', v_quoted, p));
+  if v_reply <> 'ok' then return format('%s (cotou %s)', v_reply, v_quoted); end if;
+  select o.total into v_saved from public.orders o where o.idempotency_key = p_key;
+  if v_quoted <> p_expected or v_saved <> p_expected then return format('cotou %s, gravou %s', v_quoted, v_saved); end if;
+  return 'ok';
+end $f$;
 create function pg_temp.item(p uuid, p_flavors uuid[] default null, p_addons uuid[] default '{}', p_qty int default 1) returns jsonb language sql as $f$
   select jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('product_id', p, 'quantity', p_qty,
     'addon_ids', to_jsonb(p_addons), 'flavor_ids', to_jsonb(p_flavors))))
@@ -31,7 +49,7 @@ declare
   r_a uuid; r_b uuid; g uuid; m uuid; cat_b uuid;
   calabresa uuid; mussarela uuid; portuguesa uuid; igual uuid; pausada uuid; media uuid; de_fora uuid;
   borda uuid; extra uuid; catupiry uuid; bacon uuid;
-  got record; o record; rep jsonb; itens jsonb; n bigint; pub uuid;
+  got record; o record; rep jsonb; itens jsonb; dest jsonb; n bigint; pub uuid;
   fails text[] := '{}'; total int := 0;
 begin
   insert into auth.users (id, email, raw_user_meta_data) values
@@ -134,6 +152,37 @@ begin
   -- em comando separado: o mesmo comando não enxergaria a linha que a função acabou de gravar
   total := total + 1; if not exists (select 1 from public.order_items i join public.orders ord on ord.id = i.order_id
       where ord.idempotency_key = 'mm-16' and i.product_name = 'Calabresa' and i.flavor_ids is null) then fails := fails || 'item comum'::text; end if;
+
+  -- cotação e pedido: o total da tela fecha o pedido (média, 3 sabores, borda em dobro, maior valor)
+  total := total + 1; if pg_temp.fechar(pg_temp.item(calabresa, array[mussarela]), 'cot-1', 42.51) <> 'ok' then fails := fails || ('cotação média: ' || pg_temp.fechar(pg_temp.item(calabresa, array[mussarela]), 'cot-1b', 42.51)); end if;
+  total := total + 1; if pg_temp.fechar(pg_temp.item(calabresa, array[mussarela, portuguesa]), 'cot-2', 45.00) <> 'ok' then fails := fails || 'cotação três sabores'::text; end if;
+  total := total + 1; if pg_temp.fechar(pg_temp.item(calabresa, array[portuguesa], array[catupiry], 2), 'cot-3', 106.00) <> 'ok' then fails := fails || 'cotação borda x2'::text; end if;
+  update public.category_half_rules set price_rule = 'highest' where category_id = g;
+  total := total + 1; if pg_temp.fechar(pg_temp.item(calabresa, array[mussarela]), 'cot-4', 45.01) <> 'ok' then fails := fails || 'cotação maior valor'::text; end if;
+
+  -- cupom percentual: 10% de 45,01 = 4,50
+  insert into public.coupons (restaurant_id, code, discount_type, discount_value) values (r_a, 'DEZ', 'percent', 10);
+  total := total + 1; if pg_temp.fechar(pg_temp.item(calabresa, array[mussarela]), 'cot-5', 40.51, '{"p_coupon_code":"DEZ"}') <> 'ok' then fails := fails || 'cotação com cupom'::text; end if;
+  -- promoção percentual
+  insert into public.promotions (restaurant_id, name, discount_type, discount_value) values (r_a, 'Semana', 'percent', 20);
+  total := total + 1; if pg_temp.fechar(pg_temp.item(calabresa, array[mussarela]), 'cot-6', 36.01) <> 'ok' then fails := fails || 'cotação com promoção'::text; end if;
+  delete from public.promotions where restaurant_id = r_a;
+
+  -- entrega: pedido mínimo e frete grátis no limite valem sobre o preço do meio a meio
+  update public.restaurants set service_delivery = true, delivery_fee = 5, minimum_order_value = 45.01, free_delivery_threshold = 45.02 where id = r_a;
+  itens := pg_temp.item(calabresa, array[mussarela]);
+  dest := '{"p_fulfillment_type":"delivery","p_delivery_zip":"01001000","p_delivery_street":"Rua Um","p_delivery_number":"1","p_delivery_neighborhood":"Centro","p_delivery_city":"Cidade","p_delivery_state":"SP"}';
+  total := total + 1; if pg_temp.fechar(itens, 'cot-7', 50.01, dest) <> 'ok' then fails := fails || 'entrega no pedido mínimo'::text; end if;
+  update public.restaurants set free_delivery_threshold = 45.01 where id = r_a;
+  total := total + 1; if pg_temp.fechar(itens, 'cot-8', 45.01, dest) <> 'ok' then fails := fails || 'frete grátis no limite'::text; end if;
+  update public.restaurants set minimum_order_value = 45.02 where id = r_a;
+  total := total + 1; if pg_temp.fechar(itens, 'cot-9', 45.01, dest) not like 'below_minimum_order%' then fails := fails || 'um centavo abaixo do mínimo'::text; end if;
+  update public.restaurants set minimum_order_value = 0 where id = r_a;
+
+  -- a cotação recusa os mesmos sabores que o pedido recusa
+  total := total + 1; if pg_temp.recusa(format('select pg_temp.cotar(%L)', pg_temp.pedido(pg_temp.item(calabresa, array[pausada]), 'x'))) <> 'flavor_unavailable' then fails := fails || 'cotação: pausado'::text; end if;
+  total := total + 1; if pg_temp.recusa(format('select pg_temp.cotar(%L)', pg_temp.pedido(pg_temp.item(calabresa, array[media]), 'x'))) <> 'flavor_category_mismatch' then fails := fails || 'cotação: outra categoria'::text; end if;
+  total := total + 1; if pg_temp.recusa(format('select pg_temp.cotar(%L)', pg_temp.pedido(pg_temp.item(calabresa, array[de_fora]), 'x'))) <> 'flavor_not_found' then fails := fails || 'cotação: outra loja'::text; end if;
 
   if fails = '{}' then raise exception 'RESULTADO: OK | % verificacoes', total;
   else raise exception 'RESULTADO: FALHOU (%) | %: %', array_length(fails, 1), total, array_to_string(fails, '; ');

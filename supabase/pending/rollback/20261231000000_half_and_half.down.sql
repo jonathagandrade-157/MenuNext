@@ -497,3 +497,127 @@ AS $function$
   join public.restaurants r on r.id = o.restaurant_id
   where r.slug = p_slug and o.public_id = p_public_id;
 $function$;
+CREATE OR REPLACE FUNCTION public.quote_checkout(p_slug text, p_fulfillment_type text, p_items jsonb, p_neighborhood text DEFAULT NULL::text, p_distance_km numeric DEFAULT NULL::numeric, p_coupon_code text DEFAULT NULL::text, p_loyalty_token text DEFAULT NULL::text, p_redeem boolean DEFAULT false)
+ RETURNS TABLE(subtotal numeric, item_subtotals numeric[], discount_amount numeric, promotion_name text, loyalty_discount numeric, delivery_fee numeric, total numeric, minimum_order_value numeric, fee_to_agree boolean)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+declare
+  v_restaurant uuid;
+  v_item jsonb;
+  v_quantity integer;
+  v_product record;
+  v_addon record;
+  v_addon_id text;
+  v_line numeric(10, 2);
+  v_lines numeric[] := '{}';
+  v_subtotal numeric(10, 2) := 0;
+  v_coupon numeric(10, 2) := 0;
+  v_discount numeric(10, 2) := 0;
+  v_promo record;
+  v_promo_name text;
+  v_loyalty record;
+  v_loyalty_discount numeric(10, 2) := 0;
+  v_charge record;
+  v_fee numeric(10, 2) := 0;
+  v_minimum numeric(10, 2);
+  v_to_agree boolean := false;
+begin
+  select r.id into v_restaurant from public.restaurants r
+   where r.slug = lower(trim(p_slug)) and r.onboarding_completed is true and r.status = 'active';
+  if v_restaurant is null then
+    raise exception 'restaurant_unavailable' using errcode = '22023';
+  end if;
+  if p_fulfillment_type not in ('delivery', 'pickup', 'dine_in') then
+    raise exception 'invalid_fulfillment_type' using errcode = '22023';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 100 then
+    raise exception 'empty_cart' using errcode = '22023';
+  end if;
+
+  for v_item in select * from jsonb_array_elements(p_items)
+  loop
+    begin
+      v_quantity := (v_item ->> 'quantity')::integer;
+      select p.id, p.price, p.is_available into v_product
+        from public.products p
+       where p.id = (v_item ->> 'product_id')::uuid and p.restaurant_id = v_restaurant;
+    exception when others then
+      raise exception 'invalid_items' using errcode = '22023';
+    end;
+    if v_quantity is null or v_quantity < 1 or v_quantity > 99 then
+      raise exception 'invalid_quantity' using errcode = '22023';
+    end if;
+    if v_product.id is null then
+      raise exception 'product_not_found' using errcode = '22023';
+    end if;
+    if v_product.is_available is not true then
+      raise exception 'product_unavailable' using errcode = '22023';
+    end if;
+    v_line := v_product.price * v_quantity;
+
+    for v_addon_id in select jsonb_array_elements_text(coalesce(v_item -> 'addon_ids', '[]'::jsonb))
+    loop
+      begin
+        select a.id, a.price, a.is_available into v_addon
+          from public.addons a
+         where a.id = v_addon_id::uuid and a.restaurant_id = v_restaurant;
+      exception when others then
+        raise exception 'invalid_items' using errcode = '22023';
+      end;
+      if v_addon.id is null then
+        raise exception 'addon_not_found' using errcode = '22023';
+      end if;
+      if v_addon.is_available is not true then
+        raise exception 'addon_unavailable' using errcode = '22023';
+      end if;
+      v_line := v_line + v_addon.price * v_quantity;
+    end loop;
+
+    v_lines := v_lines || v_line;
+    v_subtotal := v_subtotal + v_line;
+  end loop;
+
+  -- Descontos: as mesmas funções que o resto do checkout já usa; vale o maior entre cupom e promoção.
+  if nullif(trim(coalesce(p_coupon_code, '')), '') is not null then
+    begin
+      select c.discount_amount into v_coupon from public.validate_coupon(p_slug, p_coupon_code, v_subtotal) c;
+    exception when sqlstate '22023' then
+      v_coupon := 0; -- cupom que não vale mais: sem desconto aqui; o create_order explica o motivo no envio
+    end;
+  end if;
+  v_discount := coalesce(v_coupon, 0);
+  select * into v_promo from public._promotion_best(v_restaurant, v_subtotal, now());
+  if v_promo.promotion_id is not null and v_promo.discount_amount > v_discount then
+    v_discount := v_promo.discount_amount;
+    v_promo_name := v_promo.name;
+  end if;
+
+  if p_redeem is true and p_loyalty_token is not null then
+    select * into v_loyalty from public.get_public_loyalty(p_slug, p_loyalty_token);
+    if v_loyalty.available > 0 and v_subtotal >= v_loyalty.min_order_value then
+      v_loyalty_discount := greatest(0, least(v_loyalty.reward_value, v_subtotal - v_discount));
+    end if;
+  end if;
+
+  if p_fulfillment_type = 'delivery' then
+    if nullif(trim(coalesce(p_neighborhood, '')), '') is null and exists (
+      select 1 from public.delivery_zones dz where dz.restaurant_id = v_restaurant and dz.is_active
+    ) then
+      v_fee := null;
+      select r.minimum_order_value into v_minimum from public.restaurants r where r.id = v_restaurant;
+    else
+      select * into v_charge from public._delivery_charge(v_restaurant, p_neighborhood, p_distance_km, v_subtotal);
+      v_fee := v_charge.delivery_fee;
+      v_minimum := v_charge.minimum_order_value;
+      v_to_agree := v_charge.to_agree;
+    end if;
+  end if;
+
+  return query select
+    v_subtotal, v_lines, v_discount, v_promo_name, v_loyalty_discount,
+    v_fee, v_subtotal - v_discount - v_loyalty_discount + coalesce(v_fee, 0), v_minimum, v_to_agree;
+end;
+$function$;
