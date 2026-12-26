@@ -1,12 +1,13 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isValidDocument, normalizeDocument } from "@/lib/document";
 import type { AuthActionState } from "@/lib/form-state";
 import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 import { PASSWORD_MIN_LENGTH, validatePassword } from "@/lib/password";
-import { safeNextPath } from "@/lib/safeRedirect";
+import { inviteTokenFromPath, safeNextPath } from "@/lib/safeRedirect";
 import { checkIpRateLimit, checkRateLimit, hashIdentifier, tooManyAttemptsMessage } from "@/lib/rateLimit";
 import { callPublicRpc } from "@/lib/publicRpc";
 import { humanCheckError } from "@/lib/humanCheck";
@@ -65,6 +66,8 @@ export async function signUpAction(
   const password = String(formData.get("password") ?? "");
   const confirmPassword = String(formData.get("confirmPassword") ?? "");
   const termsAccepted = formData.get("terms") === "on";
+  // Quem veio de um convite entra numa loja que já existe: não informa loja nem documento (JON-31).
+  const inviteToken = inviteTokenFromPath(safeNext(formData, false));
 
   // Freia criação de contas em massa (cada conta ganha um teste grátis de 30 dias).
   const signupLimit = await checkIpRateLimit("cadastro:ip", { limit: 5, windowSeconds: 600 });
@@ -72,11 +75,11 @@ export async function signUpAction(
   const signupHuman = await humanCheckError(formData, "cadastro");
   if (signupHuman) return { status: "error", message: signupHuman };
 
-  if (!storeName) return { status: "error", message: "Informe o nome da sua loja." };
+  if (!inviteToken && !storeName) return { status: "error", message: "Informe o nome da sua loja." };
   if (!name) return { status: "error", message: "Informe seu nome." };
   if (!email) return { status: "error", message: "Informe um e-mail válido." };
   if (!phone) return { status: "error", message: "Informe um telefone para contato." };
-  if (!isValidDocument(document)) {
+  if ((!inviteToken || document) && !isValidDocument(document)) {
     return { status: "error", message: "Informe um CPF ou CNPJ válido." };
   }
   const passwordCheck = validatePassword(password, { email, name });
@@ -92,20 +95,33 @@ export async function signUpAction(
 
   const supabase = await createClient();
 
-  // Pré-checagem de elegibilidade (UX): dá um erro claro antes de tentar
-  // criar a conta. Não é a garantia de concorrência — essa é o UNIQUE
-  // constraint em profiles.document, verificado de novo dentro do trigger
-  // que roda durante o signUp() logo abaixo.
-  // is_document_eligible só é executável pelo servidor (migration 20261027020000): o visitante não consulta
-  // CPF/CNPJ direto pela API. Se a consulta falhar, o cadastro segue e o gatilho do banco decide.
-  const { data: eligible, error: eligibilityError } = await callPublicRpc<boolean>("is_document_eligible", {
-    p_document: document,
-  });
-  if (!eligibilityError && eligible === false) {
-    return {
-      status: "error",
-      message: "Este CPF/CNPJ já utilizou o período de teste grátis do MenuNext.",
-    };
+  if (inviteToken) {
+    // Avisa antes de criar a conta. Quem garante é o banco: o gatilho só dispensa o documento com convite válido.
+    const { data: rows, error: lookupError } = await supabase.rpc("get_restaurant_invite_by_token", { p_token: inviteToken });
+    if (lookupError) return { status: "error", message: "Não foi possível conferir o convite. Tente novamente em instantes." };
+    const invite = (Array.isArray(rows) ? rows[0] : rows) as { email: string; status: string } | undefined;
+    if (invite?.status !== "pending") {
+      return { status: "error", message: "Este convite não vale mais. Peça um novo link ao dono da loja." };
+    }
+    if (invite.email !== email.toLowerCase()) {
+      return { status: "error", message: "Use o e-mail que recebeu o convite." };
+    }
+  } else {
+    // Pré-checagem de elegibilidade (UX): dá um erro claro antes de tentar
+    // criar a conta. Não é a garantia de concorrência — essa é o UNIQUE
+    // constraint em profiles.document, verificado de novo dentro do trigger
+    // que roda durante o signUp() logo abaixo.
+    // is_document_eligible só é executável pelo servidor (migration 20261027020000): o visitante não consulta
+    // CPF/CNPJ direto pela API. Se a consulta falhar, o cadastro segue e o gatilho do banco decide.
+    const { data: eligible, error: eligibilityError } = await callPublicRpc<boolean>("is_document_eligible", {
+      p_document: document,
+    });
+    if (!eligibilityError && eligible === false) {
+      return {
+        status: "error",
+        message: "Este CPF/CNPJ já utilizou o período de teste grátis do MenuNext.",
+      };
+    }
   }
 
   const { data, error } = await supabase.auth.signUp({
@@ -117,8 +133,10 @@ export async function signUpAction(
       data: {
         name,
         phone,
-        document,
-        store_name: storeName,
+        // vai só o hash: os metadados ficam gravados na conta, e o código do convite não precisa ficar lá
+        ...(inviteToken
+          ? { invite_hash: createHash("sha256").update(inviteToken).digest("hex"), ...(document && { document }) }
+          : { document, store_name: storeName }),
         terms_accepted_at: new Date().toISOString(),
         terms_version: LEGAL_LAST_UPDATED,
       },
@@ -126,6 +144,9 @@ export async function signUpAction(
   });
 
   if (error) {
+    if (inviteToken && !document && /database error|document_required/i.test(error.message)) {
+      return { status: "error", askDocument: true, message: "Informe um CPF ou CNPJ para concluir o cadastro." };
+    }
     return { status: "error", message: friendlyAuthError(error.message) };
   }
 

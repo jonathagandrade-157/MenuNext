@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { checkSlugAvailability, savePasso1Action } from "@/lib/actions/onboarding";
+import { maskDocument } from "@/lib/document";
 import { initialStepState } from "@/lib/form-state";
 import { FieldLabel, inputClass, ErrorMessage } from "@/components/onboarding/OnboardingShell";
 import { SubmitButton } from "@/components/onboarding/SubmitButton";
@@ -15,13 +16,19 @@ function normalizePreview(input: string) {
     .replace(/^-+|-+$/g, "");
 }
 
-export function Passo1Form({ suggestedName = "" }: { suggestedName?: string }) {
+export function Passo1Form({ suggestedName = "", askDocument = false }: { suggestedName?: string; askDocument?: boolean }) {
+  // controlado: o React limpa o formulário depois de cada envio, e o nome não pode sumir quando o campo aparece
+  const [name, setName] = useState(suggestedName);
+  const [document, setDocument] = useState("");
   const [state, formAction] = useActionState(savePasso1Action, initialStepState);
   const [slug, setSlug] = useState(() => normalizePreview(suggestedName));
   const [slugStatus, setSlugStatus] = useState<"idle" | "checking" | "available" | "taken">(() =>
     normalizePreview(suggestedName).length >= 3 ? "checking" : "idle"
   );
   const [, startTransition] = useTransition();
+  // pedido pelo servidor uma vez, o campo fica: um erro seguinte não pode escondê-lo
+  const [asked, setAsked] = useState(false);
+  if (state.askDocument && !asked) setAsked(true);
 
   function handleSlugChange(value: string) {
     const normalized = normalizePreview(value);
@@ -48,16 +55,36 @@ export function Passo1Form({ suggestedName = "" }: { suggestedName?: string }) {
 
   return (
     <form action={formAction} className="space-y-5">
+      {(askDocument || asked) && (
+        <div>
+          <FieldLabel>CPF ou CNPJ *</FieldLabel>
+          <input
+            name="document"
+            type="text"
+            inputMode="numeric"
+            required
+            value={document}
+            onChange={(e) => setDocument(maskDocument(e.target.value))}
+            placeholder="000.000.000-00"
+            className={inputClass}
+          />
+          <p className="mt-1.5 text-body-sm text-text-muted">
+            Cada CPF ou CNPJ tem direito a um único período de teste grátis no MenuNext.
+          </p>
+        </div>
+      )}
+
       <div>
         <FieldLabel>Nome do restaurante *</FieldLabel>
         <input
           name="name"
           type="text"
           required
-          defaultValue={suggestedName}
+          value={name}
           placeholder="Ex.: Next Burger Artesanal"
           className={inputClass}
           onChange={(e) => {
+            setName(e.target.value);
             if (!slug) handleSlugChange(e.target.value);
           }}
         />

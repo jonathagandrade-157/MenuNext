@@ -1,0 +1,143 @@
+-- Rollback de supabase/pending/20270101000000_team_invites.sql
+-- Gerado por scripts/homologacao/rollback.mjs e conferido no banco local. Aplicar na ordem INVERSA das pendentes,
+-- numa transação, depois de voltar o aplicativo à versão anterior. Exige backup confirmado.
+-- Não remove tabelas nem colunas.
+-- Pode ser aplicado mais de uma vez.
+
+set local check_function_bodies = off;
+set local search_path = '';
+
+drop function if exists public.set_document_for_user(uuid,text);
+CREATE OR REPLACE FUNCTION public.accept_restaurant_invite(p_token uuid)
+ RETURNS public.restaurant_members
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_invite public.restaurant_invites;
+  v_caller_email text;
+  v_member public.restaurant_members;
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated' using errcode = '28000';
+  end if;
+
+  select * into v_invite from public.restaurant_invites where token = p_token for update;
+
+  if v_invite.id is null then
+    raise exception 'invite_not_found' using errcode = '22023';
+  end if;
+
+  if v_invite.status = 'accepted' then
+    raise exception 'invite_already_used' using errcode = '22023';
+  end if;
+
+  if v_invite.status = 'revoked' then
+    raise exception 'invite_revoked' using errcode = '22023';
+  end if;
+
+  if v_invite.status <> 'pending' or v_invite.expires_at < now() then
+    raise exception 'invite_expired' using errcode = '22023';
+  end if;
+
+  select lower(email) into v_caller_email from auth.users where id = auth.uid();
+
+  if v_caller_email is distinct from v_invite.email then
+    raise exception 'email_mismatch' using errcode = '42501';
+  end if;
+
+  if exists (select 1 from public.restaurant_members where user_id = auth.uid()) then
+    raise exception 'already_has_restaurant' using errcode = '23505';
+  end if;
+
+  insert into public.restaurant_members (restaurant_id, user_id, role)
+  values (v_invite.restaurant_id, auth.uid(), v_invite.role)
+  returning * into v_member;
+
+  update public.restaurant_invites set
+    status = 'accepted',
+    accepted_at = now(),
+    accepted_by = auth.uid()
+  where id = v_invite.id;
+
+  return v_member;
+end;
+$function$;
+CREATE OR REPLACE FUNCTION public.create_restaurant(p_name text, p_slug text)
+ RETURNS public.restaurants
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_user_id uuid := auth.uid();
+  v_restaurant public.restaurants;
+  v_existing_restaurant_id uuid;
+  v_slug text := lower(trim(p_slug));
+begin
+  if v_user_id is null then
+    raise exception 'not_authenticated' using errcode = '28000';
+  end if;
+
+  if p_name is null or length(trim(p_name)) = 0 then
+    raise exception 'invalid_name' using errcode = '22023';
+  end if;
+
+  if v_slug !~ '^[a-z0-9]+(-[a-z0-9]+)*$' or length(v_slug) < 3 then
+    raise exception 'invalid_slug' using errcode = '22023';
+  end if;
+
+  select rm.restaurant_id into v_existing_restaurant_id
+  from public.restaurant_members rm
+  where rm.user_id = v_user_id
+  limit 1;
+
+  if v_existing_restaurant_id is not null then
+    select * into v_restaurant from public.restaurants where id = v_existing_restaurant_id;
+    return v_restaurant;
+  end if;
+
+  insert into public.restaurants (name, slug)
+  values (trim(p_name), v_slug)
+  returning * into v_restaurant;
+
+  insert into public.restaurant_members (restaurant_id, user_id, role)
+  values (v_restaurant.id, v_user_id, 'OWNER');
+
+  insert into public.onboarding_progress (restaurant_id, current_step, completed_steps)
+  values (v_restaurant.id, 1, '{}');
+
+  return v_restaurant;
+exception
+  when unique_violation then
+    raise exception 'slug_taken' using errcode = '23505';
+end;
+$function$;
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_document text := nullif(regexp_replace(coalesce(new.raw_user_meta_data ->> 'document', ''), '\D', '', 'g'), '');
+begin
+  if v_document is null or not public.is_valid_document(v_document) then
+    raise exception 'document_required' using errcode = '22023';
+  end if;
+
+  insert into public.profiles (user_id, name, phone, document, trial_started_at, trial_ends_at, trial_status)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'name', ''),
+    new.raw_user_meta_data ->> 'phone',
+    v_document,
+    now(),
+    now() + interval '30 days',
+    'active'
+  )
+  on conflict (user_id) do nothing;
+  return new;
+end;
+$function$;

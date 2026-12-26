@@ -25,3 +25,8 @@ export function safeNextPath(raw: unknown, options: { allowPanel: boolean }): st
   if (options.allowPanel && PANEL_RE.test(raw)) return raw;
   return null;
 }
+
+/** O código do convite, quando o destino é /convite/<uuid>. */
+export function inviteTokenFromPath(path: string | null | undefined): string | null {
+  return path?.match(/^\/convite\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i)?.[1].toLowerCase() ?? null;
+}
