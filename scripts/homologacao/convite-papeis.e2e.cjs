@@ -25,6 +25,7 @@ const STORE = sql("select id from public.restaurants where slug = 'lanchonete-te
 const STORE_NAME = sql(`select name from public.restaurants where id = '${STORE}'`);
 const NEW = "convite-nova@homologacao.invalid";
 const OLD = "convite-antiga@homologacao.invalid";
+const OWNER = "convite-dona@homologacao.invalid";
 
 let fails = 0;
 let total = 0;
@@ -211,6 +212,16 @@ const ok = (name, cond, extra = "") => {
   await shot(staff, "convite-removida");
 
   // quem saiu da equipe pode abrir a própria loja: o passo 1 pede o documento que o convite não pediu
+  // tela desatualizada: aberta quando a conta ainda tinha documento, enviada depois que não tem mais
+  sql(`update public.profiles p set document = '64209876526' from auth.users u where u.id = p.user_id and u.email = '${NEW}'`);
+  await go(staff, "/onboarding/passo-1");
+  ok("passo 1 não pede CPF/CNPJ a quem já informou", (await staff.locator('input[name="document"]').count()) === 0, await text(staff));
+  sql(`update public.profiles p set document = null from auth.users u where u.id = p.user_id and u.email = '${NEW}'`);
+  await staff.locator('input[name="name"]').fill("Loja da Nova");
+  await staff.locator('input[name="slug"]').fill("loja-da-nova-31");
+  await staff.locator('form button[type="submit"]').click();
+  await staff.waitForTimeout(3000);
+  ok("envio sem o campo: nenhuma loja criada, o campo aparece e o nome continua", role(NEW) === "" && (await staff.locator('input[name="document"]').count()) === 1 && (await staff.locator('input[name="name"]').inputValue()) === "Loja da Nova", `${role(NEW)} ${await text(staff)}`);
   await go(staff, "/onboarding/passo-1");
   ok("passo 1 pede CPF/CNPJ a quem não informou", (await staff.locator('input[name="document"]').count()) === 1, await text(staff));
   await noSideScroll(staff, "passo 1 com documento");
@@ -224,6 +235,28 @@ const ok = (name, cond, extra = "") => {
   await staff.waitForURL(/\/onboarding\/passo-2/, { timeout: 60000 }).catch(() => {});
   const own = sql(`select coalesce((select p.trial_ends_at > now() from public.profiles p join auth.users u on u.id = p.user_id where u.email = '${NEW}'), false) || '|' || (select count(*) from public.restaurant_members m join auth.users u on u.id = m.user_id where u.email = '${NEW}' and m.role = 'OWNER')`);
   ok("a própria loja nasce com o teste grátis", where(staff) === "/onboarding/passo-2" && own === "true|1", `${where(staff)} ${own}`);
+
+  // cadastro comum de dono: nada muda (pede loja e CPF/CNPJ; o passo 1 não repete o documento)
+  sql("delete from public.rate_limits");
+  const fresh = await open();
+  await go(fresh, "/cadastro");
+  await fresh.locator('input[name="name"]').fill("Pessoa Dona");
+  await fresh.locator('input[name="storeName"]').fill("Loja Comum 31");
+  await fresh.locator('input[name="email"]').fill(OWNER);
+  await fresh.locator('input[name="phone"]').fill("11999990079");
+  await fresh.locator('input[name="document"]').fill("13579246828");
+  await fresh.locator('input[name="password"]').fill(PASSWORD);
+  await fresh.locator('input[name="confirmPassword"]').fill(PASSWORD);
+  await fresh.locator('input[name="terms"]').check();
+  await fresh.locator('input[name="password"]').press("Enter");
+  await fresh.waitForURL(/\/onboarding\/passo-1/, { timeout: 60000 }).catch(() => {});
+  await fresh.waitForTimeout(2000);
+  ok("dono comum: cadastro leva ao passo 1, sem pedir o documento de novo", where(fresh) === "/onboarding/passo-1" && (await fresh.locator('input[name="document"]').count()) === 0, `${where(fresh)} ${await text(fresh)}`);
+  await fresh.locator('input[name="slug"]').fill("loja-comum-31");
+  await fresh.waitForTimeout(1500);
+  await fresh.locator('form button[type="submit"]').click();
+  await fresh.waitForURL(/\/onboarding\/passo-2/, { timeout: 60000 }).catch(() => {});
+  ok("dono comum: cria a loja e segue para o passo 2, com teste grátis", where(fresh) === "/onboarding/passo-2" && role(OWNER) === "loja-comum-31:OWNER" && sql(`select count(*) from public.profiles p join auth.users u on u.id = p.user_id where u.email = '${OWNER}' and p.trial_ends_at > now()`) === "1", `${where(fresh)} ${role(OWNER)}`);
 
   await browser.close();
   console.log(`RESULTADO: ${total - fails}/${total}`);

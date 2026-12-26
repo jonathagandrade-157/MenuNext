@@ -2,7 +2,12 @@
 // client-side que as chamam. Não pode viver dentro de um arquivo "use server"
 // (esses só podem exportar funções async), por isso fica separado.
 
-export type StepActionState = { status: "idle" | "error"; message?: string };
+export type StepActionState = {
+  status: "idle" | "error";
+  message?: string;
+  /** Passo 1 sem CPF/CNPJ numa conta que ainda não tem: a tela passa a mostrar o campo. */
+  askDocument?: boolean;
+};
 export const initialStepState: StepActionState = { status: "idle" };
 
 export type AuthActionState = {

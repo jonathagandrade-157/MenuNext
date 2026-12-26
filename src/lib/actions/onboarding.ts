@@ -104,6 +104,16 @@ export async function checkSlugAvailability(rawSlug: string): Promise<{ slug: st
   return { slug, available: Boolean(data) };
 }
 
+/** Conta comum, ainda sem loja e sem CPF/CNPJ. `null` quando a consulta falha. */
+async function isDocumentMissing(supabase: SupabaseClient, userId: string): Promise<boolean | null> {
+  const { data: profile, error } = await supabase.from("profiles").select("document, is_master").eq("user_id", userId).maybeSingle();
+  if (error) return null;
+  if (!profile || profile.document || profile.is_master) return false;
+  const { data: stores, error: storesError } = await supabase.from("restaurant_members").select("restaurant_id").eq("user_id", userId).limit(1);
+  if (storesError) return null;
+  return !stores?.length;
+}
+
 export async function savePasso1Action(_prev: StepActionState, formData: FormData): Promise<StepActionState> {
   const supabase = await createClient();
   const {
@@ -120,7 +130,13 @@ export async function savePasso1Action(_prev: StepActionState, formData: FormDat
   }
 
   // Conta que entrou por convite não informou CPF/CNPJ (JON-31): é aqui, ao abrir a própria loja, que ele é pedido.
-  if (formData.has("document")) {
+  // Quem decide é o servidor, mesmo que a tela não tenha mostrado o campo: loja criada sem documento nasce bloqueada
+  // e não há como informá-lo depois.
+  if (!formData.has("document")) {
+    const missing = await isDocumentMissing(supabase, user.id);
+    if (missing === null) return { status: "error", message: "Não foi possível conferir sua conta. Tente novamente em instantes." };
+    if (missing) return { status: "error", askDocument: true, message: "Informe um CPF ou CNPJ para abrir sua loja." };
+  } else {
     const document = normalizeDocument(String(formData.get("document")));
     if (!isValidDocument(document)) return { status: "error", message: "Informe um CPF ou CNPJ válido." };
     // a resposta revela se o documento já foi usado: mesmo limite e mesmo caminho só do servidor do cadastro

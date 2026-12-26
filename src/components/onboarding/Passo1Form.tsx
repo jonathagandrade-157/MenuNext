@@ -17,6 +17,8 @@ function normalizePreview(input: string) {
 }
 
 export function Passo1Form({ suggestedName = "", askDocument = false }: { suggestedName?: string; askDocument?: boolean }) {
+  // controlado: o React limpa o formulário depois de cada envio, e o nome não pode sumir quando o campo aparece
+  const [name, setName] = useState(suggestedName);
   const [document, setDocument] = useState("");
   const [state, formAction] = useActionState(savePasso1Action, initialStepState);
   const [slug, setSlug] = useState(() => normalizePreview(suggestedName));
@@ -24,6 +26,9 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
     normalizePreview(suggestedName).length >= 3 ? "checking" : "idle"
   );
   const [, startTransition] = useTransition();
+  // pedido pelo servidor uma vez, o campo fica: um erro seguinte não pode escondê-lo
+  const [asked, setAsked] = useState(false);
+  if (state.askDocument && !asked) setAsked(true);
 
   function handleSlugChange(value: string) {
     const normalized = normalizePreview(value);
@@ -50,7 +55,7 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
 
   return (
     <form action={formAction} className="space-y-5">
-      {askDocument && (
+      {(askDocument || asked) && (
         <div>
           <FieldLabel>CPF ou CNPJ *</FieldLabel>
           <input
@@ -75,10 +80,11 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
           name="name"
           type="text"
           required
-          defaultValue={suggestedName}
+          value={name}
           placeholder="Ex.: Next Burger Artesanal"
           className={inputClass}
           onChange={(e) => {
+            setName(e.target.value);
             if (!slug) handleSlugChange(e.target.value);
           }}
         />
