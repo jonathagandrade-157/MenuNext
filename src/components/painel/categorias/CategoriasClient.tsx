@@ -16,6 +16,7 @@ import {
 } from "@/lib/actions/categories";
 import type { Category } from "@/lib/tenant";
 import { CategoryFormFields } from "./CategoryFormFields";
+import type { HalfRule } from "@/lib/halfAndHalf";
 import { ChevronDown, ChevronUp, Pencil, Search, Trash2 } from "lucide-react";
 
 type Filter = "all" | "active" | "inactive";
@@ -24,10 +25,13 @@ export function CategoriasClient({
   initialCategories,
   productCounts,
   storeSlug,
+  halfRules = null,
 }: {
   initialCategories: Category[];
   productCounts: Record<string, number>;
   storeSlug: string;
+  /** Regras de meio a meio por categoria; `null` esconde o campo. */
+  halfRules?: Record<string, HalfRule> | null;
 }) {
   // Sincroniza com initialCategories quando o Server Component busca dados
   // novos (após revalidatePath numa Server Action) — ajuste durante o
@@ -316,6 +320,7 @@ export function CategoriasClient({
           <CategoryFormFields
             action={updateCategoryAction}
             category={editing}
+            halfRule={halfRules ? (halfRules[editing.id] ?? null) : undefined}
             submitLabel="Salvar alterações"
             onSuccess={() => setEditing(null)}
           />

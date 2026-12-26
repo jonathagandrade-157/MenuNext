@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import type { CategoryActionState } from "@/lib/form-state";
 import { parseStation } from "@/lib/kds";
+import { parseHalfSetting } from "@/lib/halfAndHalf";
 import {
   CATEGORY_NAME_MAX_LENGTH,
   CATEGORY_DESCRIPTION_MAX_LENGTH,
@@ -77,7 +78,7 @@ export async function updateCategoryAction(
   _prev: CategoryActionState,
   formData: FormData
 ): Promise<CategoryActionState> {
-  const { supabase } = await requireOwnerAction();
+  const { supabase, restaurant } = await requireOwnerAction();
 
   const categoryId = String(formData.get("categoryId") ?? "");
   const name = String(formData.get("name") ?? "").trim();
@@ -88,6 +89,11 @@ export async function updateCategoryAction(
   if (!nameValidation.ok) return { status: "error", message: nameValidation.error };
   const descriptionValidation = validateCategoryDescription(description);
   if (!descriptionValidation.ok) return { status: "error", message: descriptionValidation.error };
+
+  // Os campos só existem quando a tela conseguiu ler a regra (migration aplicada).
+  const halfMax = formData.get("halfMax");
+  const half = halfMax === null ? null : parseHalfSetting(halfMax, formData.get("halfRule"));
+  if (half && !half.ok) return { status: "error", message: half.error };
 
   const { data, error } = await supabase
     .from("categories")
@@ -105,6 +111,16 @@ export async function updateCategoryAction(
   if (station !== parseStation(formData.get("previousStation"))) {
     const saved = await supabase.from("categories").update({ station }).eq("id", categoryId);
     if (saved.error) return { status: "error", message: "Não foi possível salvar a estação. Tente novamente." };
+  }
+
+  const halfNow = half?.value ? `${half.value.max_flavors}:${half.value.price_rule}` : "";
+  if (half && halfNow !== String(formData.get("previousHalf") ?? "")) {
+    const saved = half.value
+      ? await supabase
+          .from("category_half_rules")
+          .upsert({ category_id: categoryId, restaurant_id: restaurant.id, ...half.value }, { onConflict: "category_id" })
+      : await supabase.from("category_half_rules").delete().eq("category_id", categoryId).eq("restaurant_id", restaurant.id);
+    if (saved.error) return { status: "error", message: "Não foi possível salvar o meio a meio. Tente novamente." };
   }
 
   revalidatePath(CATEGORIES_PATH);

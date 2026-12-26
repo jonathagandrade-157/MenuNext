@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildBagItemKey, createBagItem, findBagProblems, removeAddonsFromBagItem } from "@/lib/bag";
 import { buildOrderItemsPayload } from "@/lib/checkout";
 import { isValidItemsShape } from "@/lib/checkoutInput";
-import { halfName, halfPrice, loadHalfOptions } from "@/lib/halfAndHalf";
+import { halfName, halfPrice, loadHalfOptions, parseHalfSetting } from "@/lib/halfAndHalf";
 import { rebuildBag } from "@/lib/repeatOrder";
 
 const base = { productId: "a", name: "Calabresa", basePrice: 40, imageUrl: null, quantity: 1, observation: "", selectedAddons: [] };
@@ -72,5 +72,15 @@ describe("oferta na vitrine", () => {
     const rule = { data: { max_flavors: 3, price_rule: "average" }, error: null };
     expect(await loadHalfOptions(client(rule, { data: [], error: null }), "r", product)).toBeNull();
     expect(await loadHalfOptions(client(rule, flavors), "r", product)).toEqual({ maxFlavors: 3, priceRule: "average", flavors: flavors.data });
+  });
+});
+
+describe("configuração no painel", () => {
+  it("desliga com vazio; ligar exige quantidade válida e regra escolhida", () => {
+    expect(parseHalfSetting("", null)).toEqual({ ok: true, value: null });
+    expect(parseHalfSetting("2", "average")).toEqual({ ok: true, value: { max_flavors: 2, price_rule: "average" } });
+    for (const [max, rule] of [["2", null], ["2", ""], ["2", "soma"], ["1", "highest"], ["5", "highest"], ["x", "highest"]]) {
+      expect(parseHalfSetting(max, rule).ok).toBe(false);
+    }
   });
 });

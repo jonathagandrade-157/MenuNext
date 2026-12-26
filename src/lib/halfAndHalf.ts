@@ -12,6 +12,17 @@ export type HalfOptions = {
 
 export const HALF_MAX_FLAVORS = 4;
 
+export type HalfRule = { max_flavors: number; price_rule: HalfPriceRule };
+
+/** Campos do formulário da categoria. "" em `halfMax` desliga; ligar exige escolher a regra (nenhuma vem marcada). */
+export function parseHalfSetting(max: unknown, rule: unknown): { ok: true; value: HalfRule | null } | { ok: false; error: string } {
+  if (max === "") return { ok: true, value: null };
+  const flavors = Number(max);
+  if (!Number.isInteger(flavors) || flavors < 2 || flavors > HALF_MAX_FLAVORS) return { ok: false, error: "Escolha quantos sabores." };
+  if (rule !== "highest" && rule !== "average") return { ok: false, error: "Escolha como o preço do meio a meio é calculado." };
+  return { ok: true, value: { max_flavors: flavors, price_rule: rule } };
+}
+
 export const HALF_RULE_TEXT: Record<HalfPriceRule, string> = {
   highest: "Vale o preço do sabor mais caro.",
   average: "O preço é a média dos sabores.",

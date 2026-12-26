@@ -10,6 +10,7 @@ import { friendlyOrderError } from "@/lib/orderErrors";
 import { getCurrentCashSession } from "@/lib/cash";
 import { callPublicRpc } from "@/lib/publicRpc";
 import { isValidItemsShape } from "@/lib/checkoutInput";
+import { loadHalfOptions, type HalfOptions } from "@/lib/halfAndHalf";
 import type { PromotionPreview } from "@/lib/actions/promotionPreview";
 import type { CreateOrderItemPayload } from "@/lib/checkout";
 
@@ -83,7 +84,7 @@ export async function createCounterOrderAction(input: CounterOrderInput): Promis
   return { status: "success", publicId: row.public_id, orderNumber: row.order_number };
 }
 
-export type CounterProductDetailResult = { ok: true; product: PublicProductDetail } | { ok: false; error: string };
+export type CounterProductDetailResult = { ok: true; product: PublicProductDetail; half: HalfOptions | null } | { ok: false; error: string };
 
 /**
  * Detalhe de UM produto (preço + grupos de adicionais) para o modal de
@@ -106,7 +107,7 @@ export async function getCounterProductDetailAction(productId: string): Promise<
   const product = await getPublicProductDetail(supabase, restaurant.id, productId, getImageUrl);
   if (!product) return { ok: false, error: "Produto não encontrado." };
 
-  return { ok: true, product };
+  return { ok: true, product, half: await loadHalfOptions(supabase, restaurant.id, product) };
 }
 
 /** Prévia da promoção automática no PDV: a loja vem do membro logado (nunca do cliente). Falha vira "sem promoção". */
