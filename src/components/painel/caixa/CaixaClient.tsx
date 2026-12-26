@@ -27,11 +27,13 @@ import { StoreFlavorSelector } from "@/components/loja/StoreFlavorSelector";
 import { formatCurrencyBRL, type PublicCategoryWithProducts, type PublicProductDetail } from "@/lib/store";
 import {
   createCounterOrderAction,
+  getCounterQuoteAction,
   getCounterProductDetailAction,
   previewCounterPromotionAction,
   validateCounterCouponAction,
 } from "@/lib/actions/counterOrders";
 import type { PromotionPreview } from "@/lib/actions/promotionPreview";
+import { useCheckoutQuote } from "@/components/loja/useCheckoutQuote";
 import { pickBestDiscount } from "@/lib/promotions";
 import { StoreAddonGroupSelector } from "@/components/loja/StoreAddonGroupSelector";
 
@@ -94,7 +96,7 @@ export function CaixaClient({
   const [observation, setObservation] = useState("");
 
   const [couponInput, setCouponInput] = useState("");
-  const [couponApplied, setCouponApplied] = useState<{ code: string; discountAmount: number } | null>(null);
+  const [couponApplied, setCouponApplied] = useState<{ code: string; discountAmount: number; subtotal: number } | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponValidating, setCouponValidating] = useState(false);
 
@@ -117,13 +119,32 @@ export function CaixaClient({
       .filter((category) => category.products.length > 0);
   }, [categories, search, activeCategory]);
 
-  const subtotal = cart.reduce((sum, item) => sum + item.subtotal, 0);
-  const appliedDiscount = pickBestDiscount(
+  // O total é o do banco (mesma cotação do site); a conta local só vale enquanto a função de cotação não existe.
+  const {
+    result: quoteResult,
+    quote,
+    totalChangedFrom,
+    retry: retryQuote,
+    markTotalChanged,
+  } = useCheckoutQuote(
+    cart.length > 0 ? { items: buildOrderItemsPayload(cart), couponCode: couponApplied?.code ?? null } : null,
+    getCounterQuoteAction,
+  );
+  const quoting = cart.length > 0 && quoteResult === null;
+  const subtotal = quote?.subtotal ?? cart.reduce((sum, item) => sum + item.subtotal, 0);
+  const localDiscount = pickBestDiscount(
     couponApplied?.discountAmount ?? 0,
     promotion ? { name: promotion.name, amount: promotion.discountAmount } : null
   );
+  const appliedDiscount: typeof localDiscount = !quote
+    ? localDiscount
+    : quote.discountAmount <= 0
+      ? { kind: "none", amount: 0 }
+      : quote.promotionName
+        ? { kind: "promotion", amount: quote.discountAmount, name: quote.promotionName }
+        : { kind: "coupon", amount: quote.discountAmount };
   const discountAmount = appliedDiscount.amount;
-  const total = subtotal - discountAmount;
+  const total = quote ? quote.total : subtotal - discountAmount;
   const changeForValue = changeForInput.trim() ? parseMoneyInput(changeForInput) : null;
   const changeForValidation = validateChangeFor(paymentMethod === "cash" ? changeForValue : null, total);
   const changeDue = paymentMethod === "cash" && changeForValidation.ok ? changeToGiveBack(changeForValue, total) : null;
@@ -133,6 +154,8 @@ export function CaixaClient({
     cart.length > 0 &&
     paymentMethod !== null &&
     !submitting &&
+    !quoting &&
+    quoteResult?.status !== "error" &&
     (paymentMethod !== "cash" || changeForInput.trim() === "" || changeForValidation.ok);
 
   async function openProductPicker(productId: string) {
@@ -221,8 +244,26 @@ export function CaixaClient({
       setCouponError(result.message);
       return;
     }
-    setCouponApplied({ code: result.code, discountAmount: result.discountAmount });
+    setCouponApplied({ code: result.code, discountAmount: result.discountAmount, subtotal });
   }
+
+  // O carrinho mudou depois do cupom aplicado: o desconto (e o direito a ele) é conferido de novo.
+  useEffect(() => {
+    if (!couponApplied || couponApplied.subtotal === subtotal || subtotal <= 0) return;
+    let cancelled = false;
+    void validateCounterCouponAction(couponApplied.code, subtotal).then((result) => {
+      if (cancelled) return;
+      if (result.status === "error") {
+        setCouponApplied(null);
+        setCouponError(result.message);
+        return;
+      }
+      setCouponApplied({ code: result.code, discountAmount: result.discountAmount, subtotal });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [couponApplied, subtotal]);
 
   function handleRemoveCoupon() {
     setCouponApplied(null);
@@ -265,8 +306,22 @@ export function CaixaClient({
       items: buildOrderItemsPayload(cart),
       idempotencyKey,
       couponCode: couponApplied?.code ?? null,
+      expectedTotal: quote?.total ?? null,
     });
     setSubmitting(false);
+
+    if (result.status === "total_changed") {
+      markTotalChanged(total);
+      return;
+    }
+    if (result.status === "already_placed") {
+      // a chave antiga já tem venda gravada: a próxima tentativa é outra venda
+      setIdempotencyKey(generateIdempotencyKey());
+      setSubmitError(
+        `Esta venda já tinha sido registrada: pedido #${result.orderNumber}, ${formatCurrencyBRL(result.total)}. Confira em Pedidos antes de finalizar de novo.`,
+      );
+      return;
+    }
 
     if (result.status === "error") {
       setSubmitError(result.message);
@@ -397,7 +452,7 @@ export function CaixaClient({
             <p className="mt-2 text-body-md text-text-muted">Toque num produto à esquerda para adicionar.</p>
           ) : (
             <div className="mt-2 space-y-2">
-              {cart.map((item) => (
+              {cart.map((item, index) => (
                 <div key={item.key} className="flex items-start justify-between gap-2 border-b border-border pb-2 text-body-md">
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-graphite">
@@ -408,7 +463,7 @@ export function CaixaClient({
                     )}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="font-semibold text-graphite">{formatCurrencyBRL(item.subtotal)}</span>
+                    <span className="font-semibold text-graphite">{formatCurrencyBRL(quote?.itemSubtotals[index] ?? item.subtotal)}</span>
                     <button type="button" onClick={() => handleRemoveCartItem(item.key)} className="text-label-md text-red hover:underline">
                       Remover
                     </button>
@@ -553,10 +608,25 @@ export function CaixaClient({
               </div>
             </div>
 
+            {totalChangedFrom !== null && (
+              <p role="alert" className="text-body-sm font-semibold text-graphite">
+                {quote
+                  ? `O total mudou de ${formatCurrencyBRL(totalChangedFrom)} para ${formatCurrencyBRL(total)}. Confira e finalize de novo.`
+                  : "O total mudou. Calculando o novo valor..."}
+              </p>
+            )}
+            {quoteResult?.status === "error" && (
+              <p className="text-label-md font-semibold text-red">
+                {quoteResult.message}{" "}
+                <button type="button" onClick={retryQuote} className="underline">
+                  Tentar de novo
+                </button>
+              </p>
+            )}
             {submitError && <ErrorState message={submitError} />}
 
             <Button onClick={handleSubmit} disabled={!canSubmit} loading={submitting} size="lg" className="w-full">
-              {submitting ? "Registrando..." : `Finalizar venda · ${formatCurrencyBRL(total)}`}
+              {submitting ? "Registrando..." : `Finalizar venda · ${quoting ? "calculando..." : formatCurrencyBRL(total)}`}
               {!submitting && <kbd className="hidden rounded-md bg-white/20 px-1.5 py-0.5 text-[11px] font-semibold sm:inline">F9</kbd>}
             </Button>
           </>
