@@ -19,7 +19,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT:${to}`);
   },
 }));
-vi.mock("@/lib/publicRpc", () => ({ callPublicRpc: h.publicRpc }));
+vi.mock("@/lib/publicRpc", () => ({ callPublicRpc: h.publicRpc, CHECKOUT_UNAVAILABLE: "checkout_unavailable" }));
 vi.mock("@/lib/humanCheck", () => ({ humanTokenError: h.human }));
 vi.mock("@/lib/rateLimit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rateLimit")>()),
@@ -44,7 +44,7 @@ import { STATUS_CONFLICT_MESSAGE } from "@/lib/orderErrors";
 import { validateCouponAction } from "./couponValidate";
 import { submitScheduledOrderAction, type SubmitScheduledOrderInput } from "./scheduleOrder";
 import { submitTableOrderAction, type SubmitTableOrderInput } from "./tableOrder";
-import { createCounterOrderAction } from "./counterOrders";
+import { createCounterOrderAction, getCounterQuoteAction } from "./counterOrders";
 
 const order: SubmitOrderInput = {
   slug: "loja-a",
@@ -471,6 +471,16 @@ describe("JON-28: o balcão grava só o total que a tela mostrou", () => {
       "create_counter_checkout_order",
       { p_expected_total: 22.5, p_order: expect.objectContaining({ p_slug: "loja-a", p_coupon_code: "PROMO10" }) },
     ]);
+  });
+
+  it("cotação sem função ou sem o caminho do servidor não trava o balcão; item esgotado trava", async () => {
+    const sale = { items: [{ product_id: "p1", quantity: 1, addon_ids: [], observation: "" }] as never, couponCode: null };
+    for (const message of ["checkout_unavailable", "Could not find the function public.quote_checkout"]) {
+      h.publicRpc.mockResolvedValueOnce({ data: null, error: { message } });
+      expect(await getCounterQuoteAction(sale)).toEqual({ status: "unavailable" });
+    }
+    h.publicRpc.mockResolvedValueOnce({ data: null, error: { message: "product_unavailable" } });
+    expect((await getCounterQuoteAction(sale)).status).toBe("error");
   });
 
   it("banco sem a migration: vende como antes, por create_counter_order", async () => {

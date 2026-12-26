@@ -8,7 +8,7 @@ import { getPublicProductDetail, type PublicProductDetail } from "@/lib/store";
 import { getPublicAssetUrl } from "@/lib/storage/assets";
 import { friendlyOrderError } from "@/lib/orderErrors";
 import { getCurrentCashSession } from "@/lib/cash";
-import { callPublicRpc } from "@/lib/publicRpc";
+import { callPublicRpc, CHECKOUT_UNAVAILABLE } from "@/lib/publicRpc";
 import { isValidItemsShape } from "@/lib/checkoutInput";
 import { loadHalfOptions, type HalfOptions } from "@/lib/halfAndHalf";
 import type { PromotionPreview } from "@/lib/actions/promotionPreview";
@@ -151,7 +151,10 @@ export async function getCounterQuoteAction(input: { items: CreateOrderItemPaylo
     p_coupon_code: input.couponCode,
   });
   if (error) {
-    return isMissingFunctionError(error.message) ? { status: "unavailable" } : { status: "error", message: friendlyOrderError(error.message) };
+    // Sem a função (banco antigo) ou sem o caminho do servidor, o balcão segue com a conta local, como antes: a
+    // venda dele não depende da chave de servidor.
+    if (isMissingFunctionError(error.message) || error.message === CHECKOUT_UNAVAILABLE) return { status: "unavailable" };
+    return { status: "error", message: friendlyOrderError(error.message) };
   }
   const row = data?.[0];
   return row ? { status: "ok", quote: parseQuoteRow(row, null) } : invalid;
