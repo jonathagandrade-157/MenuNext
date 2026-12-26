@@ -22,6 +22,8 @@ import {
 } from "@/lib/checkout";
 import { changeToGiveBack } from "@/lib/cash";
 import { parseMoneyInput } from "@/lib/products";
+import { halfName, halfPrice, type HalfOptions } from "@/lib/halfAndHalf";
+import { StoreFlavorSelector } from "@/components/loja/StoreFlavorSelector";
 import { formatCurrencyBRL, type PublicCategoryWithProducts, type PublicProductDetail } from "@/lib/store";
 import {
   createCounterOrderAction,
@@ -81,6 +83,8 @@ export function CaixaClient({
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [itemQuantity, setItemQuantity] = useState(1);
   const [itemObservation, setItemObservation] = useState("");
+  const [half, setHalf] = useState<HalfOptions | null>(null);
+  const [flavorIds, setFlavorIds] = useState<string[]>([]);
 
   // Dados da venda
   const [customerName, setCustomerName] = useState("");
@@ -138,6 +142,8 @@ export function CaixaClient({
     setSelections({});
     setItemQuantity(1);
     setItemObservation("");
+    setHalf(null);
+    setFlavorIds([]);
     setPickingLoading(true);
     const result = await getCounterProductDetailAction(productId);
     setPickingLoading(false);
@@ -146,6 +152,7 @@ export function CaixaClient({
       return;
     }
     setPickedProduct(result.product);
+    setHalf(result.half);
   }
 
   function closeProductPicker() {
@@ -170,7 +177,9 @@ export function CaixaClient({
     ? validateAllGroupsSelection(pickedProduct.addonGroups, selections)
     : ({ ok: true } as const);
   const quantityValidation = validateBagItemQuantity(itemQuantity);
-  const itemSubtotal = pickedProduct ? calculateItemSubtotal(pickedProduct.price, selectedAddons, itemQuantity) : 0;
+  const flavors = half ? half.flavors.filter((f) => flavorIds.includes(f.id)) : [];
+  const unitPrice = pickedProduct && half ? halfPrice(half.priceRule, pickedProduct.price, flavors.map((f) => f.price)) : (pickedProduct?.price ?? 0);
+  const itemSubtotal = pickedProduct ? calculateItemSubtotal(unitPrice, selectedAddons, itemQuantity) : 0;
 
   function handleConfirmAddItem() {
     if (!pickedProduct) return;
@@ -184,8 +193,9 @@ export function CaixaClient({
     }
     const item = createBagItem({
       productId: pickedProduct.id,
-      name: pickedProduct.name,
-      basePrice: pickedProduct.price,
+      name: halfName(pickedProduct.name, flavors.map((f) => f.name)),
+      basePrice: unitPrice,
+      flavorIds: flavors.map((f) => f.id),
       imageUrl: pickedProduct.images[0]?.url ?? null,
       quantity: itemQuantity,
       observation: itemObservation,
@@ -560,6 +570,10 @@ export function CaixaClient({
           <div className="space-y-4">
             {pickedProduct.description && <p className="text-body-md text-text-muted">{pickedProduct.description}</p>}
             <p className="text-headline-sm text-graphite">{formatCurrencyBRL(pickedProduct.price)}</p>
+
+            {half && (
+              <StoreFlavorSelector half={half} productName={pickedProduct.name} price={unitPrice} hasAddons={pickedProduct.addonGroups.length > 0} selectedIds={flavorIds} onChange={setFlavorIds} />
+            )}
 
             {pickedProduct.addonGroups.length > 0 && (
               <div className="space-y-4">

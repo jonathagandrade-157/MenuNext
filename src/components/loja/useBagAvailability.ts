@@ -11,7 +11,7 @@ export function useBagAvailability(slug: string, items: BagItem[]): { problems: 
     const unique = (ids: string[]) => [...new Set(ids)].sort();
     const addons = items.flatMap((i) => i.selectedAddons);
     return JSON.stringify({
-      productIds: unique(items.map((i) => i.productId)),
+      productIds: unique(items.flatMap((i) => [i.productId, ...(i.flavorIds ?? [])])),
       addonIds: unique(addons.map((a) => a.addonId)),
       groupIds: unique(addons.map((a) => a.groupId)),
     });

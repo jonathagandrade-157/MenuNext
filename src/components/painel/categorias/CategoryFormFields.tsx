@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/States";
 import { initialCategoryState, type CategoryActionState } from "@/lib/form-state";
 import type { Category } from "@/lib/tenant";
 import { STATION_LABELS, STATIONS } from "@/lib/kds";
+import { HALF_MAX_FLAVORS, type HalfRule } from "@/lib/halfAndHalf";
 
 function SubmitButton({ label }: { label: string }) {
   const { pending } = useFormStatus();
@@ -17,15 +18,51 @@ function SubmitButton({ label }: { label: string }) {
   );
 }
 
+const SELECT_CLASS =
+  "h-11 w-full rounded-xl border border-border bg-surface-card px-3 text-body-md text-graphite focus:border-primary focus:outline-none";
+
+function HalfFields({ rule }: { rule: HalfRule | null }) {
+  const [max, setMax] = useState(rule ? String(rule.max_flavors) : "");
+  return (
+    <fieldset className="space-y-3">
+      <legend className="mb-1.5 text-label-lg text-graphite">Meio a meio</legend>
+      <input type="hidden" name="previousHalf" value={rule ? `${rule.max_flavors}:${rule.price_rule}` : ""} />
+      <select name="halfMax" aria-label="Sabores por item" value={max} onChange={(e) => setMax(e.target.value)} className={SELECT_CLASS}>
+        <option value="">Desligado</option>
+        {Array.from({ length: HALF_MAX_FLAVORS - 1 }, (_, i) => i + 2).map((n) => (
+          <option key={n} value={n}>
+            Até {n} sabores
+          </option>
+        ))}
+      </select>
+      {max !== "" && (
+        <select name="halfRule" aria-label="Preço do meio a meio" required defaultValue={rule?.price_rule ?? ""} className={SELECT_CLASS}>
+          <option value="" disabled>
+            Como calcular o preço?
+          </option>
+          <option value="highest">Preço do sabor mais caro</option>
+          <option value="average">Média dos sabores</option>
+        </select>
+      )}
+      <span className="block text-body-sm text-text-muted">
+        Os sabores são os produtos desta categoria. Se os tamanhos têm preços diferentes, use uma categoria por tamanho.
+      </span>
+    </fieldset>
+  );
+}
+
 /** Formulário de Nova/Editar categoria — mesmo corpo para os dois casos. */
 export function CategoryFormFields({
   action,
   category,
+  halfRule,
   submitLabel,
   onSuccess,
 }: {
   action: (prev: CategoryActionState, formData: FormData) => Promise<CategoryActionState>;
   category?: Category;
+  /** `null` = desligado; ausente = a tela não mostra o campo. */
+  halfRule?: HalfRule | null;
   submitLabel: string;
   onSuccess: () => void;
 }) {
@@ -84,6 +121,8 @@ export function CategoryFormFields({
           Use só se cozinha e bar trabalham separados. Vale para os próximos pedidos.
         </span>
       </label>
+
+      {halfRule !== undefined && <HalfFields rule={halfRule} />}
 
       {state.status === "error" && <ErrorState message={state.message ?? "Não foi possível salvar."} />}
 

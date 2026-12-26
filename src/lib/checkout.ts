@@ -179,6 +179,7 @@ export type CreateOrderItemPayload = {
   quantity: number;
   observation: string | null;
   addon_ids: string[];
+  flavor_ids?: string[];
 };
 
 export function buildOrderItemsPayload(items: BagItem[]): CreateOrderItemPayload[] {
@@ -187,6 +188,7 @@ export function buildOrderItemsPayload(items: BagItem[]): CreateOrderItemPayload
     quantity: item.quantity,
     observation: item.observation || null,
     addon_ids: item.selectedAddons.map((addon) => addon.addonId),
+    ...(item.flavorIds?.length ? { flavor_ids: item.flavorIds } : {}),
   }));
 }
 

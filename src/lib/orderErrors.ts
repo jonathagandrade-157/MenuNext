@@ -54,6 +54,11 @@ export function friendlyOrderError(message: string): string {
   if (normalized.includes("empty_cart")) return "Sua sacola está vazia.";
   if (normalized.includes("invalid_quantity")) return "Quantidade inválida em algum item da sacola.";
   if (normalized.includes("observation_too_long")) return "A observação é muito longa.";
+  // JON-204: meio a meio
+  if (normalized.includes("flavor_unavailable")) return "Um dos sabores escolhidos ficou indisponível. Monte a pizza de novo.";
+  if (["invalid_flavors", "half_not_allowed", "too_many_flavors", "flavor_not_found", "flavor_category_mismatch"].some((c) => normalized.includes(c))) {
+    return "Essa combinação de sabores não vale mais. Tire o item e monte de novo.";
+  }
   if (normalized.includes("product_not_found")) {
     return "Um dos produtos da sua sacola não está mais disponível nesta loja. Revise a sacola.";
   }

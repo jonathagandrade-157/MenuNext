@@ -14,6 +14,8 @@ import {
 } from "@/lib/bag";
 import { formatCurrencyBRL, type PublicProductDetail } from "@/lib/store";
 import { StoreAddonGroupSelector } from "./StoreAddonGroupSelector";
+import { StoreFlavorSelector } from "./StoreFlavorSelector";
+import { halfName, halfPrice, type HalfOptions } from "@/lib/halfAndHalf";
 
 function ImagePlaceholderIcon() {
   return (
@@ -28,11 +30,13 @@ function ImagePlaceholderIcon() {
 export function ProductDetailClient({
   slug,
   product,
+  half = null,
   canAddToBag,
   unavailableReason,
 }: {
   slug: string;
   product: PublicProductDetail;
+  half?: HalfOptions | null;
   canAddToBag: boolean;
   unavailableReason: string | null;
 }) {
@@ -42,6 +46,7 @@ export function ProductDetailClient({
 
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [quantity, setQuantity] = useState(1);
+  const [flavorIds, setFlavorIds] = useState<string[]>([]);
   const [observation, setObservation] = useState("");
   const [activeImage, setActiveImage] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -84,7 +89,9 @@ export function ProductDetailClient({
   const quantityValidation = validateBagItemQuantity(quantity);
   const canSubmit = canAddToBag && product.is_available && groupsValidation.ok && quantityValidation.ok;
 
-  const subtotal = calculateItemSubtotal(product.price, selectedAddons, quantity);
+  const flavors = half ? half.flavors.filter((f) => flavorIds.includes(f.id)) : [];
+  const unitPrice = half ? halfPrice(half.priceRule, product.price, flavors.map((f) => f.price)) : product.price;
+  const subtotal = calculateItemSubtotal(unitPrice, selectedAddons, quantity);
   const cover = product.images[activeImage] ?? product.images[0];
 
   function handleAddToBag() {
@@ -108,8 +115,9 @@ export function ProductDetailClient({
 
     const item = createBagItem({
       productId: product.id,
-      name: product.name,
-      basePrice: product.price,
+      name: halfName(product.name, flavors.map((f) => f.name)),
+      basePrice: unitPrice,
+      flavorIds: flavors.map((f) => f.id),
       imageUrl: product.images[0]?.url ?? null,
       quantity,
       observation,
@@ -202,6 +210,10 @@ export function ProductDetailClient({
           <div className="rounded-xl border border-border bg-surface-subdued px-3.5 py-2.5 text-xs font-medium text-text-muted">
             {unavailableReason}
           </div>
+        )}
+
+        {half && (
+          <StoreFlavorSelector half={half} productName={product.name} price={unitPrice} hasAddons={product.addonGroups.length > 0} selectedIds={flavorIds} onChange={setFlavorIds} />
         )}
 
         {product.addonGroups.length > 0 && (

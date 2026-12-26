@@ -41,6 +41,8 @@ export type BagItem = {
   quantity: number;
   observation: string;
   selectedAddons: BagSelectedAddon[];
+  /** Meio a meio: os sabores além de `productId`. `basePrice` já é o preço pela regra, só para mostrar. */
+  flavorIds?: string[];
   subtotal: number;
 };
 
@@ -106,9 +108,10 @@ export function calculateItemSubtotal(basePrice: number, selectedAddons: { price
  * coexistirem como linhas separadas); a mesma combinação exata gera a
  * mesma chave (para permitir somar quantidade em vez de duplicar linha).
  */
-export function buildBagItemKey(productId: string, selectedAddonIds: string[], observation: string): string {
+export function buildBagItemKey(productId: string, selectedAddonIds: string[], observation: string, flavorIds: string[] = []): string {
   const sortedAddonIds = [...selectedAddonIds].sort();
-  return `${productId}::${sortedAddonIds.join(",")}::${observation.trim()}`;
+  const product = [productId, ...[...flavorIds].sort()].join("+");
+  return `${product}::${sortedAddonIds.join(",")}::${observation.trim()}`;
 }
 
 export function createBagItem(params: {
@@ -119,14 +122,16 @@ export function createBagItem(params: {
   quantity: number;
   observation: string;
   selectedAddons: BagSelectedAddon[];
+  flavorIds?: string[];
 }): BagItem {
-  const { productId, name, basePrice, imageUrl, quantity, observation, selectedAddons } = params;
+  const { productId, name, basePrice, imageUrl, quantity, observation, selectedAddons, flavorIds } = params;
   const trimmedObservation = observation.trim();
   return {
     key: buildBagItemKey(
       productId,
       selectedAddons.map((a) => a.addonId),
-      trimmedObservation
+      trimmedObservation,
+      flavorIds
     ),
     productId,
     name,
@@ -135,6 +140,7 @@ export function createBagItem(params: {
     quantity,
     observation: trimmedObservation,
     selectedAddons,
+    ...(flavorIds?.length ? { flavorIds } : {}),
     subtotal: calculateItemSubtotal(basePrice, selectedAddons, quantity),
   };
 }
@@ -156,7 +162,7 @@ export function findBagProblems(items: BagItem[], availability: BagAvailability)
   const products = new Set(availability.productIds);
   const addons = new Set(availability.addonIds);
   return items.flatMap((item) => {
-    const productGone = !products.has(item.productId);
+    const productGone = !products.has(item.productId) || (item.flavorIds ?? []).some((id) => !products.has(id));
     const goneAddons = item.selectedAddons.filter((a) => !addons.has(a.addonId));
     if (!productGone && goneAddons.length === 0) return [];
     const needsNewChoice = goneAddons.some(({ groupId }) => {
