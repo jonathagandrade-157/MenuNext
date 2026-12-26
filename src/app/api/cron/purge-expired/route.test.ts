@@ -41,9 +41,20 @@ describe("GET /api/cron/purge-expired", () => {
     h.rpc.mockResolvedValue({ data: { ...counts, telefone: "11988887777" }, error: null });
     const response = await call(`Bearer ${SECRET}`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, ...counts });
-    expect(h.rpc).toHaveBeenCalledWith("purge_expired_data");
-    expect(log.mock.calls).toEqual([[`[limpeza] ${JSON.stringify(counts)}`]]);
+    expect(await response.json()).toEqual({ ok: true, ...counts, more: false });
+    expect(h.rpc.mock.calls).toEqual([["purge_expired_data", { p_limit: 5000 }]]);
+    expect(log.mock.calls).toEqual([[`[limpeza] ${JSON.stringify({ ...counts, more: false })}`]]);
+  });
+
+  it("lote cheio chama de novo e soma; para no teto de rodadas e avisa que sobrou", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const full = { cart_phones: 0, cart_reminders: 0, funnel_events: 5000, rate_limits: 0 };
+    h.rpc.mockResolvedValueOnce({ data: full, error: null }).mockResolvedValueOnce({ data: { ...full, funnel_events: 7, cart_phones: 1 }, error: null });
+    expect(await (await call(`Bearer ${SECRET}`)).json()).toEqual({ ok: true, cart_phones: 1, cart_reminders: 0, funnel_events: 5007, rate_limits: 0, more: false });
+    expect(h.rpc).toHaveBeenCalledTimes(2);
+    h.rpc.mockClear().mockResolvedValue({ data: full, error: null });
+    expect(await (await call(`Bearer ${SECRET}`)).json()).toMatchObject({ funnel_events: 100000, more: true });
+    expect(h.rpc).toHaveBeenCalledTimes(20);
   });
 
   it("erro do banco: 500, sem repassar a mensagem", async () => {

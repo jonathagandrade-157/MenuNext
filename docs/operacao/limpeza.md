@@ -3,6 +3,9 @@
 `GET /api/cron/purge-expired` com `Authorization: Bearer <CRON_SECRET>`. Vale para todas as lojas e responde só
 quantidades. Rodar de novo não muda nada.
 
+Cada ida ao banco apaga até 5.000 linhas de cada tipo, e a rota repete até esvaziar (no máximo 20 vezes; `more: true`
+diz que sobrou para a próxima). Duas execuções ao mesmo tempo não se atrapalham.
+
 | O que | Prazo | Ação |
 | --- | --- | --- |
 | Telefone do lembrete de carrinho | 24 h | apagado do registro |

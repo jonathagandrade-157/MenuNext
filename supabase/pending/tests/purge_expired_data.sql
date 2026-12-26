@@ -47,6 +47,18 @@ begin
   res := public.purge_expired_data();
   total := total + 1; if res <> '{"cart_phones": 0, "cart_reminders": 0, "funnel_events": 0, "rate_limits": 0}'::jsonb then fails := fails || ('segunda vez: ' || res::text); end if;
 
+  -- lote limitado: cada chamada apaga no máximo N de cada tipo, e a seguinte continua
+  insert into public.cart_reminders (restaurant_id, phone, phone_hash, created_at)
+    select r_a, '11988880005', 'lote-' || i, now() - interval '30 hours' from generate_series(1, 3) i;
+  insert into public.funnel_events (restaurant_id, session_id, step, day)
+    select r_a, gen_random_uuid(), 'visit', hoje - 120 from generate_series(1, 3);
+  res := public.purge_expired_data(2);
+  total := total + 1; if res <> '{"cart_phones": 2, "cart_reminders": 0, "funnel_events": 2, "rate_limits": 0}'::jsonb then fails := fails || ('lote 1: ' || res::text); end if;
+  res := public.purge_expired_data(2);
+  total := total + 1; if res <> '{"cart_phones": 1, "cart_reminders": 0, "funnel_events": 1, "rate_limits": 0}'::jsonb then fails := fails || ('lote 2: ' || res::text); end if;
+  total := total + 1; if pg_temp.recusa('select public.purge_expired_data(0)') <> '22023' or pg_temp.recusa('select public.purge_expired_data(null)') <> '22023'
+    or pg_temp.recusa('select public.purge_expired_data(10001)') <> '22023' then fails := fails || 'limite inválido'::text; end if;
+
   set local role anon;
   total := total + 1; if pg_temp.recusa('select public.purge_expired_data()') <> '42501' then fails := fails || 'anônimo executa'::text; end if;
   set local role authenticated;

@@ -7,4 +7,4 @@
 set local check_function_bodies = off;
 set local search_path = '';
 
-drop function if exists public.purge_expired_data();
+drop function if exists public.purge_expired_data(integer);
