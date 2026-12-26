@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isValidDocument, normalizeDocument } from "@/lib/document";
@@ -96,7 +97,8 @@ export async function signUpAction(
 
   if (inviteToken) {
     // Avisa antes de criar a conta. Quem garante é o banco: o gatilho só dispensa o documento com convite válido.
-    const { data: rows } = await supabase.rpc("get_restaurant_invite_by_token", { p_token: inviteToken });
+    const { data: rows, error: lookupError } = await supabase.rpc("get_restaurant_invite_by_token", { p_token: inviteToken });
+    if (lookupError) return { status: "error", message: "Não foi possível conferir o convite. Tente novamente em instantes." };
     const invite = (Array.isArray(rows) ? rows[0] : rows) as { email: string; status: string } | undefined;
     if (invite?.status !== "pending") {
       return { status: "error", message: "Este convite não vale mais. Peça um novo link ao dono da loja." };
@@ -131,7 +133,10 @@ export async function signUpAction(
       data: {
         name,
         phone,
-        ...(inviteToken ? { invite_token: inviteToken, ...(document && { document }) } : { document, store_name: storeName }),
+        // vai só o hash: os metadados ficam gravados na conta, e o código do convite não precisa ficar lá
+        ...(inviteToken
+          ? { invite_hash: createHash("sha256").update(inviteToken).digest("hex"), ...(document && { document }) }
+          : { document, store_name: storeName }),
         terms_accepted_at: new Date().toISOString(),
         terms_version: LEGAL_LAST_UPDATED,
       },

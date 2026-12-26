@@ -46,6 +46,9 @@ exception when others then
   return sqlerrm;
 end $f$;
 
+create function pg_temp.hash(t uuid) returns text language sql as
+  $f$ select encode(sha256(convert_to(t::text, 'UTF8')), 'hex') $f$;
+
 do $$
 declare
   u_owner uuid := gen_random_uuid(); u_other uuid := gen_random_uuid(); u_staff uuid := gen_random_uuid(); u_tmp uuid;
@@ -79,19 +82,20 @@ begin
   select count(*) into n_stores from public.restaurants;
 
   -- ---------- cadastro pelo convite ----------
-  total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'intruso@ti.test', jsonb_build_object('invite_token', tok)) <> 'document_required' then fails := fails || 'convite de outro e-mail dispensou o documento'::text; end if;
-  total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'equipe@ti.test', '{"invite_token":"abc"}') <> 'document_required' then fails := fails || 'código inventado dispensou o documento'::text; end if;
+  total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'intruso@ti.test', jsonb_build_object('invite_hash', pg_temp.hash(tok))) <> 'document_required' then fails := fails || 'convite de outro e-mail dispensou o documento'::text; end if;
+  total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'equipe@ti.test', '{"invite_hash":"abc"}') <> 'document_required' then fails := fails || 'código inventado dispensou o documento'::text; end if;
+  total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'equipe@ti.test', jsonb_build_object('invite_hash', pg_temp.hash(gen_random_uuid()), 'sou_convidado', true, 'invite_token', tok)) <> 'document_required' then fails := fails || 'hash de outro código ou campo solto dispensou o documento'::text; end if;
   total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'equipe@ti.test', '{}') <> 'document_required' then fails := fails || 'sem documento e sem convite'::text; end if;
   foreach v in array array['revoked', 'accepted', 'expired'] loop
     update public.restaurant_invites set status = v where id = inv;
-    total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'equipe@ti.test', jsonb_build_object('invite_token', tok)) <> 'document_required' then fails := fails || format('convite %s dispensou o documento', v); end if;
+    total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'equipe@ti.test', jsonb_build_object('invite_hash', pg_temp.hash(tok))) <> 'document_required' then fails := fails || format('convite %s dispensou o documento', v); end if;
   end loop;
   update public.restaurant_invites set status = 'pending', expires_at = now() - interval '1 minute' where id = inv;
-  total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'equipe@ti.test', jsonb_build_object('invite_token', tok)) <> 'document_required' then fails := fails || 'convite vencido dispensou o documento'::text; end if;
+  total := total + 1; if pg_temp.cadastrar(gen_random_uuid(), 'equipe@ti.test', jsonb_build_object('invite_hash', pg_temp.hash(tok))) <> 'document_required' then fails := fails || 'convite vencido dispensou o documento'::text; end if;
   total := total + 1; if pg_temp.como(u_owner, format('select public.accept_restaurant_invite(%L)::text', tok)) <> 'ERRO invite_expired' then fails := fails || 'aceite de convite vencido'::text; end if;
   update public.restaurant_invites set expires_at = now() + interval '1 day' where id = inv;
 
-  total := total + 1; if pg_temp.cadastrar(u_staff, 'Equipe@TI.test', jsonb_build_object('invite_token', tok)) <> 'ok' then fails := fails || 'convidado não conseguiu se cadastrar'::text; end if;
+  total := total + 1; if pg_temp.cadastrar(u_staff, 'Equipe@TI.test', jsonb_build_object('invite_hash', pg_temp.hash(tok))) <> 'ok' then fails := fails || 'convidado não conseguiu se cadastrar'::text; end if;
   select * into got from public.profiles where user_id = u_staff;
   total := total + 1; if got.user_id is null or got.document is not null or got.trial_ends_at is not null or got.trial_status is not null then fails := fails || 'convidado ganhou documento ou teste grátis'::text; end if;
   total := total + 1; if (select count(*) from public.restaurants) <> n_stores or exists (select 1 from public.restaurant_members where user_id = u_staff) then fails := fails || 'cadastro criou loja ou vínculo'::text; end if;
@@ -184,6 +188,30 @@ begin
   total := total + 1; if pg_temp.pelo_servidor(u_staff, '98765432100') <> 'document_in_use' then fails := fails || 'documento de outra conta aceito'::text; end if;
   total := total + 1; if pg_temp.pelo_servidor(u_owner, '31415926590') <> 'document_already_set' then fails := fails || 'trocou o documento de quem já tem'::text; end if;
 
+  -- o documento só é gravado quando está vazio; a API não altera a coluna
+  total := total + 1; if has_column_privilege('authenticated', 'public.profiles', 'document', 'update') then fails := fails || 'API pode trocar o documento'::text; end if;
+  -- conta antiga: dona de loja e sem documento. Não ganha teste por este caminho.
+  u_tmp := gen_random_uuid();
+  perform pg_temp.cadastrar(u_tmp, 'antiga@ti.test', '{"document":"24681357170"}');
+  update public.profiles set document = null, trial_started_at = null, trial_ends_at = null, trial_status = null where user_id = u_tmp;
+  insert into public.restaurants (name, slug) values ('Antiga', 'ti-loja-antiga') returning id into r_b;
+  insert into public.restaurant_members (restaurant_id, user_id, role) values (r_b, u_tmp, 'OWNER');
+  total := total + 1; if pg_temp.pelo_servidor(u_tmp, '86419753228') <> 'document_already_set' or exists (select 1 from public.profiles where user_id = u_tmp and (document is not null or trial_ends_at is not null)) then fails := fails || 'dono antigo ganhou teste novo'::text; end if;
+
+  -- convite revogado entre o cadastro e o aceite: a conta existe, mas não entra na loja
+  insert into public.restaurant_invites (restaurant_id, email, invited_by) values (r_a, 'revogado@ti.test', u_owner) returning id, token into inv, tok;
+  u_tmp := gen_random_uuid();
+  perform pg_temp.cadastrar(u_tmp, 'revogado@ti.test', jsonb_build_object('invite_hash', pg_temp.hash(tok)));
+  perform pg_temp.como(u_owner, format('select public.revoke_restaurant_invite(%L)::text', inv));
+  total := total + 1; if pg_temp.como(u_tmp, format('select public.accept_restaurant_invite(%L)::text', tok)) <> 'ERRO invite_revoked' or exists (select 1 from public.restaurant_members where user_id = u_tmp) then fails := fails || 'entrou com convite revogado'::text; end if;
+
+  -- app antigo com banco novo: o convidado manda documento e não manda convite; tudo como antes
+  insert into public.restaurant_invites (restaurant_id, email, invited_by) values (r_a, 'appantigo@ti.test', u_owner) returning token into tok;
+  u_tmp := gen_random_uuid();
+  perform pg_temp.cadastrar(u_tmp, 'appantigo@ti.test', '{"document":"86419753228","store_name":"X"}');
+  perform pg_temp.como(u_tmp, format('select public.accept_restaurant_invite(%L)::text', tok));
+  total := total + 1; if not exists (select 1 from public.profiles p join public.restaurant_members m on m.user_id = p.user_id where p.user_id = u_tmp and m.role = 'STAFF' and p.document = '86419753228' and p.trial_status = 'active') then fails := fails || 'app antigo: convidado mudou de comportamento'::text; end if;
+
   -- quem entrou por convite e abre a própria loja SEM informar documento não ganha teste grátis
   perform pg_temp.como(u_staff, $q$select (public.create_restaurant('Própria', 'ti-loja-propria')).id::text$q$);
   total := total + 1; if pg_temp.como(u_staff, 'select public.get_my_access_state()') is distinct from 'trial_expired' then fails := fails || 'loja sem documento ganhou teste'::text; end if;
@@ -192,7 +220,7 @@ begin
   -- outra pessoa convidada: informa o documento antes de criar a loja e ganha o teste
   insert into public.restaurant_invites (restaurant_id, email, invited_by) values (r_a, 'depois@ti.test', u_owner) returning token into tok;
   u_tmp := gen_random_uuid();
-  perform pg_temp.cadastrar(u_tmp, 'depois@ti.test', jsonb_build_object('invite_token', tok));
+  perform pg_temp.cadastrar(u_tmp, 'depois@ti.test', jsonb_build_object('invite_hash', pg_temp.hash(tok)));
   total := total + 1; if pg_temp.pelo_servidor(u_tmp, '314.159.265-90') <> 'ok' then fails := fails || 'não gravou o documento'::text; end if;
   perform pg_temp.como(u_tmp, $q$select (public.create_restaurant('Depois', 'ti-loja-depois')).id::text$q$);
   total := total + 1; if pg_temp.como(u_tmp, 'select public.get_my_access_state()') is not null then fails := fails || 'loja com documento nasceu bloqueada'::text; end if;

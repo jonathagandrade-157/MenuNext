@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const state = vi.hoisted(() => ({
   invite: null as null | { email: string; status: string },
   signUpError: null as null | { message: string },
+  lookupError: null as null | { message: string },
   signUps: [] as { email: string; data: Record<string, unknown> }[],
 }));
 
@@ -21,7 +23,10 @@ vi.mock("@/lib/humanCheck", () => ({ humanCheckError: async () => null }));
 vi.mock("@/lib/publicRpc", () => ({ callPublicRpc: async () => ({ data: true, error: null }) }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    rpc: async (name: string) => ({ data: name === "get_restaurant_invite_by_token" && state.invite ? [state.invite] : [], error: null }),
+    rpc: async (name: string) => ({
+      data: name === "get_restaurant_invite_by_token" && state.invite && !state.lookupError ? [state.invite] : null,
+      error: state.lookupError,
+    }),
     auth: {
       signUp: async (input: { email: string; options: { data: Record<string, unknown> } }) => {
         state.signUps.push({ email: input.email, data: input.options.data });
@@ -47,13 +52,16 @@ beforeEach(() => {
   state.invite = { email: "equipe@loja.test", status: "pending" };
   state.signUpError = null;
   state.signUps = [];
+  state.lookupError = null;
 });
 
 describe("cadastro por convite (JON-31)", () => {
-  it("não pede nome de loja nem CPF/CNPJ, manda o convite e volta para ele", async () => {
+  it("não pede nome de loja nem CPF/CNPJ, manda só o hash do convite e volta para ele", async () => {
     await expect(signUp(invited)).rejects.toThrow(`REDIRECT /convite/${TOKEN}`);
     expect(state.signUps).toHaveLength(1);
-    expect(state.signUps[0].data.invite_token).toBe(TOKEN);
+    // o código em claro nunca vai para os metadados da conta
+    expect(state.signUps[0].data.invite_hash).toBe(createHash("sha256").update(TOKEN).digest("hex"));
+    expect(JSON.stringify(state.signUps[0].data)).not.toContain(TOKEN);
     expect(state.signUps[0].data).not.toHaveProperty("document");
     expect(state.signUps[0].data).not.toHaveProperty("store_name");
   });
@@ -69,6 +77,14 @@ describe("cadastro por convite (JON-31)", () => {
     state.invite = status === "inexistente" ? null : { email: "equipe@loja.test", status };
     const result = await signUp(invited);
     expect(result.message).toMatch(/não vale mais/);
+    expect(state.signUps).toHaveLength(0);
+  });
+
+  it("falha na consulta do convite: pede para tentar de novo, sem dizer que o convite não vale", async () => {
+    state.lookupError = { message: "fetch failed" };
+    const result = await signUp(invited);
+    expect(result.message).toMatch(/Tente novamente/);
+    expect(result.message).not.toMatch(/não vale mais/);
     expect(state.signUps).toHaveLength(0);
   });
 

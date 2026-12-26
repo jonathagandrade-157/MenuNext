@@ -7,6 +7,7 @@
 set local check_function_bodies = off;
 set local search_path = '';
 
+drop function if exists public.set_document_for_user(uuid,text);
 CREATE OR REPLACE FUNCTION public.accept_restaurant_invite(p_token uuid)
  RETURNS public.restaurant_members
  LANGUAGE plpgsql

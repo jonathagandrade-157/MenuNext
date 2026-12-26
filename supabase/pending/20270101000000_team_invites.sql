@@ -17,12 +17,14 @@ set search_path to 'public'
 as $function$
 declare
   v_document text := nullif(regexp_replace(coalesce(new.raw_user_meta_data ->> 'document', ''), '\D', '', 'g'), '');
-  v_invite_token text := lower(new.raw_user_meta_data ->> 'invite_token');
+  v_invite_hash text := new.raw_user_meta_data ->> 'invite_hash';
 begin
-  -- o convite vem do banco: o que o cliente manda só diz qual procurar
-  if v_invite_token is not null and exists (
+  -- Quem decide é a linha do convite no banco (pendente, no prazo, mesmo e-mail): o que o cliente manda só prova
+  -- que conhece o código. Vai o SHA-256, porque os metadados do cadastro ficam gravados na conta.
+  if v_invite_hash is not null and exists (
     select 1 from public.restaurant_invites i
-     where i.token::text = v_invite_token and i.status = 'pending' and i.expires_at >= now() and i.email = lower(new.email)
+     where encode(sha256(convert_to(i.token::text, 'UTF8')), 'hex') = v_invite_hash
+       and i.status = 'pending' and i.expires_at >= now() and i.email = lower(new.email)
   ) then
     insert into public.profiles (user_id, name, phone)
     values (new.id, coalesce(new.raw_user_meta_data ->> 'name', ''), new.raw_user_meta_data ->> 'phone')
