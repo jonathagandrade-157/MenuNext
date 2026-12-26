@@ -94,6 +94,26 @@ const counterSale = (x, key, method = "cash") =>
   `select order_number from public.create_counter_order('lanchonete-teste', '', '', '${method}', ` +
   `'[{"product_id":"${x.burger}","quantity":1},{"product_id":"${x.refri}","quantity":1}]'::jsonb, '${key}');`;
 
+/** JON-31: conta sintética nova e um convite pendente por token, cada um para uma loja diferente. */
+function newInvitee(url, user, invitedBy, tokens) {
+  dropInvitee(url, user);
+  const email = `convidado-${user.slice(-2)}@homologacao.invalid`;
+  // documento sintético válido, só para passar pelo cadastro; o último par de dígitos muda por conta
+  const documents = { 31: "86419753228", 32: "75318642900", 33: "24681357170" };
+  query(url, `insert into auth.users (id, email, raw_user_meta_data) values ('${user}', '${email}',
+    jsonb_build_object('name','Convidado Sintético','phone','11999990031','document','${documents[user.slice(-2)]}'))`);
+  const stores = query(url, `select string_agg(id::text, ',' order by slug) from public.restaurants where id <> '00000000-0000-0000-0000-000000000000'`).split(",");
+  tokens.forEach((token, i) =>
+    query(url, `insert into public.restaurant_invites (restaurant_id, email, token, invited_by) values ('${stores[i]}', '${email}', '${token}', '${invitedBy}')`),
+  );
+}
+
+function dropInvitee(url, user) {
+  query(url, `delete from public.restaurant_invites where email = 'convidado-${user.slice(-2)}@homologacao.invalid';
+    delete from public.restaurants where slug = 'loja-do-convidado-31';
+    delete from auth.users where id = '${user}'`);
+}
+
 // ---------------- cenários ----------------
 export const scenarios = {
   /** F06: duas aberturas ao mesmo tempo -> uma sessão só; a segunda recebe cash_already_open. */
@@ -302,6 +322,98 @@ export const scenarios = {
       a.close();
       b.close();
       query(url, `update public.orders set status = 'cancelled' where idempotency_key like 'conc-%'; delete from public.loyalty_settings where restaurant_id = '${x.lanche}';`);
+    }
+  },
+  /** JON-31: a mesma pessoa aceita dois convites (lojas diferentes) ao mesmo tempo -> fica em UMA loja só. */
+  async "Convite: dois aceites da mesma pessoa"(url) {
+    const x = ids(url);
+    const user = "d1b7c6a0-31a1-4f7b-9a31-000000000031";
+    const tokens = ["d1b7c6a0-31a1-4f7b-9a31-0000000000a1", "d1b7c6a0-31a1-4f7b-9a31-0000000000a2"];
+    const a = new Session(url, "A");
+    const b = new Session(url, "B");
+    try {
+      newInvitee(url, user, x.ownerA, tokens);
+      await a.as(user);
+      await b.as(user);
+      const pidB = await b.pid();
+      await a.must(`begin; select public.accept_restaurant_invite('${tokens[0]}');`);
+      const pending = b.send(`begin; select public.accept_restaurant_invite('${tokens[1]}');`);
+      const blocked = await waitBlocked(url, pidB);
+      await a.must("commit;");
+      const rb = await pending;
+      await b.send("commit;");
+      const stores = query(url, `select count(*) from public.restaurant_members where user_id = '${user}'`);
+      return [
+        [blocked, "o segundo aceite ESPEROU o primeiro (lock)"],
+        [/already_has_restaurant/.test(rb.err), `o segundo foi recusado (${brief(rb) || "aceito"})`],
+        [stores === "1", `a pessoa ficou em uma loja só (${stores})`],
+      ];
+    } finally {
+      a.close();
+      b.close();
+      dropInvitee(url, user);
+    }
+  },
+
+  /** JON-31: aceitar um convite enquanto cria a própria loja em outra aba -> um vínculo só. */
+  async "Convite: aceite junto com a criação de loja"(url) {
+    const x = ids(url);
+    const user = "d1b7c6a0-31a1-4f7b-9a31-000000000032";
+    const tokens = ["d1b7c6a0-31a1-4f7b-9a31-0000000000a3"];
+    const a = new Session(url, "A");
+    const b = new Session(url, "B");
+    try {
+      newInvitee(url, user, x.ownerA, tokens);
+      await a.as(user);
+      await b.as(user);
+      const pidB = await b.pid();
+      await a.must("begin; select public.create_restaurant('Loja do convidado', 'loja-do-convidado-31');");
+      const pending = b.send(`begin; select public.accept_restaurant_invite('${tokens[0]}');`);
+      const blocked = await waitBlocked(url, pidB);
+      await a.must("commit;");
+      const rb = await pending;
+      await b.send("commit;");
+      const stores = query(url, `select count(*) from public.restaurant_members where user_id = '${user}'`);
+      return [
+        [blocked, "o aceite ESPEROU a criação da loja (lock)"],
+        [/already_has_restaurant/.test(rb.err), `o aceite foi recusado (${brief(rb) || "aceito"})`],
+        [stores === "1", `a pessoa ficou em uma loja só (${stores})`],
+      ];
+    } finally {
+      a.close();
+      b.close();
+      dropInvitee(url, user);
+    }
+  },
+
+  /** JON-31: o mesmo link aberto em dois lugares -> um aceite, o outro recebe "já usado". */
+  async "Convite: mesmo link duas vezes"(url) {
+    const x = ids(url);
+    const user = "d1b7c6a0-31a1-4f7b-9a31-000000000033";
+    const tokens = ["d1b7c6a0-31a1-4f7b-9a31-0000000000a4"];
+    const a = new Session(url, "A");
+    const b = new Session(url, "B");
+    try {
+      newInvitee(url, user, x.ownerA, tokens);
+      await a.as(user);
+      await b.as(user);
+      const pidB = await b.pid();
+      await a.must(`begin; select public.accept_restaurant_invite('${tokens[0]}');`);
+      const pending = b.send(`begin; select public.accept_restaurant_invite('${tokens[0]}');`);
+      const blocked = await waitBlocked(url, pidB);
+      await a.must("commit;");
+      const rb = await pending;
+      await b.send("rollback;");
+      const stores = query(url, `select count(*) from public.restaurant_members where user_id = '${user}'`);
+      return [
+        [blocked, "o segundo ESPEROU o primeiro (lock)"],
+        [/invite_already_used/.test(rb.err), `o segundo recebeu "já usado" (${brief(rb) || "aceito"})`],
+        [stores === "1", `um vínculo só (${stores})`],
+      ];
+    } finally {
+      a.close();
+      b.close();
+      dropInvitee(url, user);
     }
   },
 };
