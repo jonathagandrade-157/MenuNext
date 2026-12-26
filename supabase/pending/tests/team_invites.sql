@@ -17,6 +17,7 @@ begin
     v := 'ERRO ' || sqlerrm;
   end;
   execute 'reset role';
+  perform set_config('request.jwt.claims', '', true); -- o que o teste faz direto é "do servidor"
   return v;
 end $f$;
 -- quantas linhas a pessoa enxerga; recusa conta como zero

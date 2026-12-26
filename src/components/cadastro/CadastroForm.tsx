@@ -8,6 +8,7 @@ import { signInAction, signUpAction } from "@/lib/actions/auth";
 import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { initialAuthState } from "@/lib/form-state";
 import { maskDocument } from "@/lib/document";
+import { inviteTokenFromPath } from "@/lib/safeRedirect";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password";
 
 export function SubmitButton({ label }: { label: string }) {
@@ -31,6 +32,10 @@ export function CadastroForm({
   const [signUpState, signUpFormAction] = useActionState(signUpAction, initialAuthState);
   const [signInState, signInFormAction] = useActionState(signInAction, initialAuthState);
   const [docInput, setDocInput] = useState("");
+  const invite = inviteTokenFromPath(next) !== null;
+  // depois de pedido uma vez, o campo fica: um erro seguinte não pode escondê-lo
+  const [askDocument, setAskDocument] = useState(false);
+  if (signUpState.askDocument && !askDocument) setAskDocument(true);
 
   // Preserva next/email ao alternar entre "Criar conta" e "Entrar" — sem
   // isso, quem veio de um link de convite (JON-27) perderia o destino de
@@ -49,7 +54,7 @@ export function CadastroForm({
       <div className="space-y-6">
         <div>
           <h1 className="text-headline-lg font-extrabold text-graphite">Entrar no MenuNext</h1>
-          <p className="mt-1 text-body-md text-text-muted">Acesse o painel do seu restaurante.</p>
+          <p className="mt-1 text-body-md text-text-muted">{invite ? "Entre para aceitar o convite." : "Acesse o painel do seu restaurante."}</p>
         </div>
 
         <form action={signInFormAction} className="space-y-4">
@@ -76,9 +81,9 @@ export function CadastroForm({
         </form>
 
         <p className="text-center text-body-md text-text-muted">
-          Ainda não tem uma loja?{" "}
+          {invite ? "Ainda não tem conta?" : "Ainda não tem uma loja?"}{" "}
           <Link href={authLink("/cadastro")} className="font-semibold text-primary hover:underline">
-            Criar minha loja grátis
+            {invite ? "Criar conta" : "Criar minha loja grátis"}
           </Link>
         </p>
       </div>
@@ -88,15 +93,15 @@ export function CadastroForm({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-headline-lg font-extrabold text-graphite">Crie sua loja no MenuNext</h1>
+        <h1 className="text-headline-lg font-extrabold text-graphite">{invite ? "Entre para a equipe" : "Crie sua loja no MenuNext"}</h1>
         <p className="mt-1 text-body-md text-text-muted">
-          Comece agora e coloque seu restaurante para vender online.
+          {invite ? "Crie sua conta com o e-mail que recebeu o convite." : "Comece agora e coloque seu restaurante para vender online."}
         </p>
       </div>
 
       <form action={signUpFormAction} className="space-y-4">
         {next && <input type="hidden" name="next" value={next} />}
-        <Field label="Nome da loja" name="storeName" type="text" autoComplete="organization" required />
+        {!invite && <Field label="Nome da loja" name="storeName" type="text" autoComplete="organization" required />}
         <Field label="Nome completo" name="name" type="text" autoComplete="name" required />
         <Field
           label="E-mail"
@@ -108,22 +113,24 @@ export function CadastroForm({
         />
         <Field label="Telefone" name="phone" type="tel" autoComplete="tel" required />
 
-        <label className="block">
-          <span className="mb-1.5 block text-label-lg text-graphite">CPF ou CNPJ</span>
-          <input
-            name="document"
-            type="text"
-            inputMode="numeric"
-            required
-            value={docInput}
-            onChange={(e) => setDocInput(maskDocument(e.target.value))}
-            placeholder="000.000.000-00"
-            className="h-11 w-full rounded-xl border border-border bg-surface-card px-3 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
-          />
-          <p className="mt-1.5 text-body-sm text-text-muted">
-            Cada CPF ou CNPJ tem direito a um único período de teste grátis no MenuNext.
-          </p>
-        </label>
+        {(!invite || askDocument) && (
+          <label className="block">
+            <span className="mb-1.5 block text-label-lg text-graphite">CPF ou CNPJ</span>
+            <input
+              name="document"
+              type="text"
+              inputMode="numeric"
+              required
+              value={docInput}
+              onChange={(e) => setDocInput(maskDocument(e.target.value))}
+              placeholder="000.000.000-00"
+              className="h-11 w-full rounded-xl border border-border bg-surface-card px-3 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15"
+            />
+            <p className="mt-1.5 text-body-sm text-text-muted">
+              Cada CPF ou CNPJ tem direito a um único período de teste grátis no MenuNext.
+            </p>
+          </label>
+        )}
 
         <Field label="Senha" name="password" type="password" autoComplete="new-password" required minLength={PASSWORD_MIN_LENGTH} />
         <p className="-mt-2 text-body-sm text-text-muted">Mínimo de {PASSWORD_MIN_LENGTH} caracteres, com letras e números.</p>
@@ -154,11 +161,13 @@ export function CadastroForm({
         {signUpState.status === "error" && <ErrorMessage message={signUpState.message} />}
 
         <TurnstileWidget action="cadastro" resetKey={signUpState} />
-        <SubmitButton label="Começar 30 dias grátis" />
+        <SubmitButton label={invite ? "Criar conta e entrar" : "Começar 30 dias grátis"} />
 
-        <p className="text-center text-body-sm text-text-muted">
-          30 dias grátis &bull; Sem cartão de crédito &bull; 0% de comissão por pedido
-        </p>
+        {!invite && (
+          <p className="text-center text-body-sm text-text-muted">
+            30 dias grátis &bull; Sem cartão de crédito &bull; 0% de comissão por pedido
+          </p>
+        )}
       </form>
 
       <p className="text-center text-body-md text-text-muted">

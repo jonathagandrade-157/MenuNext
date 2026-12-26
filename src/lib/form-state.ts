@@ -8,6 +8,8 @@ export const initialStepState: StepActionState = { status: "idle" };
 export type AuthActionState = {
   status: "idle" | "error";
   message?: string;
+  /** Cadastro por convite num banco que ainda exige CPF/CNPJ: a tela passa a mostrar o campo. */
+  askDocument?: boolean;
 };
 export const initialAuthState: AuthActionState = { status: "idle" };
 
