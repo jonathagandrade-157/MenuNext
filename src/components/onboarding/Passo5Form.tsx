@@ -70,6 +70,7 @@ export function Passo5Form({ businessHours }: { businessHours: BusinessHour[] })
                 <input
                   type="time"
                   name={`opens_at_${value}`}
+                  aria-label={`${label}: abre às`}
                   value={times[value].opens}
                   onChange={(e) => setTimes((prev) => ({ ...prev, [value]: { ...prev[value], opens: e.target.value } }))}
                   className="h-10 rounded-xl border border-border px-2 text-body-md"
@@ -78,6 +79,7 @@ export function Passo5Form({ businessHours }: { businessHours: BusinessHour[] })
                 <input
                   type="time"
                   name={`closes_at_${value}`}
+                  aria-label={`${label}: fecha às`}
                   value={times[value].closes}
                   onChange={(e) => setTimes((prev) => ({ ...prev, [value]: { ...prev[value], closes: e.target.value } }))}
                   className="h-10 rounded-xl border border-border px-2 text-body-md"

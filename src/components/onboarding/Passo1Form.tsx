@@ -51,8 +51,9 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
     <form action={formAction} className="space-y-5">
       {(askDocument || asked) && (
         <div>
-          <FieldLabel>CPF ou CNPJ *</FieldLabel>
+          <FieldLabel htmlFor="document">CPF ou CNPJ *</FieldLabel>
           <input
+            id="document"
             name="document"
             type="text"
             inputMode="numeric"
@@ -69,8 +70,9 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
       )}
 
       <div>
-        <FieldLabel>Nome do restaurante *</FieldLabel>
+        <FieldLabel htmlFor="name">Nome do restaurante *</FieldLabel>
         <input
+          id="name"
           name="name"
           type="text"
           required
@@ -85,10 +87,11 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
       </div>
 
       <div>
-        <FieldLabel>Endereço da sua loja online *</FieldLabel>
+        <FieldLabel htmlFor="slug">Endereço da sua loja online *</FieldLabel>
         <div className="flex items-center rounded-lg border border-border bg-surface-card focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/15">
           <span className="pl-3 text-body-md text-text-muted">/loja/</span>
           <input
+            id="slug"
             name="slug"
             type="text"
             required

@@ -105,8 +105,13 @@ export function OnboardingShell({
   );
 }
 
-export function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <span className="mb-1.5 block text-label-lg text-graphite">{children}</span>;
+/** `htmlFor` é o `id` do campo: sem a ligação, o leitor de tela não anuncia o nome e tocar no texto não foca. */
+export function FieldLabel({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
+  return (
+    <label htmlFor={htmlFor} className="mb-1.5 block text-label-lg text-graphite">
+      {children}
+    </label>
+  );
 }
 
 export const inputClass =

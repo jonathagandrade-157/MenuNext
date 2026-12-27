@@ -15,12 +15,13 @@ export function Passo2Form({ restaurant }: { restaurant: Restaurant }) {
     <form action={formAction} className="space-y-5">
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <FieldLabel>CEP *</FieldLabel>
-          <input name="zip" defaultValue={restaurant.address_zip ?? ""} required className={inputClass} />
+          <FieldLabel htmlFor="zip">CEP *</FieldLabel>
+          <input id="zip" name="zip" defaultValue={restaurant.address_zip ?? ""} required className={inputClass} />
         </div>
         <div className="col-span-2 sm:col-span-1">
-          <FieldLabel>Estado *</FieldLabel>
+          <FieldLabel htmlFor="state">Estado *</FieldLabel>
           <input
+            id="state"
             name="state"
             defaultValue={restaurant.address_state ?? ""}
             required
@@ -32,29 +33,29 @@ export function Passo2Form({ restaurant }: { restaurant: Restaurant }) {
       </div>
 
       <div>
-        <FieldLabel>Endereço *</FieldLabel>
-        <input name="street" defaultValue={restaurant.address_street ?? ""} required className={inputClass} />
+        <FieldLabel htmlFor="street">Endereço *</FieldLabel>
+        <input id="street" name="street" defaultValue={restaurant.address_street ?? ""} required className={inputClass} />
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <FieldLabel>Número</FieldLabel>
-          <input name="number" defaultValue={restaurant.address_number ?? ""} className={inputClass} />
+          <FieldLabel htmlFor="number">Número</FieldLabel>
+          <input id="number" name="number" defaultValue={restaurant.address_number ?? ""} className={inputClass} />
         </div>
         <div>
-          <FieldLabel>Complemento</FieldLabel>
-          <input name="complement" defaultValue={restaurant.address_complement ?? ""} className={inputClass} />
+          <FieldLabel htmlFor="complement">Complemento</FieldLabel>
+          <input id="complement" name="complement" defaultValue={restaurant.address_complement ?? ""} className={inputClass} />
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <FieldLabel>Bairro</FieldLabel>
-          <input name="neighborhood" defaultValue={restaurant.address_neighborhood ?? ""} className={inputClass} />
+          <FieldLabel htmlFor="neighborhood">Bairro</FieldLabel>
+          <input id="neighborhood" name="neighborhood" defaultValue={restaurant.address_neighborhood ?? ""} className={inputClass} />
         </div>
         <div>
-          <FieldLabel>Cidade *</FieldLabel>
-          <input name="city" defaultValue={restaurant.address_city ?? ""} required className={inputClass} />
+          <FieldLabel htmlFor="city">Cidade *</FieldLabel>
+          <input id="city" name="city" defaultValue={restaurant.address_city ?? ""} required className={inputClass} />
         </div>
       </div>
 

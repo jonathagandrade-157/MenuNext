@@ -37,9 +37,10 @@ export function Passo7Form({ categories }: { categories: Category[] }) {
         .
       </p>
       <div>
-        <FieldLabel>Foto do produto (opcional)</FieldLabel>
+        <FieldLabel htmlFor="image">Foto do produto (opcional)</FieldLabel>
         <input
           type="file"
+          id="image"
           name="image"
           accept="image/jpeg,image/png,image/webp"
           onChange={handleImageChange}
@@ -55,13 +56,14 @@ export function Passo7Form({ categories }: { categories: Category[] }) {
       </div>
 
       <div>
-        <FieldLabel>Nome do produto *</FieldLabel>
-        <input name="name" type="text" required maxLength={120} placeholder="Ex.: X-Bacon Artesanal" className={inputClass} />
+        <FieldLabel htmlFor="name">Nome do produto *</FieldLabel>
+        <input id="name" name="name" type="text" required maxLength={120} placeholder="Ex.: X-Bacon Artesanal" className={inputClass} />
       </div>
 
       <div>
-        <FieldLabel>Descrição</FieldLabel>
+        <FieldLabel htmlFor="description">Descrição</FieldLabel>
         <textarea
+          id="description"
           name="description"
           rows={3}
           maxLength={500}
@@ -71,14 +73,14 @@ export function Passo7Form({ categories }: { categories: Category[] }) {
       </div>
 
       <div>
-        <FieldLabel>Preço (R$) *</FieldLabel>
-        <input name="price" type="text" inputMode="decimal" required placeholder="28,90" className={inputClass} />
+        <FieldLabel htmlFor="price">Preço (R$) *</FieldLabel>
+        <input id="price" name="price" type="text" inputMode="decimal" required placeholder="28,90" className={inputClass} />
       </div>
 
       {categories.length > 0 ? (
         <div>
-          <FieldLabel>Categoria *</FieldLabel>
-          <select name="categoryId" required defaultValue="" className={inputClass}>
+          <FieldLabel htmlFor="categoryId">Categoria *</FieldLabel>
+          <select id="categoryId" name="categoryId" required defaultValue="" className={inputClass}>
             <option value="" disabled>
               Selecione uma categoria
             </option>
@@ -91,8 +93,9 @@ export function Passo7Form({ categories }: { categories: Category[] }) {
         </div>
       ) : (
         <div>
-          <FieldLabel>Nome da categoria *</FieldLabel>
+          <FieldLabel htmlFor="newCategoryName">Nome da categoria *</FieldLabel>
           <input
+            id="newCategoryName"
             name="newCategoryName"
             type="text"
             maxLength={60}
