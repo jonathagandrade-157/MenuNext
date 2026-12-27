@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // JON-118, controle 9: cookies de sessão no build de produção local — login, renovação no proxy e saída de quem já
-// estava logado com o cookie antigo (sem Secure). Só contra o Supabase local, com a conta sintética.
+// estava logado com o cookie antigo (sem Secure); e Server Action enviada de outra origem. Só contra o Supabase local,
+// com a conta sintética.
 //
 //   NODE_PATH=$(npm root -g) node scripts/homologacao/sessao-cookies.e2e.cjs
 const fs = require("node:fs");
@@ -94,6 +95,31 @@ const sessionCookies = async (context) => (await context.cookies()).filter((c) =
   ok("saída: nenhum cookie de sessão sobra", left.length === 0, left.map((c) => `${c.name} secure=${c.secure}`).join(", "));
   await page.goto(`${BASE}/painel`);
   ok("saída: o painel pede login de novo", page.url().includes("/cadastro"));
+
+  // ---------- Server Action enviada de outra origem (CSRF) ----------
+  await page.goto(`${BASE}/cadastro?mode=login`);
+  await page.locator('input[name="email"]').fill("owner-a@homologacao.invalid");
+  await page.locator('input[name="password"]').fill(PASSWORD);
+  await page.locator('input[name="password"]').press("Enter");
+  await page.waitForURL(/\/painel/);
+  await page.waitForLoadState("networkidle");
+  // guarda o envio de "Sair" sem deixá-lo chegar ao servidor, para repeti-lo com outra origem
+  let action;
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    if (request.method() !== "POST" || !request.headers()["next-action"]) return route.continue();
+    action = { url: request.url(), headers: request.headers(), data: request.postDataBuffer() };
+    return route.abort();
+  });
+  await page.getByRole("button", { name: "Sair" }).click();
+  for (let i = 0; i < 50 && !action; i += 1) await page.waitForTimeout(100);
+  await page.unroute("**/*");
+  const send = (origin) => context.request.post(action.url, { headers: { ...action.headers, origin }, data: action.data, maxRedirects: 0 });
+  const foreign = await send("https://outro-site.example");
+  await page.goto(`${BASE}/painel/pedidos`);
+  ok("outra origem: a ação é recusada e a sessão continua", foreign.status() >= 400 && page.url().includes("/painel"), `HTTP ${foreign.status()}`);
+  const own = await send(BASE);
+  ok("controle: o mesmo envio, da própria origem, encerra a sessão", own.status() < 400 && (await sessionCookies(context)).length === 0, `HTTP ${own.status()}`);
 
   await browser.close();
   console.log(`RESULTADO: ${total - fails}/${total}`);
