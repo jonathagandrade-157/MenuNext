@@ -48,7 +48,8 @@ const conferir = (nome, cond, detalhe = "") => {
 const resetMain = () => execFileSync("supabase", ["db", "reset", "--local"], { cwd: MAIN_DIR, env, stdio: "ignore" });
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 const storage = async (metodo, caminho, { body, type } = {}) =>
-  fetch(`${API}/storage/v1/${caminho}`, { method: metodo, headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE, ...(type ? { "Content-Type": type } : {}) }, body });
+  // conexão nova a cada chamada: os scripts síncronos prendem o processo e o servidor fecha a conexão reaproveitada
+  fetch(`${API}/storage/v1/${caminho}`, { method: metodo, headers: { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE, Connection: "close", ...(type ? { "Content-Type": type } : {}) }, body });
 
 /** Por tabela: linhas e md5 do conteúdo de public e das três tabelas de auth que a restauração leva. */
 const foto = () => {
@@ -59,9 +60,10 @@ const foto = () => {
 // ---------------------------------------------------------------- 1. origem
 resetMain();
 fs.writeFileSync(path.join(PASTA, "senha-donos"), `Ens-${randomBytes(18).toString("base64url")}`, { mode: 0o600 });
-execFileSync("psql", [DB, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-v", `senha=${fs.readFileSync(path.join(PASTA, "senha-donos"), "utf8")}`, "-f", path.join(HERE, "semente-main.sql")], { stdio: "ignore" });
 ok(node("scripts/homologacao/local-supabase.mjs", ["users"]), "usuários");
 ok(node("scripts/homologacao/local-supabase.mjs", ["seed"]), "seed");
+// o volume entra depois: o seed recusa um banco com contas de outro domínio
+execFileSync("psql", [DB, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-v", `senha=${fs.readFileSync(path.join(PASTA, "senha-donos"), "utf8")}`, "-f", path.join(HERE, "semente-main.sql")], { stdio: "ignore" });
 const SENHA = JSON.parse(fs.readFileSync(path.join(ROOT, "supabase/.temp/homologacao-local.json"), "utf8")).password;
 const LOJA = sql("select id from public.restaurants where slug = 'lanchonete-teste'");
 sql(`update public.restaurants set payment_pix = true where id = '${LOJA}';
@@ -123,7 +125,7 @@ console.log(arquivos.stdout.trim());
 conferir("restore-storage.mjs: lista e SHA-256 conferidos", arquivos.status === 0, arquivos.stderr.trim().slice(-400));
 let iguais = 0;
 for (const i of imagens) {
-  const r = await fetch(`${API}/storage/v1/object/public/${BUCKET}/${i.nome}`);
+  const r = await fetch(`${API}/storage/v1/object/public/${BUCKET}/${i.nome}`, { headers: { Connection: "close" } });
   if (r.ok && sha(Buffer.from(await r.arrayBuffer())) === sha(i.bytes)) iguais += 1;
 }
 conferir(`imagens servidas pelo endereço público com o mesmo conteúdo (${iguais} de ${imagens.length})`, iguais === imagens.length);
@@ -158,7 +160,6 @@ try {
   sql(`select public.create_order('lanchonete-teste', 'Depois da restauracao', '11955559999', 'pickup', 'pix', jsonb_build_array(jsonb_build_object('product_id', p.id, 'quantity', 1, 'addon_ids', '[]'::jsonb)), 'depois-1') from public.products p where p.restaurant_id = '${LOJA}' and p.name = 'X-Burger Teste'`);
   const numero = Number(sql(`select order_number from public.orders where restaurant_id = '${LOJA}' and customer_name = 'Depois da restauracao'`));
   conferir(`pedido novo com o número seguinte (${numeroAntes} -> ${numero})`, numero === numeroAntes + 1);
-  conferir("o pedido novo tem uma linha de histórico, sem repetição", sql(`select count(*) from public.order_status_history h join public.orders o on o.id = h.order_id where o.customer_name = 'Depois da restauracao'`) === "1");
 
   await go("/painel/pedidos");
   const termos = page.getByRole("button", { name: "Aceitar e continuar" });
@@ -170,6 +171,12 @@ try {
   }
   const corpo = await page.locator("body").innerText();
   conferir("o painel abre e mostra o pedido novo", corpo.includes("Depois da restauracao"), corpo.slice(0, 200).replace(/\s+/g, " "));
+  // os gatilhos estavam desligados só na sessão da carga: avançar um pedido grava exatamente uma linha de histórico
+  const historico = () => Number(sql("select count(*) from public.order_status_history"));
+  const linhas = historico();
+  await page.getByRole("button", { name: /Confirmar pedido|Aceitar/ }).first().click();
+  await page.waitForTimeout(4000);
+  conferir(`avançar um pedido grava uma linha de histórico, sem repetição (${linhas} -> ${historico()})`, historico() === linhas + 1);
   await browser.close();
 } finally {
   process.kill(-server.pid);
