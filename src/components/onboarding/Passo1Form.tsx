@@ -3,27 +3,19 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { checkSlugAvailability, savePasso1Action } from "@/lib/actions/onboarding";
 import { maskDocument } from "@/lib/document";
+import { slugPreview, slugWhileTyping } from "@/lib/slugInput";
 import { initialStepState } from "@/lib/form-state";
 import { FieldLabel, inputClass, ErrorMessage } from "@/components/onboarding/OnboardingShell";
 import { SubmitButton } from "@/components/onboarding/SubmitButton";
-
-function normalizePreview(input: string) {
-  return input
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 export function Passo1Form({ suggestedName = "", askDocument = false }: { suggestedName?: string; askDocument?: boolean }) {
   // controlado: o React limpa o formulário depois de cada envio, e o nome não pode sumir quando o campo aparece
   const [name, setName] = useState(suggestedName);
   const [document, setDocument] = useState("");
   const [state, formAction] = useActionState(savePasso1Action, initialStepState);
-  const [slug, setSlug] = useState(() => normalizePreview(suggestedName));
+  const [slug, setSlug] = useState(() => slugPreview(suggestedName));
   const [slugStatus, setSlugStatus] = useState<"idle" | "checking" | "available" | "taken">(() =>
-    normalizePreview(suggestedName).length >= 3 ? "checking" : "idle"
+    slugPreview(suggestedName).length >= 3 ? "checking" : "idle"
   );
   // o endereço acompanha o nome até a pessoa editar o endereço à mão
   const [slugEdited, setSlugEdited] = useState(false);
@@ -32,9 +24,9 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
   const [asked, setAsked] = useState(false);
   if (state.askDocument && !asked) setAsked(true);
 
-  function handleSlugChange(value: string) {
-    const normalized = normalizePreview(value);
-    setSlug(normalized);
+  function handleSlugChange(value: string, typing = false) {
+    const normalized = slugPreview(value);
+    setSlug(typing ? slugWhileTyping(value) : normalized);
     setSlugStatus(normalized.length < 3 ? "idle" : "checking");
 
     startTransition(async () => {
@@ -104,8 +96,9 @@ export function Passo1Form({ suggestedName = "", askDocument = false }: { sugges
             value={slug}
             onChange={(e) => {
               setSlugEdited(true);
-              handleSlugChange(e.target.value);
+              handleSlugChange(e.target.value, true);
             }}
+            onBlur={() => setSlug(slugPreview(slug))}
             placeholder="seurestaurante"
             className="h-11 flex-1 rounded-r-lg bg-transparent px-1 text-body-md text-graphite placeholder:text-slate-400 focus:outline-none"
           />
