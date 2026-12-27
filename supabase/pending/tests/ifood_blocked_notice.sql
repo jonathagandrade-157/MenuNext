@@ -13,7 +13,7 @@ begin
     (u_a, 'owner@nt.test', jsonb_build_object('name','Dona','phone','11999997801','document','98765432100')),
     (u_b, 'outro@nt.test', jsonb_build_object('name','Dono','phone','11999997802','document','11144477735')),
     (u_staff, 'staff@nt.test', jsonb_build_object('name','Equipe','phone','11999997803','document','13579246828')),
-    (u_none, 'sem@nt.test', jsonb_build_object('name','Sem loja','phone','11999997804','document','52998224725'));
+    (u_none, 'sem@nt.test', jsonb_build_object('name','Sem loja','phone','11999997804','document','31415926590'));
   insert into public.restaurants (name, slug) values ('Com iFood', 'nt-a') returning id into r_a;
   insert into public.restaurants (name, slug) values ('Sem iFood', 'nt-b') returning id into r_b;
   insert into public.restaurant_members (restaurant_id, user_id, role) values (r_a, u_a, 'OWNER'), (r_a, u_staff, 'STAFF'), (r_b, u_b, 'OWNER');
