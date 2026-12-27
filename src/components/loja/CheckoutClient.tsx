@@ -344,6 +344,15 @@ export function CheckoutClient({
     setCouponApplied({ code: result.code, discountAmount: result.discountAmount });
   }
 
+  /** Envio recusado: se o cupom deixou de valer (venceu, esgotou), ele sai da conta e o total é cotado de novo. */
+  async function dropCouponIfInvalid() {
+    if (!couponApplied) return;
+    const check = await validateCouponAction(slug, couponApplied.code, totalPrice).catch(() => null);
+    if (check?.status !== "error") return;
+    setCouponApplied(null);
+    setCouponError(check.message);
+  }
+
   function handleRemoveCoupon() {
     setCouponApplied(null);
     setCouponInput("");
@@ -446,6 +455,7 @@ export function CheckoutClient({
       setErrorMessage(result.message);
       setLoading(false);
       refreshAvailability(); // se foi item que acabou, o aviso diz qual
+      void dropCouponIfInvalid();
       return;
     }
 

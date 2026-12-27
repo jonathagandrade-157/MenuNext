@@ -103,6 +103,17 @@ const ok = (name, cond, extra = "") => {
     await go(owner, "/painel/usuarios");
   }
 
+  // o mesmo na tela do painel que troca o endereço (sem salvar)
+  await go(owner, "/painel/informacoes");
+  const current = owner.locator('input[name="slug"]');
+  await current.fill("");
+  await current.pressSequentially("minha-loja-31", { delay: 60 });
+  ok("painel: dá para digitar o endereço com hífen, tecla a tecla", (await current.inputValue()) === "minha-loja-31", await current.inputValue());
+  await current.pressSequentially("-", { delay: 60 });
+  await current.blur();
+  ok("painel: ao sair do campo, o hífen do fim é aparado", (await current.inputValue()) === "minha-loja-31", await current.inputValue());
+  await go(owner, "/painel/usuarios");
+
   // conta nova: sem nome de loja e sem CPF/CNPJ
   const staff = await open();
   await go(staff, `/convite/${invite(NEW)}`);
@@ -216,6 +227,19 @@ const ok = (name, cond, extra = "") => {
   sql(`update public.profiles p set document = '64209876526' from auth.users u where u.id = p.user_id and u.email = '${NEW}'`);
   await go(staff, "/onboarding/passo-1");
   ok("passo 1 não pede CPF/CNPJ a quem já informou", (await staff.locator('input[name="document"]').count()) === 0, await text(staff));
+  // sem nome sugerido, o endereço acompanha o nome até a pessoa mexer no endereço
+  const address = staff.locator('input[name="slug"]');
+  await staff.locator('input[name="name"]').pressSequentially("Loja da Nova", { delay: 60 });
+  ok("passo 1: o endereço acompanha o nome digitado", (await address.inputValue()) === "loja-da-nova", await address.inputValue());
+  // o hífen no fim não some enquanto se digita; ao sair do campo, é aparado
+  await address.fill("");
+  await address.pressSequentially("meu-endereco-31", { delay: 60 });
+  ok("passo 1: dá para digitar o endereço com hífen, tecla a tecla", (await address.inputValue()) === "meu-endereco-31", await address.inputValue());
+  await address.pressSequentially("-", { delay: 60 });
+  await address.blur();
+  ok("passo 1: ao sair do campo, o hífen do fim é aparado", (await address.inputValue()) === "meu-endereco-31", await address.inputValue());
+  await staff.locator('input[name="name"]').pressSequentially(" Centro", { delay: 60 });
+  ok("passo 1: endereço editado à mão não é sobrescrito", (await address.inputValue()) === "meu-endereco-31", await address.inputValue());
   sql(`update public.profiles p set document = null from auth.users u where u.id = p.user_id and u.email = '${NEW}'`);
   await staff.locator('input[name="name"]').fill("Loja da Nova");
   await staff.locator('input[name="slug"]').fill("loja-da-nova-31");
@@ -252,9 +276,11 @@ const ok = (name, cond, extra = "") => {
   await fresh.waitForURL(/\/onboarding\/passo-1/, { timeout: 60000 }).catch(() => {});
   await fresh.waitForTimeout(2000);
   ok("dono comum: cadastro leva ao passo 1, sem pedir o documento de novo", where(fresh) === "/onboarding/passo-1" && (await fresh.locator('input[name="document"]').count()) === 0, `${where(fresh)} ${await text(fresh)}`);
-  await fresh.locator('input[name="slug"]').fill("loja-comum-31");
+  // enviado com Enter e um hífen no fim, sem sair do campo: o servidor apara
+  await fresh.locator('input[name="slug"]').fill("");
+  await fresh.locator('input[name="slug"]').pressSequentially("loja-comum-31-", { delay: 60 });
   await fresh.waitForTimeout(1500);
-  await fresh.locator('form button[type="submit"]').click();
+  await fresh.locator('input[name="slug"]').press("Enter");
   await fresh.waitForURL(/\/onboarding\/passo-2/, { timeout: 60000 }).catch(() => {});
   ok("dono comum: cria a loja e segue para o passo 2, com teste grátis", where(fresh) === "/onboarding/passo-2" && role(OWNER) === "loja-comum-31:OWNER" && sql(`select count(*) from public.profiles p join auth.users u on u.id = p.user_id where u.email = '${OWNER}' and p.trial_ends_at > now()`) === "1", `${where(fresh)} ${role(OWNER)}`);
 

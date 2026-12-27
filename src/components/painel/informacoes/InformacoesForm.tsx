@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
+import { slugPreview, slugWhileTyping } from "@/lib/slugInput";
 import { useFormStatus } from "react-dom";
 import { saveInformacoesAction } from "@/lib/actions/informacoes";
 import { initialInformacoesState } from "@/lib/form-state";
@@ -13,15 +14,6 @@ const inputClass =
   "h-11 w-full rounded-lg border border-border bg-surface-card px-3 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
 
 const fieldLabelClass = "mb-1.5 block text-label-lg text-graphite";
-
-function normalizePreview(input: string) {
-  return input
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 function SaveButton() {
   const { pending } = useFormStatus();
@@ -46,8 +38,8 @@ export function InformacoesForm({ restaurant }: { restaurant: Restaurant }) {
   const [, startTransition] = useTransition();
 
   function handleSlugChange(value: string) {
-    const normalized = normalizePreview(value);
-    setSlug(normalized);
+    const normalized = slugPreview(value);
+    setSlug(slugWhileTyping(value));
 
     if (normalized === restaurant.slug) {
       setSlugStatus("current");
@@ -61,7 +53,7 @@ export function InformacoesForm({ restaurant }: { restaurant: Restaurant }) {
     setSlugStatus("checking");
     startTransition(async () => {
       const result = await checkSlugAvailability(normalized);
-      if (result.slug !== normalizePreview(value)) return; // resposta de uma digitação anterior
+      if (result.slug !== normalized) return; // resposta de uma digitação anterior
       setSlugStatus(result.available ? "available" : "taken");
     });
   }
@@ -87,6 +79,7 @@ export function InformacoesForm({ restaurant }: { restaurant: Restaurant }) {
               minLength={3}
               value={slug}
               onChange={(e) => handleSlugChange(e.target.value)}
+              onBlur={() => setSlug(slugPreview(slug))}
               className="h-11 flex-1 rounded-r-lg bg-transparent px-1 text-body-md text-graphite focus:outline-none"
             />
           </div>

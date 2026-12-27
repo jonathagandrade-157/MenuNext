@@ -7,10 +7,14 @@ import { isOutOfAreaMessage } from "@/lib/funnel";
 import { trackFunnel } from "@/lib/funnelClient";
 
 /**
- * TOTAL-CHECKOUT: o total das três telas de envio (checkout, mesa e agendamento). Cota no servidor a cada mudança do
+ * TOTAL-CHECKOUT: o total das telas de envio (checkout, mesa, agendamento e balcão). Cota no servidor a cada mudança do
  * pedido e guarda o total antigo quando o envio é recusado por `total_changed`, para o cliente confirmar o novo.
  */
-export function useCheckoutQuote(request: CheckoutQuoteRequest | null) {
+export function useCheckoutQuote<T extends object = CheckoutQuoteRequest>(
+  request: T | null,
+  /** Uma função de módulo (estável): o balcão cota pela própria ação, autenticada. */
+  fetcher: (request: T) => Promise<CheckoutQuoteResult> = getCheckoutQuoteAction as unknown as (request: T) => Promise<CheckoutQuoteResult>,
+) {
   const [refresh, setRefresh] = useState(0);
   const requestKey = JSON.stringify(request);
   const quoteKey = request ? `[${refresh},${requestKey}]` : null;
@@ -23,19 +27,19 @@ export function useCheckoutQuote(request: CheckoutQuoteRequest | null) {
     if (!quoteKey) return;
     let cancelled = false;
     const timeoutId = setTimeout(async () => {
-      const [, pending] = JSON.parse(quoteKey) as [number, CheckoutQuoteRequest];
-      const next = await getCheckoutQuoteAction(pending).catch(
+      const [, pending] = JSON.parse(quoteKey) as [number, T];
+      const next = await fetcher(pending).catch(
         (): CheckoutQuoteResult => ({ status: "error", message: "Não foi possível calcular o total. Confira sua conexão." }),
       );
       if (cancelled) return;
       setQuoted({ key: quoteKey, result: next });
-      if (next.status === "error" && isOutOfAreaMessage(next.message)) trackFunnel(pending.slug, "out_of_area");
+      if (next.status === "error" && "slug" in pending && isOutOfAreaMessage(next.message)) trackFunnel(String(pending.slug), "out_of_area");
     }, 600);
     return () => {
       cancelled = true;
       clearTimeout(timeoutId);
     };
-  }, [quoteKey]);
+  }, [quoteKey, fetcher]);
 
   return {
     result,

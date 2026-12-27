@@ -8,11 +8,12 @@ import { getPublicProductDetail, type PublicProductDetail } from "@/lib/store";
 import { getPublicAssetUrl } from "@/lib/storage/assets";
 import { friendlyOrderError } from "@/lib/orderErrors";
 import { getCurrentCashSession } from "@/lib/cash";
-import { callPublicRpc } from "@/lib/publicRpc";
+import { callPublicRpc, CHECKOUT_UNAVAILABLE } from "@/lib/publicRpc";
 import { isValidItemsShape } from "@/lib/checkoutInput";
 import { loadHalfOptions, type HalfOptions } from "@/lib/halfAndHalf";
 import type { PromotionPreview } from "@/lib/actions/promotionPreview";
 import type { CreateOrderItemPayload } from "@/lib/checkout";
+import { isMissingFunctionError, parseQuoteRow, type CheckoutQuoteResult, type CheckoutQuoteRow } from "@/lib/checkoutQuote";
 
 export type CounterOrderInput = {
   customerName: string;
@@ -23,10 +24,16 @@ export type CounterOrderInput = {
   items: CreateOrderItemPayload[];
   idempotencyKey: string;
   couponCode: string | null;
+  /** O total que a tela mostrou (cotação do banco); null enquanto o banco não tem a função de cotação. */
+  expectedTotal?: number | null;
 };
 
 export type CounterOrderResult =
   | { status: "success"; publicId: string; orderNumber: number }
+  /** O total mudou desde a cotação: nada foi gravado. */
+  | { status: "total_changed" }
+  /** A resposta de um envio anterior se perdeu: aquela venda está gravada, a de agora não. */
+  | { status: "already_placed"; orderNumber: number; total: number }
   | { status: "error"; message: string };
 
 /**
@@ -61,7 +68,7 @@ export async function createCounterOrderAction(input: CounterOrderInput): Promis
 
   // create_order não é mais executável por usuários logados (só pelo servidor): a venda de balcão entra por
   // create_counter_order, que continua usando a sessão do membro e repassa para create_order(counter).
-  const { data, error } = await supabase.rpc("create_counter_order", {
+  const order = {
     p_slug: restaurant.slug,
     p_customer_name: input.customerName,
     p_customer_phone: input.customerPhone,
@@ -71,12 +78,26 @@ export async function createCounterOrderAction(input: CounterOrderInput): Promis
     p_change_for: input.changeFor,
     p_observation: input.observation || null,
     p_coupon_code: input.couponCode,
-  });
+  };
 
-  if (error) return { status: "error", message: friendlyOrderError(error.message) };
+  // create_counter_checkout_order informa o total visto ao banco; sem a migration, a venda segue como antes.
+  let response =
+    typeof input.expectedTotal === "number" && Number.isFinite(input.expectedTotal)
+      ? await supabase.rpc("create_counter_checkout_order", { p_expected_total: input.expectedTotal, p_order: order })
+      : null;
+  if (!response || (response.error && isMissingFunctionError(response.error.message))) {
+    response = await supabase.rpc("create_counter_order", order);
+  }
+
+  const { data, error } = response;
+  if (error) {
+    if (error.message.includes("total_changed")) return { status: "total_changed" };
+    return { status: "error", message: friendlyOrderError(error.message) };
+  }
 
   const row = data?.[0];
   if (!row) return { status: "error", message: "Não foi possível finalizar a venda. Tente novamente." };
+  if (row.differs === true) return { status: "already_placed", orderNumber: row.order_number, total: Number(row.total) };
 
   revalidatePath("/painel/pedidos");
   revalidatePath("/painel/caixa");
@@ -108,6 +129,35 @@ export async function getCounterProductDetailAction(productId: string): Promise<
   if (!product) return { ok: false, error: "Produto não encontrado." };
 
   return { ok: true, product, half: await loadHalfOptions(supabase, restaurant.id, product) };
+}
+
+/** O total da venda aberta no balcão, com os preços, a promoção e o cupom de agora (a mesma cotação do site). */
+export async function getCounterQuoteAction(input: { items: CreateOrderItemPayload[]; couponCode: string | null }): Promise<CheckoutQuoteResult> {
+  const invalid: CheckoutQuoteResult = { status: "error", message: "Não foi possível calcular o total. Revise os itens." };
+  if (!isValidItemsShape(input?.items)) return invalid;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/cadastro");
+
+  const restaurant = await getMyRestaurant(supabase);
+  if (!restaurant) return invalid;
+
+  const { data, error } = await callPublicRpc<CheckoutQuoteRow[]>("quote_checkout", {
+    p_slug: restaurant.slug,
+    p_fulfillment_type: "dine_in",
+    p_items: input.items,
+    p_coupon_code: input.couponCode,
+  });
+  if (error) {
+    // Sem a função (banco antigo) ou sem o caminho do servidor, o balcão segue com a conta local, como antes: a
+    // venda dele não depende da chave de servidor.
+    if (isMissingFunctionError(error.message) || error.message === CHECKOUT_UNAVAILABLE) return { status: "unavailable" };
+    return { status: "error", message: friendlyOrderError(error.message) };
+  }
+  const row = data?.[0];
+  return row ? { status: "ok", quote: parseQuoteRow(row, null) } : invalid;
 }
 
 /** Prévia da promoção automática no PDV: a loja vem do membro logado (nunca do cliente). Falha vira "sem promoção". */

@@ -481,6 +481,40 @@ export const scenarios = {
       clean();
     }
   },
+  /** JON-28: a última unidade do cupom em dois pedidos ao mesmo tempo -> só um leva. */
+  async "Cupom: última unidade em dois pedidos"(url) {
+    const store = query(url, `select id from public.restaurants where slug = 'lanchonete-teste'`);
+    const product = query(url, `select id from public.products where restaurant_id = '${store}' and name = 'X-Burger Teste'`);
+    const clean = () =>
+      query(url, `delete from public.orders where idempotency_key like 'conc-cupom-%'; delete from public.coupons where restaurant_id = '${store}' and code = 'ULTIMA'`);
+    const order = (n) =>
+      `select order_number from public.create_order('lanchonete-teste', 'Cliente ${n}', '1197700000${n}', 'pickup', 'pix', ` +
+      `'[{"product_id":"${product}","quantity":1,"addon_ids":[]}]'::jsonb, 'conc-cupom-${n}', p_coupon_code => 'ULTIMA');`;
+    const a = new Session(url, "A");
+    const b = new Session(url, "B");
+    try {
+      clean();
+      query(url, `insert into public.coupons (restaurant_id, code, discount_type, discount_value, max_uses) values ('${store}', 'ULTIMA', 'percent', 10, 1)`);
+      const pidB = await b.pid();
+      await a.must(`begin; ${order(1)}`);
+      const pending = b.send(`begin; ${order(2)}`);
+      const blocked = await waitBlocked(url, pidB);
+      await a.must("commit;");
+      const rb = await pending;
+      await b.send("rollback;");
+      const uses = query(url, `select uses_count from public.coupons where restaurant_id = '${store}' and code = 'ULTIMA'`);
+      const discounted = query(url, `select count(*) from public.orders where idempotency_key like 'conc-cupom-%' and coupon_code = 'ULTIMA'`);
+      return [
+        [blocked, "o segundo pedido ESPEROU o primeiro (lock do cupom)"],
+        [/coupon_usage_limit_reached/.test(rb.err), `o segundo foi recusado (${brief(rb) || "aceito"})`],
+        [uses === "1" && discounted === "1", `um uso e um pedido com o cupom (${uses}, ${discounted})`],
+      ];
+    } finally {
+      a.close();
+      b.close();
+      clean();
+    }
+  },
 };
 
 export async function runScenarios(url, names, between) {
