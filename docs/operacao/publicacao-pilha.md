@@ -122,7 +122,7 @@ psql "$DATABASE_URL" -X -v corte="AAAA-MM-DD HH:MM:SS+00" -f scripts/homologacao
 Da raiz do repositório, com a conexão do passo 0:
 
 ```
-bash scripts/operacao/migrar-pilha.sh estado    # só leitura: os 32 arquivos da pilha devem aparecer como "falta"
+bash scripts/operacao/migrar-pilha.sh estado    # só leitura: os 33 arquivos da pilha devem aparecer como "falta"
 bash scripts/operacao/migrar-pilha.sh janela
 ```
 
@@ -137,7 +137,7 @@ select pid, state, now() - xact_start as ha, left(query, 80) from pg_stat_activi
 
 Esperar a transação terminar e repetir o mesmo comando: o que já está registrado é pulado. Depois de três tentativas, abortar e remarcar.
 
-30 arquivos. No ensaio, as 32 (estas e as duas do passo 7) levaram menos de 2 s de SQL com 30 mil pedidos; o volume real não é conhecido.
+31 arquivos. No ensaio, as 33 (estas e as duas do passo 7) levaram de 2 a 3 s de SQL com 30 mil pedidos; o volume real não é conhecido.
 
 Depois: rodar a conferência com o mesmo corte e comparar (`diff`). Com o app atual, fazer um pedido de teste numa loja de teste, avançá-lo no painel e fazer uma venda no balcão.
 
