@@ -14,6 +14,7 @@ import {
 import { checkIpRateLimit, checkRateLimit, hashIdentifier, tooManyAttemptsMessage } from "@/lib/rateLimit";
 import { getRequestOrigin } from "@/lib/site-url";
 import { resolvePostAuthPath } from "@/lib/tenant";
+import { requireInput } from "@/lib/actionInput";
 
 const REQUEST_SENT: PasswordResetActionState = {
   status: "success",
@@ -29,6 +30,7 @@ export async function requestPasswordResetAction(
   _prevState: PasswordResetActionState,
   formData: FormData
 ): Promise<PasswordResetActionState> {
+  requireInput([formData, "form"]);
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   if (!isPlausibleEmail(email)) return { status: "error", message: "Informe um e-mail válido." };
 
@@ -62,6 +64,7 @@ export async function updatePasswordAction(
   _prevState: PasswordResetActionState,
   formData: FormData
 ): Promise<PasswordResetActionState> {
+  requireInput([formData, "form"]);
   const password = String(formData.get("password") ?? "");
   const confirmPassword = String(formData.get("confirmPassword") ?? "");
 

@@ -4,11 +4,13 @@ import { isUuid } from "@/lib/courier";
 import { parseStation } from "@/lib/kds";
 import { normalizeOrderFields, type Order } from "@/lib/orders";
 import { createClient } from "@/lib/supabase/server";
+import { requireInput } from "@/lib/actionInput";
 
 export type StationReadyResult = { ok: true; order: Order } | { ok: false; error: string; conflict: boolean };
 
 /** Equipe ou dono marca a parte de uma estação. O vínculo com a loja e a etapa são conferidos no banco. */
 export async function markStationReadyAction(orderId: string, station: string): Promise<StationReadyResult> {
+  requireInput([orderId, "text"], [station, "text"]);
   const parsed = parseStation(station);
   if (!isUuid(orderId) || !parsed) return { ok: false, error: "Não foi possível concluir. Tente novamente.", conflict: false };
   const supabase = await createClient();

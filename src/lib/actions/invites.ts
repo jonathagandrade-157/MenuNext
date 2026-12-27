@@ -9,6 +9,7 @@ import { getRequestOrigin } from "@/lib/site-url";
 import type { InviteActionState, InviteEmailStatus } from "@/lib/form-state";
 import { sendEmail } from "@/lib/email";
 import { buildInviteEmail } from "@/lib/inviteEmail";
+import { requireInput } from "@/lib/actionInput";
 
 export type { InviteActionState };
 
@@ -71,6 +72,7 @@ export async function createInviteAction(
   _prev: InviteActionState,
   formData: FormData
 ): Promise<InviteActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurantName } = await requireOwner();
 
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -93,6 +95,7 @@ export async function createInviteAction(
 // Revogar convite pendente — clique isolado, não formulário.
 // ---------------------------------------------------------------------------
 export async function revokeInviteAction(inviteId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([inviteId, "text"]);
   const { supabase } = await requireOwner();
 
   const { error } = await supabase.rpc("revoke_restaurant_invite", { p_invite_id: inviteId });
@@ -110,6 +113,7 @@ export async function revokeInviteAction(inviteId: string): Promise<{ ok: boolea
 export async function resendInviteAction(
   inviteId: string,
 ): Promise<{ ok: boolean; error?: string; inviteUrl?: string; emailStatus?: InviteEmailStatus }> {
+  requireInput([inviteId, "text"]);
   const { supabase, restaurantName } = await requireOwner();
 
   const { data: invite, error } = await supabase.rpc("resend_restaurant_invite", { p_invite_id: inviteId });
@@ -144,6 +148,7 @@ function friendlyAcceptError(message: string): string {
 // caso de sucesso (mesmo destino de quem já é dono de restaurante).
 // ---------------------------------------------------------------------------
 export async function acceptInviteAction(token: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([token, "text"]);
   const supabase = await createClient();
   const {
     data: { user },
@@ -170,6 +175,7 @@ function friendlyRemoveMemberError(message: string): string {
 // restaurant_members via RLS). Clique isolado, não formulário.
 // ---------------------------------------------------------------------------
 export async function removeMemberAction(memberId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([memberId, "text"]);
   const { supabase } = await requireOwner();
 
   const { error } = await supabase.rpc("remove_restaurant_member", { p_member_id: memberId });

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import type { ContactInfoActionState } from "@/lib/form-state";
+import { requireInput } from "@/lib/actionInput";
 
 const CONFIGURACOES_PATH = "/painel/configuracoes";
 const BIO_MAX_LENGTH = 160;
@@ -23,6 +24,7 @@ const BIO_MAX_LENGTH = 160;
  * {status,message} de form-state.ts.
  */
 export async function toggleRestaurantStatusAction(nextStatus: "active" | "paused"): Promise<{ ok: boolean; error?: string }> {
+  requireInput([nextStatus, "text"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   if (restaurant.status !== "active" && restaurant.status !== "paused") {
@@ -48,6 +50,7 @@ export async function saveContactInfoAction(
   _prev: ContactInfoActionState,
   formData: FormData
 ): Promise<ContactInfoActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const contactWhatsapp = String(formData.get("contact_whatsapp") ?? "").replace(/\D/g, "");

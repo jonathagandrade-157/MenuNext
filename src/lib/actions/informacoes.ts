@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import type { InformacoesActionState } from "@/lib/form-state";
+import { requireInput } from "@/lib/actionInput";
 
 const INFORMACOES_PATH = "/painel/informacoes";
 
@@ -40,6 +41,7 @@ export async function saveInformacoesAction(
   _prev: InformacoesActionState,
   formData: FormData
 ): Promise<InformacoesActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const name = String(formData.get("name") ?? "").trim();

@@ -22,6 +22,7 @@ import {
 } from "@/lib/mercadopago";
 import { runSubscribeFlow, type SubscribeToPlanResult } from "@/lib/subscribeFlow";
 import { runMercadoPagoSubscribeFlow } from "@/lib/subscribeFlowMp";
+import { requireInput } from "@/lib/actionInput";
 
 const PLANO_PATH = "/painel/plano";
 
@@ -43,6 +44,7 @@ const PLANO_PATH = "/painel/plano";
  * reconciliação). O lojista nunca envia ids ao banco.
  */
 export async function subscribeToPlanAction(planId: string): Promise<SubscribeToPlanResult> {
+  requireInput([planId, "text"]);
   const notConfigured: SubscribeToPlanResult = {
     status: "error",
     message: "A cobrança de assinaturas ainda não foi configurada. Tente novamente mais tarde.",

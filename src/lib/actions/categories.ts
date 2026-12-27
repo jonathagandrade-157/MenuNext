@@ -11,6 +11,7 @@ import {
   validateCategoryDescription,
   validateCategoryName,
 } from "@/lib/categories";
+import { requireInput } from "@/lib/actionInput";
 
 export type { CategoryActionState };
 
@@ -41,6 +42,7 @@ export async function createCategoryAction(
   _prev: CategoryActionState,
   formData: FormData
 ): Promise<CategoryActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const name = String(formData.get("name") ?? "").trim();
@@ -78,6 +80,7 @@ export async function updateCategoryAction(
   _prev: CategoryActionState,
   formData: FormData
 ): Promise<CategoryActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const categoryId = String(formData.get("categoryId") ?? "");
@@ -134,6 +137,7 @@ export async function toggleCategoryActiveAction(
   categoryId: string,
   nextActive: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([categoryId, "text"], [nextActive, "flag"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase
@@ -157,6 +161,7 @@ export async function toggleCategoryActiveAction(
 // de FK estourar cru para o usuário.
 // ---------------------------------------------------------------------------
 export async function deleteCategoryAction(categoryId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([categoryId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { count, error: countError } = await supabase
@@ -191,6 +196,7 @@ export async function moveCategoryAction(
   categoryId: string,
   direction: "up" | "down"
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([categoryId, "text"], [direction, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { error } = await supabase.rpc("move_category", {

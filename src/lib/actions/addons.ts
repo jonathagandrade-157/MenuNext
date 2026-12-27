@@ -15,6 +15,7 @@ import {
   validateAddonName,
   validateAddonPrice,
 } from "@/lib/addons";
+import { requireInput } from "@/lib/actionInput";
 
 export type { AddonActionState };
 
@@ -70,6 +71,7 @@ export async function createAddonGroupAction(
   _prev: AddonActionState,
   formData: FormData
 ): Promise<AddonActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const name = String(formData.get("name") ?? "").trim();
@@ -113,6 +115,7 @@ export async function updateAddonGroupAction(
   _prev: AddonActionState,
   formData: FormData
 ): Promise<AddonActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireOwnerAction();
 
   const groupId = String(formData.get("groupId") ?? "");
@@ -155,6 +158,7 @@ export async function toggleAddonGroupActiveAction(
   groupId: string,
   nextActive: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([groupId, "text"], [nextActive, "flag"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase
@@ -174,6 +178,7 @@ export async function toggleAddonGroupActiveAction(
 // cascade), a contagem aqui só dá uma mensagem amigável com o número real de
 // itens, em vez de deixar o erro de FK estourar cru para o usuário.
 export async function deleteAddonGroupAction(groupId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([groupId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { count, error: countError } = await supabase
@@ -202,6 +207,7 @@ export async function moveAddonGroupAction(
   groupId: string,
   direction: "up" | "down"
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([groupId, "text"], [direction, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { error } = await supabase.rpc("move_addon_group", { p_group_id: groupId, p_direction: direction });
@@ -216,6 +222,7 @@ export async function moveAddonGroupAction(
 // ---------------------------------------------------------------------------
 
 export async function createAddonAction(_prev: AddonActionState, formData: FormData): Promise<AddonActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const addonGroupId = String(formData.get("addonGroupId") ?? "");
@@ -247,6 +254,7 @@ export async function createAddonAction(_prev: AddonActionState, formData: FormD
 }
 
 export async function updateAddonAction(_prev: AddonActionState, formData: FormData): Promise<AddonActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireOwnerAction();
 
   const addonId = String(formData.get("addonId") ?? "");
@@ -280,6 +288,7 @@ export async function toggleAddonAvailableAction(
   addonId: string,
   nextAvailable: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([addonId, "text"], [nextAvailable, "flag"]);
   const { supabase } = await requireRestaurant();
   await redirectIfBlocked(supabase);
 
@@ -299,6 +308,7 @@ export async function toggleAddonAvailableAction(
 // Excluir item — remove só o item; grupo, produtos e outros itens nunca são
 // afetados (sem cascade nenhum envolvido aqui).
 export async function deleteAddonAction(addonId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([addonId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase.from("addons").delete().eq("id", addonId).select("id");
@@ -314,6 +324,7 @@ export async function moveAddonAction(
   addonId: string,
   direction: "up" | "down"
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([addonId, "text"], [direction, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { error } = await supabase.rpc("move_addon", { p_addon_id: addonId, p_direction: direction });
@@ -334,6 +345,7 @@ export async function addProductAddonGroupAction(
   productId: string,
   addonGroupId: string
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([productId, "text"], [addonGroupId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { error } = await supabase.rpc("add_product_addon_group", {
@@ -353,6 +365,7 @@ export async function addProductAddonGroupAction(
 export async function removeProductAddonGroupAction(
   associationId: string
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([associationId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase
@@ -372,6 +385,7 @@ export async function moveProductAddonGroupAction(
   associationId: string,
   direction: "up" | "down"
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([associationId, "text"], [direction, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { error } = await supabase.rpc("move_product_addon_group", {

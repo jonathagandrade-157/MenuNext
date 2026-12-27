@@ -16,6 +16,7 @@ import { humanTokenError } from "@/lib/humanCheck";
 import { isLoyaltyToken } from "@/lib/loyalty";
 import { isMissingFunctionError, type SubmitBlocked } from "@/lib/checkoutQuote";
 import { getPublicOrder } from "@/lib/store";
+import { requireInput } from "@/lib/actionInput";
 
 export type SubmitOrderDeliveryInput = {
   zip: string;
@@ -71,6 +72,7 @@ type CheckoutOrderRow = {
  * mostrar ao cliente, nunca confia em nada calculado no navegador.
  */
 export async function submitOrderAction(input: SubmitOrderInput): Promise<SubmitOrderResult> {
+  requireInput([input, "object"]);
   // Server Action é chamável por qualquer um com o corpo que quiser: o tipo do TypeScript não vale em tempo de
   // execução. Venda de balcão ("counter") NUNCA entra por aqui; ela tem caminho próprio, só para membros.
   if (input?.fulfillmentType !== "delivery" && input?.fulfillmentType !== "pickup") {
@@ -235,6 +237,7 @@ function friendlyAdvanceStatusError(message: string): string {
  * Usada por Kanban, KDS e histórico — nunca um `UPDATE orders SET status = ...` direto do cliente.
  */
 export async function advanceOrderStatusAction(orderId: string, expectedStatus: string): Promise<AdvanceOrderStatusResult> {
+  requireInput([orderId, "text"], [expectedStatus, "text"]);
   const supabase = await createClient();
 
   const { data, error } = await supabase.rpc("advance_order_status", {
@@ -287,6 +290,7 @@ function friendlyCancelOrderError(message: string): string {
  * escopo desta fase.
  */
 export async function cancelOrderAction(orderId: string, reason: string): Promise<CancelOrderResult> {
+  requireInput([orderId, "text"], [reason, "text"]);
   const supabase = await createClient();
 
   const { data, error } = await supabase.rpc("cancel_order", { p_order_id: orderId, p_reason: reason });

@@ -13,6 +13,7 @@ import {
   type ComboDraftItem,
 } from "@/lib/combos";
 import { deleteComboImage, uploadComboImage, validateImageFile } from "@/lib/storage/assets";
+import { requireInput } from "@/lib/actionInput";
 
 export type { ComboActionState };
 
@@ -56,6 +57,7 @@ function parseDraftItems(raw: string): ComboDraftItem[] | null {
 // de remover qualquer item já inserido).
 // ---------------------------------------------------------------------------
 export async function createComboAction(_prev: ComboActionState, formData: FormData): Promise<ComboActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const name = String(formData.get("name") ?? "").trim();
@@ -121,6 +123,7 @@ export async function createComboAction(_prev: ComboActionState, formData: FormD
 // separadas abaixo, mesmo padrão de produtos/imagens e grupos/itens).
 // ---------------------------------------------------------------------------
 export async function updateComboAction(_prev: ComboActionState, formData: FormData): Promise<ComboActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireOwnerAction();
 
   const comboId = String(formData.get("comboId") ?? "");
@@ -154,6 +157,7 @@ export async function toggleComboAvailableAction(
   comboId: string,
   nextAvailable: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([comboId, "text"], [nextAvailable, "flag"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase
@@ -172,6 +176,7 @@ export async function toggleComboAvailableAction(
 // Excluir combo — remove só a composição (combo_items, via ON DELETE
 // CASCADE); nunca remove products/categories/addons.
 export async function deleteComboAction(comboId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([comboId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase.from("combos").delete().eq("id", comboId).select("id");
@@ -187,6 +192,7 @@ export async function moveComboAction(
   comboId: string,
   direction: "up" | "down"
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([comboId, "text"], [direction, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { error } = await supabase.rpc("move_combo", { p_combo_id: comboId, p_direction: direction });
@@ -208,6 +214,7 @@ export async function addComboItemAction(
   productId: string,
   quantity: number
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([comboId, "text"], [productId, "text"], [quantity, "number"]);
   const { supabase } = await requireOwnerAction();
 
   const quantityValidation = validateComboItemQuantity(quantity);
@@ -229,6 +236,7 @@ export async function updateComboItemAction(
   itemId: string,
   quantity: number
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([itemId, "text"], [quantity, "number"]);
   const { supabase } = await requireOwnerAction();
 
   const quantityValidation = validateComboItemQuantity(quantity);
@@ -249,6 +257,7 @@ export async function updateComboItemAction(
 // item, a remoção é bloqueada com uma mensagem amigável (o combo já não
 // pôde ser salvo vazio na criação; a mesma garantia vale depois, na edição).
 export async function removeComboItemAction(itemId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([itemId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { data: item, error: fetchError } = await supabase
@@ -280,6 +289,7 @@ export async function moveComboItemAction(
   itemId: string,
   direction: "up" | "down"
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([itemId, "text"], [direction, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { error } = await supabase.rpc("move_combo_item", { p_item_id: itemId, p_direction: direction });
@@ -294,6 +304,7 @@ export async function moveComboItemAction(
 // infraestrutura de Storage existente (bucket restaurant-assets).
 // ---------------------------------------------------------------------------
 export async function uploadComboImageAction(comboId: string, file: File): Promise<{ ok: boolean; error?: string }> {
+  requireInput([comboId, "text"], [file, "file"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const { data: combo, error: comboError } = await supabase
@@ -315,6 +326,7 @@ export async function uploadComboImageAction(comboId: string, file: File): Promi
 }
 
 export async function removeComboImageAction(comboId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([comboId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { data: combo, error: fetchError } = await supabase

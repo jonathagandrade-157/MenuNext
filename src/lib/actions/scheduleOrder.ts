@@ -6,6 +6,7 @@ import { isValidOrderShape } from "@/lib/checkoutInput";
 import { humanTokenError } from "@/lib/humanCheck";
 import { createWithExpectedTotal, type ConfirmedOrderResult } from "@/lib/checkoutSubmit";
 import { checkIpRateLimit, getClientIp, limitDeniedMessage } from "@/lib/rateLimit";
+import { requireInput } from "@/lib/actionInput";
 
 export type SubmitScheduledOrderInput = {
   slug: string;
@@ -27,6 +28,7 @@ const INVALID = "Não foi possível agendar. Revise os dados e tente novamente."
 
 /** Retirada agendada (sem login). Mesmos freios do checkout; janela e capacidade são decididas no banco. */
 export async function submitScheduledOrderAction(input: SubmitScheduledOrderInput): Promise<SubmitScheduledOrderResult> {
+  requireInput([input, "object"]);
   if (!isValidOrderShape(input) || typeof input.scheduledFor !== "string" || input.scheduledFor.length > 40 || Number.isNaN(Date.parse(input.scheduledFor))) {
     return { status: "error", message: INVALID };
   }

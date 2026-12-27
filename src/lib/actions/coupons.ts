@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import type { CouponActionState } from "@/lib/form-state";
+import { requireInput } from "@/lib/actionInput";
 
 const MARKETING_PATH = "/painel/marketing";
 
@@ -80,6 +81,7 @@ function readCouponForm(formData: FormData): { ok: true; data: CouponFormData } 
 }
 
 export async function createCouponAction(_prev: CouponActionState, formData: FormData): Promise<CouponActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const result = readCouponForm(formData);
@@ -93,6 +95,7 @@ export async function createCouponAction(_prev: CouponActionState, formData: For
 }
 
 export async function updateCouponAction(_prev: CouponActionState, formData: FormData): Promise<CouponActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireOwnerAction();
 
   const couponId = String(formData.get("couponId") ?? "");
@@ -110,6 +113,7 @@ export async function updateCouponAction(_prev: CouponActionState, formData: For
 }
 
 export async function toggleCouponActiveAction(couponId: string, nextActive: boolean): Promise<{ ok: boolean; error?: string }> {
+  requireInput([couponId, "text"], [nextActive, "flag"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase.from("coupons").update({ is_active: nextActive }).eq("id", couponId).select("id");
@@ -121,6 +125,7 @@ export async function toggleCouponActiveAction(couponId: string, nextActive: boo
 }
 
 export async function deleteCouponAction(couponId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([couponId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase.from("coupons").delete().eq("id", couponId).select("id");

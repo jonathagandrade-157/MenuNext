@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import type { DeliveryZoneActionState } from "@/lib/form-state";
+import { requireInput } from "@/lib/actionInput";
 
 const DELIVERY_PATH = "/painel/delivery";
 const NEIGHBORHOOD_MAX_LENGTH = 80;
@@ -79,6 +80,7 @@ export async function createDeliveryZoneAction(
   _prev: DeliveryZoneActionState,
   formData: FormData
 ): Promise<DeliveryZoneActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const result = readZoneForm(formData);
@@ -95,6 +97,7 @@ export async function updateDeliveryZoneAction(
   _prev: DeliveryZoneActionState,
   formData: FormData
 ): Promise<DeliveryZoneActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireOwnerAction();
 
   const zoneId = String(formData.get("zoneId") ?? "");
@@ -112,6 +115,7 @@ export async function updateDeliveryZoneAction(
 }
 
 export async function toggleDeliveryZoneActiveAction(zoneId: string, nextActive: boolean): Promise<{ ok: boolean; error?: string }> {
+  requireInput([zoneId, "text"], [nextActive, "flag"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase.from("delivery_zones").update({ is_active: nextActive }).eq("id", zoneId).select("id");
@@ -123,6 +127,7 @@ export async function toggleDeliveryZoneActiveAction(zoneId: string, nextActive:
 }
 
 export async function deleteDeliveryZoneAction(zoneId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([zoneId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase.from("delivery_zones").delete().eq("id", zoneId).select("id");

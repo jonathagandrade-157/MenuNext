@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
+import { requireInput } from "@/lib/actionInput";
 
 const CLIENTES_PATH = "/painel/clientes";
 const NOTE_MAX_LENGTH = 500;
@@ -16,6 +17,7 @@ export async function addCustomerNoteAction(
   customerPhone: string,
   note: string
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([customerPhone, "text"], [note, "text"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const normalizedPhone = customerPhone.replace(/\D/g, "");

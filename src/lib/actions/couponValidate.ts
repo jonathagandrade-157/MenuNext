@@ -4,6 +4,7 @@ import { checkIpRateLimit, limitDeniedMessage } from "@/lib/rateLimit";
 import { CHECKOUT_LIMIT_OPTIONS, buildCouponLimits, enforceLimits } from "@/lib/checkoutGuard";
 import { callPublicRpc } from "@/lib/publicRpc";
 import { isValidCouponRequest } from "@/lib/checkoutInput";
+import { requireInput } from "@/lib/actionInput";
 
 export type ValidateCouponResult =
   | { status: "success"; code: string; discountType: "percent" | "fixed"; discountValue: number; discountAmount: number }
@@ -27,6 +28,7 @@ function friendlyCouponValidationError(message: string): string {
  * decide de fato se o cupom é aplicado.
  */
 export async function validateCouponAction(slug: string, code: string, subtotal: number): Promise<ValidateCouponResult> {
+  requireInput([slug, "text"], [code, "text"], [subtotal, "number"]);
   if (!isValidCouponRequest(slug, code, subtotal)) return { status: "error", message: "Cupom não encontrado." };
   // Evita adivinhar códigos de cupom por tentativa e erro: 20 por minuto por IP.
   // Falha fechado: sem contador não há como frear adivinhação, então a validação é recusada.

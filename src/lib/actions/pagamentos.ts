@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import type { PagamentosActionState } from "@/lib/form-state";
 import type { PixKeyType } from "@/lib/pix";
+import { requireInput } from "@/lib/actionInput";
 
 const PIX_KEY_TYPES: PixKeyType[] = ["cpf_cnpj", "email", "telefone", "aleatoria"];
 
@@ -19,6 +20,7 @@ export async function savePagamentosConfigAction(
   _prev: PagamentosActionState,
   formData: FormData
 ): Promise<PagamentosActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const paymentPix = formData.get("payment_pix") === "on";

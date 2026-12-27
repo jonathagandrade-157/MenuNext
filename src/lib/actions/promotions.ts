@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import { friendlyPromotionError, readPromotionForm } from "@/lib/promotions";
 import type { PromotionActionState } from "@/lib/form-state";
+import { requireInput } from "@/lib/actionInput";
 
 const MARKETING_PATH = "/painel/marketing";
 
 export async function createPromotionAction(_prev: PromotionActionState, formData: FormData): Promise<PromotionActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const result = readPromotionForm(formData);
@@ -21,6 +23,7 @@ export async function createPromotionAction(_prev: PromotionActionState, formDat
 }
 
 export async function updatePromotionAction(_prev: PromotionActionState, formData: FormData): Promise<PromotionActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireOwnerAction();
 
   const promotionId = String(formData.get("promotionId") ?? "");
@@ -38,6 +41,7 @@ export async function updatePromotionAction(_prev: PromotionActionState, formDat
 }
 
 export async function togglePromotionActiveAction(promotionId: string, nextActive: boolean): Promise<{ ok: boolean; error?: string }> {
+  requireInput([promotionId, "text"], [nextActive, "flag"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase.from("promotions").update({ is_active: nextActive }).eq("id", promotionId).select("id");
@@ -49,6 +53,7 @@ export async function togglePromotionActiveAction(promotionId: string, nextActiv
 }
 
 export async function deletePromotionAction(promotionId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([promotionId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase.from("promotions").delete().eq("id", promotionId).select("id");

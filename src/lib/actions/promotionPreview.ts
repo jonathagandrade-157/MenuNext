@@ -2,6 +2,7 @@
 
 import { checkIpRateLimit } from "@/lib/rateLimit";
 import { callPublicRpc } from "@/lib/publicRpc";
+import { requireInput } from "@/lib/actionInput";
 
 export type PromotionPreview = { name: string; discountAmount: number } | null;
 
@@ -11,6 +12,7 @@ export type PromotionPreview = { name: string; discountAmount: number } | null;
  * "sem promoção" (a prévia nunca bloqueia o pedido).
  */
 export async function previewPromotionAction(slug: string, subtotal: number): Promise<PromotionPreview> {
+  requireInput([slug, "text"], [subtotal, "number"]);
   if (typeof slug !== "string" || slug.length === 0 || slug.length > 80) return null;
   if (!Number.isFinite(subtotal) || subtotal < 0) return null;
   const limit = await checkIpRateLimit("previa-promocao:ip", { limit: 60, windowSeconds: 60 });

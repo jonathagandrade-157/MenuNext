@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { friendlySchedulingError, validateScheduling, type SchedulingSettings } from "@/lib/scheduling";
 import { requireOwnerAction } from "@/lib/tenant";
+import { requireInput } from "@/lib/actionInput";
 
 export type SaveSchedulingResult = { ok: true } | { ok: false; error: string };
 
 export async function saveSchedulingAction(settings: SchedulingSettings): Promise<SaveSchedulingResult> {
+  requireInput([settings, "object"]);
   const { supabase } = await requireOwnerAction();
   if (!settings || !Array.isArray(settings.closedDates)) return { ok: false, error: "Revise os campos." };
   const invalid = validateScheduling(settings);

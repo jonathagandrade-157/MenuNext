@@ -14,6 +14,7 @@ import { validateCategoryName } from "@/lib/categories";
 import { isValidDocument, normalizeDocument } from "@/lib/document";
 import { callPublicRpc } from "@/lib/publicRpc";
 import { checkIpRateLimit, tooManyAttemptsMessage } from "@/lib/rateLimit";
+import { requireInput } from "@/lib/actionInput";
 
 export type { StepActionState };
 
@@ -86,6 +87,7 @@ async function advanceStep(
  * sobrescreve nenhuma coluna), só avança o progresso.
  */
 export async function skipOnboardingStepAction(step: number): Promise<void> {
+  requireInput([step, "number"]);
   const { supabase, restaurant } = await requireOwnerAction();
   await advanceStep(supabase, restaurant, step, false);
 }
@@ -95,6 +97,7 @@ export async function skipOnboardingStepAction(step: number): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function checkSlugAvailability(rawSlug: string): Promise<{ slug: string; available: boolean }> {
+  requireInput([rawSlug, "text"]);
   const slug = normalizeSlug(rawSlug);
   if (slug.length < 3) return { slug, available: false };
 
@@ -115,6 +118,7 @@ async function isDocumentMissing(supabase: SupabaseClient, userId: string): Prom
 }
 
 export async function savePasso1Action(_prev: StepActionState, formData: FormData): Promise<StepActionState> {
+  requireInput([formData, "form"]);
   const supabase = await createClient();
   const {
     data: { user },
@@ -180,6 +184,7 @@ export async function savePasso1Action(_prev: StepActionState, formData: FormDat
 // ---------------------------------------------------------------------------
 
 export async function savePasso2Action(_prev: StepActionState, formData: FormData): Promise<StepActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const address = {
@@ -208,6 +213,7 @@ export async function savePasso2Action(_prev: StepActionState, formData: FormDat
 // ---------------------------------------------------------------------------
 
 export async function savePasso3Action(_prev: StepActionState, formData: FormData): Promise<StepActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const serviceDelivery = formData.get("service_delivery") === "on";
@@ -232,6 +238,7 @@ export async function savePasso3Action(_prev: StepActionState, formData: FormDat
 // ---------------------------------------------------------------------------
 
 export async function savePasso4Action(_prev: StepActionState, formData: FormData): Promise<StepActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const feeRaw = String(formData.get("delivery_fee") ?? "").replace(",", ".");
@@ -318,6 +325,7 @@ export async function savePasso4Action(_prev: StepActionState, formData: FormDat
  * add_business_hours_periods) — por isso delete+insert em vez de upsert.
  */
 export async function savePasso5Action(_prev: StepActionState, formData: FormData): Promise<StepActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const rows: { restaurant_id: string; day_of_week: number; period_order: number; opens_at: string; closes_at: string }[] = [];
@@ -350,6 +358,7 @@ export async function savePasso5Action(_prev: StepActionState, formData: FormDat
 // ---------------------------------------------------------------------------
 
 export async function savePasso6Action(_prev: StepActionState, formData: FormData): Promise<StepActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const paymentPix = formData.get("payment_pix") === "on";
@@ -395,6 +404,7 @@ export async function savePasso6Action(_prev: StepActionState, formData: FormDat
  * duplicando se já existir alguma.
  */
 export async function savePasso7Action(_prev: StepActionState, formData: FormData): Promise<StepActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const name = String(formData.get("name") ?? "").trim();
