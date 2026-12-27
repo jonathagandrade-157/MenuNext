@@ -2,6 +2,8 @@
 
 Ensaio local com dados sintéticos. **Nada foi aplicado em produção nem em ambiente hospedado.** Não mesclar rascunhos em massa: cada passo abaixo exige autorização.
 
+**Atualização:** a ordem dos PRs e a publicação estão em [publicacao-pilha.md](publicacao-pilha.md), com o ensaio em [ensaio-integracao.md](ensaio-integracao.md). Daqui continua valendo o que trata dos dados antes de desfazer.
+
 ## Ordem dos PRs
 
 1. Pilha, nesta ordem: #32 → #33 → #34 → #35 a #46 → #47 a #52.
