@@ -5,7 +5,7 @@
 //   NODE_PATH=$(npm root -g) node scripts/homologacao/ensaio-integracao/versoes.mjs --confirm-reset --main-dir <cópia da main> [--so app:banco,...]
 //
 // Bancos: main (só as migrations da main), janela (tudo menos as que só podem entrar depois do app novo), final,
-// e janela+<rótulo> (janela com só uma delas, para saber qual quebra o quê): 090000, 095000, 20270104, 20270105.
+// e janela+<rótulo> (janela com só uma delas, para saber qual quebra o quê): 090000, 095000, 20270104, 20270105, 20270108.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -41,6 +41,7 @@ const DEPOIS_DO_APP = [
   "20261212095000_drop_advance_order_status_v1.sql",
   "20270104000000_billing_webhook_server_only.sql",
   "20270105000000_images_server_upload.sql",
+  "20270108000000_restaurants_select_owner.sql",
 ];
 /** Rótulo de uma pendente sozinha: a hora quando há, senão a data. */
 const rotulo = (f) => (f.slice(8, 14) === "000000" ? f.slice(0, 8) : f.slice(8, 14));
@@ -201,6 +202,26 @@ async function fluxos() {
     await dono.getByRole("button", { name: /Finalizar venda/ }).click();
     await dono.waitForTimeout(4000);
     exigir(contar("fulfillment_type = 'counter'") === antes + 1, "a venda não foi gravada");
+  });
+
+  await fluxo("equipe: abrir o painel", async () => {
+    tela = await nova(false);
+    // STAFF_B é da equipe da loja de teste (semente da homologação)
+    await go(tela, "/cadastro?mode=login");
+    await tela.locator('input[name="email"]').fill("staff-b@homologacao.invalid");
+    await tela.locator('input[name="password"]').fill(senha);
+    await tela.locator('input[name="password"]').press("Enter");
+    await tela.waitForURL(/\/(painel|onboarding)/, { timeout: 30000 });
+    exigir(!tela.url().includes("/onboarding"), "a equipe caiu na criação de loja");
+    const termos = tela.getByRole("button", { name: "Aceitar e continuar" });
+    await go(tela, "/painel/pedidos");
+    if (await termos.count()) {
+      await tela.getByRole("checkbox").first().check();
+      await termos.click();
+      await tela.waitForTimeout(2500);
+      await go(tela, "/painel/pedidos");
+    }
+    exigir(tela.url().includes("/painel/pedidos"), "o painel da equipe não abriu");
   });
 
   await fluxo("cadastro de loja nova", async () => {

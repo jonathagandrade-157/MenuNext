@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { assertMasterMfa, assertMasterNetwork } from "@/lib/masterGuard";
 import { parseAccessState, type AccessState } from "@/lib/accessState";
+import { isMissingRpc } from "@/lib/cash";
 import type { PixKeyType } from "@/lib/pix";
 
 export type RestaurantStatus = "draft" | "active" | "paused" | "closed";
@@ -210,10 +211,28 @@ export async function getPlatformSettings(supabase: SupabaseClient): Promise<Pla
 }
 
 /** Restaurante do usuário autenticado atual, ou null se ainda não criou nenhum. */
+/** O OWNER lê a linha da loja. A equipe não: recebe só as colunas de get_my_staff_restaurant (sem a chave Pix, o
+ * plano e a cobrança, que aqui voltam vazios). */
 export async function getMyRestaurant(supabase: SupabaseClient): Promise<Restaurant | null> {
   const { data, error } = await supabase.from("restaurants").select("*").maybeSingle();
   if (error) throw error;
-  return data as Restaurant | null;
+  if (data) return data as Restaurant;
+
+  const staff = await supabase.rpc("get_my_staff_restaurant");
+  // banco ainda sem a função: quem não recebeu a linha continua sem loja, como antes
+  if (staff.error && !isMissingRpc(staff.error)) throw staff.error;
+  const row = (staff.data as Record<string, unknown>[] | null)?.[0];
+  if (!row) return null;
+  return {
+    ...row,
+    payment_pix_key: null,
+    payment_pix_key_type: null,
+    payment_pix_holder_name: null,
+    payment_pix_city: null,
+    plan_id: null,
+    subscription_status: "pending",
+    subscription_current_period_end: null,
+  } as unknown as Restaurant;
 }
 
 /** Motivo do bloqueio de acesso do restaurante do usuário (null = liberado).

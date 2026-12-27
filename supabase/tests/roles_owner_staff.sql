@@ -360,7 +360,8 @@ begin
   insert into _cases (phase, persona, expect, label, stmt, verify, want) values
    (2,'staff_a','count','CONTROLE: STAFF le produtos da propria loja',   format('select count(*) from public.products where restaurant_id = %L', r_a), null, 3),
    (2,'staff_a','count','CONTROLE: STAFF le pedidos da propria loja',    format('select count(*) from public.orders where restaurant_id = %L', r_a), null, 3),
-   (2,'staff_a','count','CONTROLE: STAFF le a propria loja',             format('select count(*) from public.restaurants where id = %L', r_a), null, 1),
+   (2,'staff_a','count','CONTROLE: STAFF le a propria loja (pela funcao da equipe)', format('select count(*) from public.get_my_staff_restaurant() where id = %L', r_a), null, 1),
+   (2,'staff_a','count','STAFF NAO le a tabela da loja (chave Pix, plano e cobranca ficam com o OWNER)', format('select count(*) from public.restaurants where id = %L', r_a), null, 0),
    (2,'staff_a','count','STAFF NAO le produtos da loja B',               format('select count(*) from public.products where restaurant_id = %L', r_b), null, 0),
    (2,'staff_a','count','STAFF NAO le pedidos da loja B',                format('select count(*) from public.orders where restaurant_id = %L', r_b), null, 0);
 

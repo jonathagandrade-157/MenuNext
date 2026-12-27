@@ -12,19 +12,18 @@ import { checkIpRateLimit, checkRateLimit, hashIdentifier, tooManyAttemptsMessag
 import { callPublicRpc } from "@/lib/publicRpc";
 import { humanCheckError } from "@/lib/humanCheck";
 
+/** Mesma resposta para e-mail e CPF/CNPJ já usados: o cadastro não diz quem tem conta (JON-118, controle 15). */
+const SIGNUP_REFUSED = "Não foi possível criar a conta com esses dados. Se você já tem conta, entre ou recupere a senha.";
+
 function friendlyAuthError(message: string): string {
   const normalized = message.toLowerCase();
-  if (normalized.includes("already registered") || normalized.includes("already exists")) {
-    return "Este e-mail já está cadastrado. Tente entrar em vez de criar uma nova conta.";
-  }
+  if (normalized.includes("already registered") || normalized.includes("already exists")) return SIGNUP_REFUSED;
   // A violação do índice único de documento acontece dentro do trigger que
   // cria o profile, disparado durante o próprio signUp() — é o desempate
   // final para corrida entre dois cadastros simultâneos com o mesmo
   // CPF/CNPJ (a pré-checagem via is_document_eligible reduz a chance, mas
   // não fecha a corrida sozinha).
-  if (normalized.includes("profiles_document_unique") || normalized.includes("duplicate key")) {
-    return "Este CPF/CNPJ já utilizou o período de teste grátis do MenuNext.";
-  }
+  if (normalized.includes("profiles_document_unique") || normalized.includes("duplicate key")) return SIGNUP_REFUSED;
   // O trigger recusa qualquer cadastro sem CPF/CNPJ válido (ou sem
   // documento nenhum) — inclusive uma chamada direta à API de auth que
   // não passe pelo formulário. Na UI normal isso nunca deveria acontecer,
@@ -116,12 +115,7 @@ export async function signUpAction(
     const { data: eligible, error: eligibilityError } = await callPublicRpc<boolean>("is_document_eligible", {
       p_document: document,
     });
-    if (!eligibilityError && eligible === false) {
-      return {
-        status: "error",
-        message: "Este CPF/CNPJ já utilizou o período de teste grátis do MenuNext.",
-      };
-    }
+    if (!eligibilityError && eligible === false) return { status: "error", message: SIGNUP_REFUSED };
   }
 
   const { data, error } = await supabase.auth.signUp({

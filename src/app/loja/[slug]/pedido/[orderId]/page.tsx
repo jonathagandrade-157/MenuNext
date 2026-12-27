@@ -10,6 +10,7 @@ import { OrderStatusBadgeLive } from "@/components/loja/OrderStatusBadge";
 import { StoreNotFound } from "@/components/loja/StoreNotFound";
 import { discountLines } from "@/lib/promotions";
 import { getPublicOrderLoyalty } from "@/lib/loyaltyPublic";
+import { OrderDeliveryAddress } from "@/components/loja/OrderDeliveryAddress";
 import { ReviewForm } from "@/components/loja/ReviewForm";
 import { getReviewState } from "@/lib/reviewPublic";
 import { RepeatOrderButton } from "@/components/loja/RepeatOrderButton";
@@ -142,19 +143,7 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/pedido/[o
         <section className="space-y-1.5 rounded-2xl border border-border bg-surface-card p-4 shadow-card">
           <h2 className="text-body-lg font-bold text-graphite">{FULFILLMENT_LABEL[order.fulfillment_type]}</h2>
           {order.fulfillment_type === "delivery" ? (
-            <p className="text-sm text-text-muted">
-              {order.delivery_street}, {order.delivery_number}
-              {order.delivery_complement ? ` - ${order.delivery_complement}` : ""}
-              <br />
-              {order.delivery_neighborhood} — {order.delivery_city}
-              {order.delivery_state ? `/${order.delivery_state}` : ""}
-              {order.delivery_reference && (
-                <>
-                  <br />
-                  Referência: {order.delivery_reference}
-                </>
-              )}
-            </p>
+            <OrderDeliveryAddress order={order} />
           ) : (
             <p className="text-sm text-text-muted">
               {order.fulfillment_type === "dine_in" ? "Seu pedido será servido na mesa." : "Retire seu pedido diretamente no restaurante."}
