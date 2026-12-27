@@ -453,6 +453,16 @@ describe("mesa e retirada agendada: o total da tela é o gravado", () => {
       expect(await c.send(25)).toEqual({ status: "success", publicId: "pub-1", orderNumber: 7 });
       expect(h.publicRpc.mock.calls.map((call) => call[0])).toEqual(["create_checkout_order", c.legacy]);
     });
+
+    it(`${c.name}: desafio recusado ou serviço fora não cria pedido nem gasta o limite da loja`, async () => {
+      for (const message of ["Confirme que você não é um robô e tente novamente.", "Não foi possível confirmar que você não é um robô agora."]) {
+        h.human.mockResolvedValue(message);
+        expect(await c.send(25)).toEqual({ status: "error", message });
+      }
+      expect(h.human).toHaveBeenCalledWith(null, "pedido", { requiredWhereMandatory: true });
+      expect(h.publicRpc).not.toHaveBeenCalled();
+      expect(h.storeLimit).not.toHaveBeenCalled();
+    });
   }
 });
 
