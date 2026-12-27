@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { ACTIONS, type ActionClass as Class } from "@/lib/actionInventory";
 
 // ---------------------------------------------------------------------------
 // JON-118, controles 7 e 8 — inventário do que o app expõe.
@@ -25,8 +26,6 @@ const sources = walk(SRC).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.te
 const read = (f: string) => fs.readFileSync(f, "utf8");
 const hasFileDirective = (source: string) => /^\s*(?:(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*["']use server["']/.test(source);
 
-type Class = "dono" | "master" | "membro" | "banco" | "limitado";
-
 /** Marca exigida no corpo da ação. */
 const EVIDENCE: Record<Class, RegExp> = {
   dono: /\b(requireOwnerAction|requireOwnerPage|requireOwner)\(/,
@@ -34,65 +33,6 @@ const EVIDENCE: Record<Class, RegExp> = {
   membro: /\b(requireMember|requireRestaurant)\(|\.auth\.getUser\(/, // exige sessão; o que grava passa por RLS/RPC
   banco: /\.rpc\("(cash_open|cash_close|cash_record_movement|advance_order_status|cancel_order|assign_courier|mark_station_ready|is_slug_available)"/,
   limitado: /\bcheckIpRateLimit\(/, // pública, com limite por IP
-};
-
-const ACTIONS: Record<string, Partial<Record<Class, string[]>>> = {
-  "addons": {
-    dono: ["createAddonGroupAction", "updateAddonGroupAction", "toggleAddonGroupActiveAction", "deleteAddonGroupAction", "moveAddonGroupAction", "createAddonAction", "updateAddonAction", "deleteAddonAction", "moveAddonAction", "addProductAddonGroupAction", "removeProductAddonGroupAction", "moveProductAddonGroupAction"],
-    membro: ["toggleAddonAvailableAction"],
-  },
-  "aparencia": { dono: ["uploadLogoAction", "uploadCoverAction", "saveThemeColorAction", "saveBannerAction"] },
-  "auth": { limitado: ["signUpAction", "signInAction"] },
-  "bagAvailability": { limitado: ["getBagAvailabilityAction"] },
-  "cartReminder": { limitado: ["setCartReminderAction", "optOutCartReminderAction"] },
-  "cashSession": { banco: ["openCashAction", "closeCashAction", "recordCashMovementAction"] },
-  "categories": { dono: ["createCategoryAction", "updateCategoryAction", "toggleCategoryActiveAction", "deleteCategoryAction", "moveCategoryAction"] },
-  "checkoutQuote": { limitado: ["getCheckoutQuoteAction"] },
-  "combos": { dono: ["createComboAction", "updateComboAction", "toggleComboAvailableAction", "deleteComboAction", "moveComboAction", "addComboItemAction", "updateComboItemAction", "removeComboItemAction", "moveComboItemAction", "uploadComboImageAction", "removeComboImageAction"] },
-  "configuracoes": { dono: ["toggleRestaurantStatusAction", "saveContactInfoAction"] },
-  "counterOrders": { membro: ["createCounterOrderAction", "getCounterProductDetailAction", "getCounterQuoteAction", "previewCounterPromotionAction", "validateCounterCouponAction"] },
-  "couponValidate": { limitado: ["validateCouponAction"] },
-  "coupons": { dono: ["createCouponAction", "updateCouponAction", "toggleCouponActiveAction", "deleteCouponAction"] },
-  "courier": { banco: ["assignCourierAction"] },
-  "courierLink": { limitado: ["courierAdvanceAction"] },
-  "customerNotes": { dono: ["addCustomerNoteAction"] },
-  "delivery": { dono: ["saveDeliveryConfigAction"] },
-  "deliveryDelay": { membro: ["setShiftDelayAction"], limitado: ["getCheckoutDelayAction"] },
-  "deliveryLookup": { limitado: ["lookupDeliveryAction"] },
-  "deliveryZones": { dono: ["createDeliveryZoneAction", "updateDeliveryZoneAction", "toggleDeliveryZoneActiveAction", "deleteDeliveryZoneAction"] },
-  "horarios": { dono: ["saveHorariosConfigAction"] },
-  "informacoes": { dono: ["saveInformacoesAction"] },
-  "invites": { dono: ["createInviteAction", "revokeInviteAction", "resendInviteAction", "removeMemberAction"], membro: ["acceptInviteAction"] },
-  "legalAcceptance": { membro: ["acceptTermsAction"] },
-  "loyalty": { dono: ["saveLoyaltyAction"] },
-  "loyaltyStatus": { limitado: ["loyaltyStatusAction"] },
-  "master": { master: ["updatePlatformSettingsAction", "extendTrialAction", "setRestaurantFeatureAction"] },
-  "menuImport": { dono: ["importMenuAction"] },
-  "onboarding": {
-    dono: ["skipOnboardingStepAction", "savePasso2Action", "savePasso3Action", "savePasso4Action", "savePasso5Action", "savePasso6Action", "savePasso7Action"],
-    membro: ["savePasso1Action"],
-    banco: ["checkSlugAvailability"],
-  },
-  "orders": { banco: ["advanceOrderStatusAction", "cancelOrderAction"], limitado: ["submitOrderAction"] },
-  "pagamentos": { dono: ["savePagamentosConfigAction"] },
-  "passwordReset": { limitado: ["requestPasswordResetAction", "updatePasswordAction"] },
-  "pendingPayment": { membro: ["getPendingPaymentLinkAction"] },
-  "plans": { master: ["createPlanAction", "updatePlanAction", "togglePlanActiveAction", "deletePlanAction", "updateBillingSettingsAction", "updateSubscriptionProviderAction"] },
-  "products": {
-    dono: ["createProductAction", "updateProductAction", "toggleProductFeaturedAction", "moveProductAction", "deleteProductAction", "addProductImageAction", "removeProductImageAction", "moveProductImageAction", "setPrimaryProductImageAction"],
-    membro: ["toggleProductAvailableAction"],
-  },
-  "promotionPreview": { limitado: ["previewPromotionAction"] },
-  "promotions": { dono: ["createPromotionAction", "updatePromotionAction", "togglePromotionActiveAction", "deletePromotionAction"] },
-  "repeatOrder": { limitado: ["repeatOrderAction"] },
-  "review": { limitado: ["submitReviewAction"] },
-  "scheduleOrder": { limitado: ["submitScheduledOrderAction"] },
-  "scheduling": { dono: ["saveSchedulingAction"] },
-  "soldOut": { membro: ["listShiftItemsAction"] },
-  "stations": { banco: ["markStationReadyAction"] },
-  "subscription": { membro: ["subscribeToPlanAction"] },
-  "tableOrder": { limitado: ["submitTableOrderAction"] },
-  "tables": { dono: ["createTableAction", "setTableActiveAction", "setTableKioskAction", "newTableCodeAction"], membro: ["closeTableBillAction"] },
 };
 
 /** Ações cujo guarda não tem a marca da classe: cada uma com a marca própria. */
