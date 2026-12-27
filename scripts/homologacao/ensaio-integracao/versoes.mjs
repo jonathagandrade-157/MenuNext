@@ -248,7 +248,8 @@ async function fluxos() {
     tela = dono;
     await go(dono, "/painel/aparencia");
     const campo = dono.locator('input[type="file"][name="logo"]');
-    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpDAQAAAABJRU5ErkJggg==", "base64");
+    // imagem de verdade (o servidor reprocessa e recusa arquivo corrompido)
+    const png = await require("sharp")({ create: { width: 64, height: 64, channels: 3, background: "#c2410c" } }).png().toBuffer();
     await campo.setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
     await dono.locator("form", { has: campo }).getByRole("button", { name: "Salvar" }).click();
     await dono.waitForTimeout(5000);
