@@ -18,11 +18,33 @@ Nessa ordem, cardápio, pedido, login, painel, balcão e cadastro funcionaram em
 | Fazer | Parar se |
 |---|---|
 | Autorização do dono para: cópia da produção, migrations, variáveis e publicação | Faltar qualquer uma |
-| Escolher um horário de pouco movimento | — |
+| Escolher o horário de menor movimento (consulta abaixo), com os caixas fechados | Houver caixa aberto ou pedido em andamento na hora |
+| Conferir as lojas com retirada ligada (consulta abaixo) | Loja com retirada sem endereço e sem decisão do dono |
 | Decidir o registro das pendentes: `supabase db push` **não** enxerga `supabase/pending/`. Aplicar por `psql` e anotar, ou mover os arquivos para `supabase/migrations/` num PR próprio | Sem decisão |
 | Preparar um PR único do topo da pilha para a `main`. A árvore é a mesma dos 35 PRs em cadeia; mesclar um a um publicaria estados intermediários nunca testados | O CI desse PR falhar |
 
 **Tratar o merge na `main` como publicação do app** (conferir na Vercel se é automático). Não mesclar antes do passo 6.
+
+Consultas do passo 0, só leitura. O resultado não entra no repositório.
+
+```sql
+-- as horas com menos pedidos nos últimos 30 dias (1 = segunda-feira)
+select extract(isodow from created_at at time zone 'America/Sao_Paulo') as dia,
+       extract(hour from created_at at time zone 'America/Sao_Paulo') as hora, count(*)
+  from public.orders where created_at > now() - interval '30 days' group by 1, 2 order by 3, 1, 2 limit 10;
+
+-- na hora de começar: tudo zero
+select (select count(*) from public.cash_sessions where closed_at is null) as caixas_abertos,
+       (select count(*) from public.orders where status in ('received','confirmed','preparing','ready','out_for_delivery')
+         and created_at > now() - interval '1 day') as pedidos_em_andamento;
+
+-- o app atual só oferece entrega ao cliente; o novo oferece retirada onde a loja a tem ligada
+select slug, nullif(trim(address_street), '') is null or nullif(trim(address_number), '') is null
+             or nullif(trim(address_city), '') is null as sem_endereco
+  from public.restaurants where onboarding_completed and service_pickup order by 2 desc, 1;
+```
+
+Cada loja da última lista passa a mostrar **retirada** ao cliente no passo 6. O dono decide se é isso mesmo; a que está sem endereço precisa preenchê-lo ou desligar a retirada antes.
 
 ## 1. Conferir o que a produção tem (só leitura)
 
@@ -45,12 +67,18 @@ Comparar com `git ls-tree --name-only origin/main supabase/migrations/`. O ensai
 ```
 node scripts/backup/backup-db.mjs        # variáveis em scripts/backup/README.md
 node scripts/backup/backup-storage.mjs   # logo, capa e fotos não estão no banco
-node scripts/backup/verify-backup.mjs --dir backups --manifest <manifesto> --decrypt --restore-url <banco LOCAL descartável>
+node scripts/backup/verify-backup.mjs --dir backups --manifest <manifesto> --decrypt
 ```
 
-No banco local de destino: criar antes o esquema `extensions` com `pgcrypto` e `uuid-ossp`, e restaurar com um superusuário local.
+Prova, num Supabase **local** só com as migrations da `main`:
 
-- **Abortar se** a cópia falhar, o manifesto não conferir ou a restauração local der erro.
+```
+RESTORE_DATABASE_URL=<banco local> node scripts/backup/restore-data.mjs --dir backups --manifest <manifesto do banco>
+RESTORE_SUPABASE_URL=<api local> RESTORE_SERVICE_ROLE_KEY=<chave local> \
+  node scripts/backup/restore-storage.mjs --dir backups --manifest <manifesto do storage>
+```
+
+- **Abortar se** alguma cópia falhar ou algum dos dois não terminar em `OK`.
 
 ## 4. Fotografia antes
 
@@ -66,17 +94,27 @@ psql "$DATABASE_URL" -X -v corte="AAAA-MM-DD HH:MM:SS+00" -f scripts/homologacao
 for f in supabase/migrations/20261105010000_cash_movements.sql \
          supabase/migrations/20261106000000_cash_session_sales.sql \
          $(ls supabase/pending/*.sql | sort | grep -v -e 20261212090000 -e 20261212095000); do
+  [[ -n "${DESDE:-}" && "$(basename "$f")" < "$DESDE" ]] && continue
   echo "== $f"
-  psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -c "set lock_timeout = '5s'" -f "$f" || break
+  psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -c "set lock_timeout = '5s'" -f "$f" || { echo "PAROU em $(basename "$f")"; break; }
 done
 ```
+
+**Se aparecer `canceling statement due to lock timeout`:** outra sessão está usando a tabela. O arquivo foi desfeito inteiro; os anteriores ficaram. Ver quem segura a trava:
+
+```sql
+select pid, state, now() - xact_start as ha, left(query, 80) from pg_stat_activity
+ where datname = current_database() and xact_start < now() - interval '5 seconds' order by xact_start;
+```
+
+Esperar a transação terminar e rodar o laço de novo com `DESDE=<arquivo do PAROU>` (nunca do começo). Depois de três tentativas, abortar e remarcar. No ensaio, uma leitura aberta em `orders` parou o laço no terceiro arquivo pendente, e a retomada aplicou os 27 restantes.
 
 30 arquivos. No ensaio, as 32 (estas e as duas do passo 7) levaram menos de 2 s com 30 mil pedidos; o volume real não é conhecido.
 
 Depois: rodar a conferência com o mesmo corte e comparar (`diff`). Com o app atual, fazer um pedido de teste numa loja de teste, avançá-lo no painel e fazer uma venda no balcão.
 
 - **Abortar se** um arquivo falhar (a transação dele é desfeita; não seguir para o próximo), se a conferência diferir em algo que não seja mudança de status feita no meio, ou se um fluxo falhar.
-- **Voltar:** aplicar os `supabase/pending/rollback/*.down.sql` **só dos arquivos aplicados**, do mais novo ao mais antigo, cada um numa transação. O app não muda. As duas de `supabase/migrations/` não têm rollback e convivem com o app atual.
+- **Voltar:** normalmente não precisa: o app atual funciona com o banco na janela. Se precisar, aplicar os `supabase/pending/rollback/*.down.sql` **só dos arquivos aplicados**, do mais novo ao mais antigo, cada um como no laço acima (uma transação, `lock_timeout`), parando antes de `20261212020000` se já houver caixa fechado depois dela. As duas de `supabase/migrations/` não têm rollback e convivem com o app atual.
 
 ## 6. Publicar o app novo
 
@@ -87,7 +125,7 @@ Mesclar o PR único na `main`. Conferir cardápio, pedido, login, painel, balcã
 
 ## 7. As duas migrations restantes
 
-Só depois de o app novo estar no ar e conferido.
+Só depois de o app novo estar no ar e conferido. Com o app atual, `20261212090000` para a **venda no balcão** e `20261212095000` para o **avanço de pedido no painel**.
 
 ```
 for f in supabase/pending/20261212090000_revoke_public_checkout_rpcs.sql \
@@ -118,6 +156,30 @@ Preferir sempre voltar só o app (acima). Desfazer migrations apaga o dado das f
 
 ## Restaurar a cópia (dado corrompido)
 
-Perde tudo o que entrou depois da cópia. Num projeto Supabase não há superusuário, e o `pg_restore` completo não é o caminho. O que foi ensaiado localmente, como `postgres`: projeto novo, as migrations da `main`, e **só os dados** de `public`, `auth.users` e `auth.identities`, numa transação com `set session_replication_role = replica` (passo 6 do `ensaio.mjs`). Isso ainda precisa ser provado num projeto Supabase de teste. Projeto novo significa endereço e chaves novos: atualizar as variáveis, publicar de novo e reenviar os arquivos do Storage.
+**Perde tudo o que entrou depois da cópia.** Se o plano do provedor tiver cópia própria ou "restaurar para um projeto novo", é o primeiro caminho. Sem isso, o que serve a um projeto Supabase (sem superusuário):
 
-Se o plano do provedor tiver cópia própria, ela é o primeiro caminho.
+1. Criar um projeto novo.
+2. Aplicar nele **as mesmas migrations que a origem tinha** quando a cópia foi feita.
+3. Banco (o identificador da produção atual vai em `BACKUP_PROTECTED_REFS`):
+   ```
+   RESTORE_DATABASE_URL=<projeto novo> node scripts/backup/restore-data.mjs --dir backups --manifest <banco> --allow-remote-ref <ref novo>
+   ```
+4. Arquivos:
+   ```
+   RESTORE_SUPABASE_URL=https://<ref novo>.supabase.co RESTORE_SERVICE_ROLE_KEY=<chave nova> \
+     node scripts/backup/restore-storage.mjs --dir backups --manifest <storage> --allow-remote-ref <ref novo>
+   ```
+5. Refazer as configurações do projeto (login, e-mail, endereços de retorno), trocar as variáveis na Vercel e publicar de novo.
+
+`restore-data.mjs` recusa destino com contas ou lojas. Numa única transação, desliga os gatilhos só na própria sessão (`session_replication_role = replica`), para o cadastro não recriar perfis, o histórico não duplicar e a numeração não andar; apaga o que as migrations semearam; carrega `auth.users`, `auth.identities`, `auth.mfa_factors` e depois `public`, com as sequências. No fim confere linhas por tabela contra a cópia, chaves estrangeiras sem pai, contadores de pedido e sequências.
+
+## O que só o projeto hospedado confirma
+
+O ensaio usou a imagem local do Supabase. Testar num projeto de teste antes:
+
+- quais migrations a produção tem, e o tempo e os bloqueios com o volume real (há um limite de tempo por comando no hospedado);
+- `restore-data.mjs` com o papel `postgres` de um projeto novo (a documentação do Supabase usa a mesma carga com gatilhos desligados) e com a versão do Auth de lá, que pode ter colunas diferentes;
+- o papel somente leitura `backup_ro` copiando o esquema `auth`;
+- as chaves mudam: todos precisam entrar de novo (a senha continua); o segundo fator do painel master pode precisar ser recadastrado;
+- a API real do Storage (tipos e tamanhos aceitos) e a publicação do Realtime;
+- configurações de login, e-mail e endereços de retorno, que não estão na cópia.

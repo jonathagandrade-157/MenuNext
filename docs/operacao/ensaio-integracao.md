@@ -189,4 +189,28 @@ Bancos: `main` (só as migrations da `main`), `janela` (todas menos `20261212090
 - Publicar o app novo antes das migrations para o painel e o balcão.
 - Voltar o app para a `main` depois das duas últimas migrations também para os dois. Antes de voltar o app, desfazer essas duas.
 
+Qual das duas quebra o quê, com o app da `main`:
+
+| App | Banco | painel: ver e avançar pedido | balcão: abrir caixa e vender |
+|---|---|---|---|
+| `main` | `janela` + `20261212090000` | ok | **falha** |
+| `main` | `janela` + `20261212095000` | **falha** | ok |
+
 Não cobertos aqui: pedido do cliente com o anti-robô ligado, envio de e-mail, pagamento online, iFood e WhatsApp.
+
+## Restauração sem superusuário, com os arquivos
+
+```
+node scripts/homologacao/ensaio-integracao/restauracao.mjs --confirm-reset --main-dir <cópia da main compilada>
+```
+
+Origem: 6 lojas, 30 mil pedidos, 8 contas, 5 imagens sintéticas. Cópia do banco (`backup-db.mjs`, papel somente leitura) e do Storage (`backup-storage.mjs`), "projeto novo" com as migrations da `main`, `restore-data.mjs` e `restore-storage.mjs`.
+
+- Destino com dados: recusado.
+- Banco: 38 tabelas, cerca de 128 mil linhas, 2,5 s; conteúdo de `public` e das três tabelas de `auth` idêntico, linha a linha.
+- Arquivos: 5 de 5 com o mesmo SHA-256, também pelo endereço público. As tabelas não guardam o endereço do projeto, então um projeto novo não quebra as imagens.
+- No app: login com a senha antiga, pedido novo com o número seguinte (3 → 4), painel abre com ele, e avançar um pedido grava uma linha de histórico.
+
+## Trava durante a aplicação
+
+Com uma leitura aberta em `orders`, o laço do roteiro (`lock_timeout` de 5 s) parou em `20261212010000`, sem deixar nada desse arquivo. Liberada a trava, a retomada com `DESDE` aplicou os 27 restantes sem erro.
