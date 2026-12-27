@@ -1,3 +1,4 @@
+import { isStoreOutsideHours } from "@/lib/store";
 import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
 import { DEFAULT_THEME_COLOR } from "@/lib/pwa";
@@ -113,6 +114,7 @@ export default async function PainelLayout({ children }: { children: React.React
       );
 
   const accessState = await getMyAccessState(supabase);
+  const outsideHours = await isStoreOutsideHours(supabase, restaurant.id);
 
   const rawName = user.user_metadata?.name;
   const userName = typeof rawName === "string" && rawName.trim() ? rawName.trim() : null;
@@ -128,7 +130,7 @@ export default async function PainelLayout({ children }: { children: React.React
           storeSlug={restaurant.slug}
           storeLocation={storeLocation}
           logoUrl={logoUrl}
-          isOpen={restaurant.status === "active"}
+          isOpen={restaurant.status === "active" && !outsideHours}
           userName={userName}
           roleLabel={isOwner ? "Proprietário" : "Equipe"}
         />

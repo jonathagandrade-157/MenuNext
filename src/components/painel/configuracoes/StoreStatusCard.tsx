@@ -12,7 +12,7 @@ import { toggleRestaurantStatusAction } from "@/lib/actions/configuracoes";
  * (ok/erro) sem depender do timing do refresh automático do Next após a
  * Server Action.
  */
-export function StoreStatusCard({ initialStatus }: { initialStatus: "active" | "paused" }) {
+export function StoreStatusCard({ initialStatus, outsideHours }: { initialStatus: "active" | "paused"; outsideHours: boolean }) {
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -39,12 +39,14 @@ export function StoreStatusCard({ initialStatus }: { initialStatus: "active" | "
           <h2 className="text-body-lg font-bold uppercase tracking-wide text-text-muted">Status da loja</h2>
           <p className="mt-1 text-body-md text-text-muted">
             {isActive
-              ? "Sua loja está aberta e recebendo novos pedidos normalmente."
+              ? outsideHours
+                ? "Fora do horário de funcionamento: o cliente vê o cardápio, mas não consegue pedir. Ajuste em Horários."
+                : "Sua loja está aberta e recebendo novos pedidos normalmente."
               : "Sua loja está pausada — o cardápio continua visível para os clientes, mas o checkout fica bloqueado para novos pedidos até você reabrir."}
           </p>
         </div>
-        <Badge tone={isActive ? "success" : "neutral"} pulse={isActive}>
-          {isActive ? "Loja Aberta" : "Loja Pausada"}
+        <Badge tone={!isActive ? "neutral" : outsideHours ? "warning" : "success"} pulse={isActive && !outsideHours}>
+          {!isActive ? "Loja Pausada" : outsideHours ? "Fechada agora" : "Loja Aberta"}
         </Badge>
       </div>
 

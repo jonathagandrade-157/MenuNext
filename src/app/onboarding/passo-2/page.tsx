@@ -6,7 +6,7 @@ export default async function Passo2Page() {
   const { restaurant } = await requireOnboardingStep(2);
 
   return (
-    <OnboardingShell step={2} title="Onde fica o seu restaurante?" description="Usamos esse endereço para calcular a área de entrega.">
+    <OnboardingShell step={2} title="Onde fica o seu restaurante?" description="É o endereço que o cliente vê para retirar o pedido, e o ponto de partida da entrega.">
       <Passo2Form restaurant={restaurant!} />
     </OnboardingShell>
   );

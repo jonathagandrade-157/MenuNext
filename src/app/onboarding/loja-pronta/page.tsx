@@ -1,3 +1,4 @@
+import { isStoreOutsideHours } from "@/lib/store";
 import Link from "next/link";
 import { ArrowRight, Check, CircleDashed } from "lucide-react";
 import { getOnboardingProgress, requireOnboardingCompleted } from "@/lib/tenant";
@@ -36,7 +37,12 @@ export default async function LojaProntaPage() {
   // completed_steps só tem os passos realmente salvos ("Pular por enquanto" não conta).
   const done = new Set(progress?.completed_steps ?? []);
   const pending = STEPS.filter((s) => !done.has(s.step));
-  const badge = restaurant.status === "active" || restaurant.status === "paused" ? STATUS_BADGE[restaurant.status] : null;
+  const closedByHours = restaurant.status === "active" && (await isStoreOutsideHours(supabase, restaurant.id));
+  const badge = closedByHours
+    ? ({ tone: "warning", label: "Fechada agora", pulse: false } as const)
+    : restaurant.status === "active" || restaurant.status === "paused"
+      ? STATUS_BADGE[restaurant.status]
+      : null;
 
   return (
     <div className="min-h-screen bg-surface">
@@ -70,6 +76,15 @@ export default async function LojaProntaPage() {
             )}
           </div>
 
+          {closedByHours && (
+            <p className="mt-3 text-body-sm text-text-muted">
+              Agora está fora do horário da loja: o cliente vê o cardápio, mas não consegue pedir.{" "}
+              <Link href="/painel/horarios" className="font-semibold text-primary underline">
+                Ajustar horários
+              </Link>
+            </p>
+          )}
+
           <div className="mt-5 rounded-lg bg-surface-subdued px-4 py-3">
             <p className="text-body-sm font-semibold text-text-muted">Seu endereço digital</p>
             <p className="mt-1 break-all font-mono text-body-md text-graphite">{storeUrl}</p>
@@ -81,6 +96,18 @@ export default async function LojaProntaPage() {
               Ver como cliente ↗
             </LinkButton>
           </div>
+        </Card>
+
+        <Card className="mt-4 p-5 text-left sm:p-6">
+          <h2 className="text-label-lg text-graphite">Faça um pedido de teste</h2>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-body-md text-text-muted">
+            <li>Toque em “Ver como cliente”, peça um item e finalize.</li>
+            <li>O pedido aparece em Pedidos, no seu painel.</li>
+            <li>Depois do teste, abra o pedido e toque em “Cancelar pedido”.</li>
+          </ol>
+          <LinkButton href="/painel/pedidos" variant="secondary" className="mt-3">
+            Abrir Pedidos
+          </LinkButton>
         </Card>
 
         {pending.length > 0 && (

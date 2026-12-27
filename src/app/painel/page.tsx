@@ -5,6 +5,7 @@ import { getBestSellingProducts } from "@/lib/bestsellers";
 import { getCustomerOrders } from "@/lib/customers";
 import { getSetupChecklist } from "@/lib/setup";
 import { getStoreUrl } from "@/lib/site-url";
+import { isStoreOutsideHours } from "@/lib/store";
 import {
   computeBestSellersToday,
   computeChannelSplit,
@@ -47,6 +48,7 @@ export default async function PainelDashboardPage() {
   const membership = await getMyMembership(supabase, restaurant.id);
   const isOwner = membership?.role === "OWNER";
 
+  const outsideHours = await isStoreOutsideHours(supabase, restaurant.id);
   const [
     metrics,
     checklist,
@@ -102,6 +104,7 @@ export default async function PainelDashboardPage() {
       </div>
 
       <StoreStatusBar
+        outsideHours={outsideHours}
         initialStatus={restaurant.status === "active" ? "active" : "paused"}
         unavailableProductCount={unavailableProductCount}
         canToggle={isOwner}
