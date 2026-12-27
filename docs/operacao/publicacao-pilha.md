@@ -7,9 +7,9 @@ Regra geral: um passo por vez. Se o critério de aborto aparecer, pare, faça o 
 
 ## Ordem e motivo
 
-1. Banco até a **janela** (todas as migrations que faltam, menos quatro).
+1. Banco até a **janela** (todas as migrations que faltam, menos cinco).
 2. App novo.
-3. As quatro migrations restantes: `20261212090000`, `20261212095000`, `20270104000000` e `20270105000000`.
+3. As cinco migrations restantes: `20261212090000`, `20261212095000`, `20270104000000`, `20270105000000` e `20270108000000`.
 
 Nessa ordem, cardápio, pedido, login, painel, balcão e cadastro funcionaram em todos os passos. Publicar o app antes do banco para o painel e o balcão. Voltar o app depois do passo 3, sem desfazer as restantes, também.
 
@@ -163,7 +163,7 @@ select pid, state, now() - xact_start as ha, left(query, 80) from pg_stat_activi
 
 Esperar a transação terminar e repetir o mesmo comando: o que já está registrado é pulado. Depois de três tentativas, abortar e remarcar.
 
-30 arquivos (a do passo 3.1 é pulada). No ensaio, as 33 (estas, a do 3.1 e duas do passo 7; as outras duas vieram depois) levaram de 2 a 3 s de SQL com 30 mil pedidos; o volume real não é conhecido.
+30 arquivos (a do passo 3.1 é pulada). No ensaio, as 33 (estas, a do 3.1 e duas do passo 7; as demais vieram depois) levaram de 2 a 3 s de SQL com 30 mil pedidos; o volume real não é conhecido.
 
 Depois: rodar a conferência com o mesmo corte e comparar (`diff`). Com o app atual, fazer um pedido de teste numa loja de teste, avançá-lo no painel e fazer uma venda no balcão.
 
@@ -181,15 +181,15 @@ Fazer **um pedido real de teste** pelo domínio de produção, num celular: o de
 - **Abortar se** algum falhar.
 - **Voltar:** promover a publicação anterior na Vercel. O banco na janela atende o app antigo; não mexer nele. Nada se perde, mas pedidos de mesa ou iFood criados nesse intervalo aparecem sem tipo no app antigo: concluir ou cancelar antes.
 
-## 7. As quatro migrations restantes
+## 7. As cinco migrations restantes
 
-Só depois de o app novo estar no ar e conferido. Com o app atual, `20261212090000` para a **venda no balcão**, `20261212095000` para o **avanço de pedido no painel**, `20270104000000` para o **webhook de cobrança** e `20270105000000` para o **envio de imagem**.
+Só depois de o app novo estar no ar e conferido. Com o app atual, `20261212090000` para a **venda no balcão**, `20261212095000` para o **avanço de pedido no painel**, `20270104000000` para o **webhook de cobrança**, `20270105000000` para o **envio de imagem** e `20270108000000` manda a **equipe** para a tela de criar loja.
 
 ```
 bash scripts/operacao/migrar-pilha.sh restantes
 ```
 
-Conferir de novo os seis fluxos e enviar uma imagem na loja de teste. Se houver assinatura com webhook cadastrado no provedor, conferir no painel do Asaas que as entregas seguintes respondem 200; 503 é a chave de servidor faltando, 401 é o token.
+Conferir de novo os seis fluxos, enviar uma imagem na loja de teste e entrar com uma conta da equipe: o painel abre com os pedidos. Se houver assinatura com webhook cadastrado no provedor, conferir no painel do Asaas que as entregas seguintes respondem 200; 503 é a chave de servidor faltando, 401 é o token.
 
 - **Voltar (manter o app novo):** `bash scripts/operacao/migrar-pilha.sh desfazer restantes`.
 - **Voltar o app:** **primeiro** `desfazer restantes`, **depois** promover a publicação anterior.
