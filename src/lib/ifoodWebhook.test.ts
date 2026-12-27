@@ -73,6 +73,8 @@ describe("handleIfoodWebhook", () => {
     await handleIfoodWebhook(body, signIfoodBody(body, SECRET), d);
     expect(d.apply).toHaveBeenCalledWith(expect.objectContaining({ p_event_id: "e1", p_merchant_id: "m-a", p_external_id: "p1", p_code: "PLC" }));
     expect(await send("created")).toEqual({ status: 202, body: { result: "created" } });
+    // resposta 2xx: o provedor não reenvia o pedido que a loja sem acesso não pode receber
+    expect(await send("store_blocked")).toEqual({ status: 202, body: { result: "store_blocked" } });
     expect((await send("duplicate")).status).toBe(202);
     expect((await send("unknown_merchant")).status).toBe(403);
     expect((await send("needs_order")).status).toBe(422);

@@ -11,7 +11,6 @@ Situações:
 - **aprovado no código**: há evidência executável nesta SHA;
 - **hospedado**: falta conferir no ambiente publicado, pela [conferência de segurança do hospedado](../operacao/publicacao-pilha.md#conferência-de-segurança-do-hospedado-depois-de-publicar);
 - **limitação aceita**: ficou assim de propósito, com a compensação indicada;
-- **parcial**: há decisão do dono em aberto, registrada fora do repositório.
 
 | # | Controle | Situação | Evidência | O que falta ou limita |
 |---|---|---|---|---|
@@ -20,7 +19,7 @@ Situações:
 | 3 | Chave pública separada da privilegiada | aprovado no código | `src/lib/supabase/admin.ts`; `src/lib/surface.test.ts` | — |
 | 4 | RLS, permissões, funções e isolamento de Storage | aprovado no código | `supabase/pending/tests/controle_acesso.sql` (cada tabela e função por papel e por outra loja; objeto novo sem classificação reprova) | — |
 | 5 | Criptografia em trânsito e em repouso; backups | hospedado | não se prova no repositório | conexão cifrada e cópia de segurança restaurada |
-| 6 | Autenticação no servidor; sessão expirada e conta suspensa | parcial | `src/lib/actions/ownerGuard.test.ts`; `src/lib/actions/blockedStore.test.ts` | decisão do dono em aberto |
+| 6 | Autenticação no servidor; sessão expirada e conta suspensa | limitação aceita | `src/lib/actions/ownerGuard.test.ts`; `src/lib/actions/blockedStore.test.ts`; `supabase/pending/tests/blocked_store_sales.sql` | limitação temporária, registrada fora do repositório |
 | 7 | Autorização por operação, papel, dono e loja | aprovado no código | `controle_acesso.sql`; `src/lib/surface.test.ts` (toda ação, rota e página classificada); `ownerGuard.test.ts` | — |
 | 8 | Campos aceitos do cliente | aprovado no código | `src/lib/surface.test.ts` (lista revisada por ação); colunas concedidas conferidas em `controle_acesso.sql` | — |
 | 9 | Cookies, CSRF e CORS | limitação aceita; hospedado | `src/lib/supabase/cookies.test.ts`; `scripts/homologacao/sessao-cookies.e2e.cjs` | o cookie de sessão não é `HttpOnly` (o navegador lê a sessão); compensado pela `Content-Security-Policy` com nonce. Conferir `Secure` no publicado |
@@ -29,7 +28,7 @@ Situações:
 | 12 | Anti-robô | aprovado no código; hospedado | `src/lib/turnstile.test.ts`; `scripts/homologacao/anti-robo.e2e.cjs` (chaves de teste, serviço simulado) | criar as duas chaves reais; comportamento numa queda do serviço em [turnstile.md](turnstile.md) |
 | 13 | Consultas parametrizadas, `SECURITY DEFINER`, `search_path`, `EXECUTE` | aprovado no código | `controle_acesso.sql` (definer sem `search_path` reprova; matriz de `EXECUTE`) | — |
 | 14 | Validação de entrada no servidor | aprovado no código | `src/lib/actionInput.test.ts`; `src/lib/actions/inputLimits.test.ts` (abuso em cada ação do inventário); `src/lib/readBodyLimited.test.ts` | — |
-| 15 | Vazamentos em erros, logs e enumeração | parcial | `src/lib/actions/signUpPrivacy.test.ts`; `src/lib/sentryScrub.test.ts` | decisão do dono em aberto |
+| 15 | Vazamentos em erros, logs e enumeração | limitação aceita | `src/lib/actions/signUpPrivacy.test.ts`; `src/lib/sentryScrub.test.ts` | limitação temporária, registrada fora do repositório |
 | 16 | Envio de arquivos | aprovado no código | `src/lib/storage/assets.test.ts`; `supabase/tests/storage_path_hardening.sql`; `scripts/operacao/imagens-orfas.sql` | — |
 | 17 | Respostas mínimas | aprovado no código; limitação aceita | `supabase/pending/tests/public_order_privacy.sql`; `supabase/pending/tests/staff_restaurant_columns.sql`; `src/lib/getMyRestaurant.test.ts` | a equipe continua lendo o custo dos produtos, usado no quadro de margem da tela inicial |
 | 18 | Cabeçalhos e CSP | aprovado no código; hospedado | `src/lib/csp.test.ts`; `src/proxy.ts` | cabeçalhos no endereço publicado |
