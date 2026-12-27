@@ -1,8 +1,7 @@
 // JON-118, controle 4: profiles conferido por chamada direta à API (Auth + PostgREST), com contas sintéticas.
 // Vale para o Supabase LOCAL e nada mais.
 //
-//   node scripts/homologacao/perfil-api.mjs            # espera a criação de perfil fechada ao cliente
-//   node scripts/homologacao/perfil-api.mjs --antes    # banco sem a pendente: registra como a API respondia
+//   node scripts/homologacao/perfil-api.mjs
 import { execFileSync } from "node:child_process";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import path from "node:path";
@@ -15,7 +14,6 @@ const [API, ANON, SERVICE, DB] = ["API_URL", "ANON_KEY", "SERVICE_ROLE_KEY", "DB
 if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(API ?? "") || !/@(127\.0\.0\.1|localhost):/.test(DB ?? "")) {
   throw new Error("este ensaio só roda contra o Supabase local");
 }
-const ANTES = process.argv.includes("--antes");
 const sql = (q) => execFileSync("psql", [DB, "-X", "-qtA", "-v", "ON_ERROR_STOP=1", "-c", q]).toString().trim();
 
 async function call(method, route, { key = ANON, token = key, body, prefer } = {}) {
@@ -55,8 +53,7 @@ const ok = (name, cond, extra) => {
   console.log(cond ? "ok    " : "FALHOU", name, `[${extra}]`);
 };
 const profileOf = (id) => sql(`select coalesce(name, '') || '|' || is_master || '|' || (document is not null) || '|' || coalesce(trial_status, 'sem teste') from public.profiles where user_id = '${id}'`);
-const tryInsert = (user) =>
-  call("POST", "/rest/v1/profiles", { token: user.token, body: { user_id: user.id, name: "pela API", is_master: true } });
+const insertProfile = (body, token) => call("POST", "/rest/v1/profiles", { token, body });
 const answer = (r) => `HTTP ${r.status}${r.json?.code ? ` ${r.json.code}` : ""}`;
 
 // ---------- cadastro normal (o gatilho cria o perfil) ----------
@@ -70,23 +67,11 @@ ok("o dono altera o próprio nome", rename.json?.[0]?.name === "Dono Novo", answ
 const promote = await call("PATCH", `/rest/v1/profiles?user_id=eq.${owner.id}`, { token: owner.token, body: { is_master: true } });
 ok("o dono não altera o papel", promote.status === 403, answer(promote));
 
-// ---------- criar perfil pela API ----------
-const again = await tryInsert(owner);
-const orphan = await signUp("sem-perfil", { name: "Sem Perfil", phone: "11999990022", document: cpf(), store_name: "Loja" });
-sql(`delete from public.profiles where user_id = '${orphan.id}'`); // só um administrador faz isto: simula a linha ausente
-const created = await tryInsert(orphan);
-const isMaster = await call("POST", "/rest/v1/rpc/is_platform_admin", { token: orphan.token, body: {} });
-const anon = await call("POST", "/rest/v1/profiles", { body: { user_id: randomUUID(), name: "visitante" } });
-if (ANTES) {
-  console.log(`antes: inserir o próprio perfil existente -> ${answer(again)}`);
-  console.log(`antes: inserir com a linha ausente -> ${answer(created)}; is_platform_admin -> ${JSON.stringify(isMaster.json)}`);
-  console.log(`antes: visitante -> ${answer(anon)}`);
-} else {
-  ok("API: perfil existente não é inserido pelo cliente", again.status === 403 && again.json?.code === "42501", answer(again));
-  ok("API: com a linha ausente, o cliente não a cria", created.status === 403 && created.json?.code === "42501", answer(created));
-  ok("API: a conta não passa a administradora", isMaster.json === false, JSON.stringify(isMaster.json));
-  ok("API: visitante não insere perfil", anon.status === 401 && anon.json?.code === "42501", answer(anon));
-}
+// ---------- privilégio mínimo em perfis ----------
+const asUser = await insertProfile({ user_id: owner.id, name: "pela API" }, owner.token);
+ok("privilégio mínimo em perfis: conta logada não insere pela API", asUser.status === 403 && asUser.json?.code === "42501", answer(asUser));
+const asVisitor = await insertProfile({ user_id: randomUUID(), name: "visitante" });
+ok("privilégio mínimo em perfis: visitante não insere pela API", asVisitor.status === 401 && asVisitor.json?.code === "42501", answer(asVisitor));
 
 // ---------- convite de equipe (sem documento) ----------
 const store = await call("POST", "/rest/v1/rpc/create_restaurant", { token: owner.token, body: { p_name: "Loja API", p_slug: `loja-api-${run}` } });

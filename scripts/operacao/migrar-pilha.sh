@@ -3,17 +3,22 @@
 # supabase_migrations.schema_migrations na mesma transação. Roteiro: docs/operacao/publicacao-pilha.md.
 #
 #   migrar-pilha.sh estado              o que está e o que não está registrado (só leitura)
-#   migrar-pilha.sh janela              tudo menos as duas que só entram depois do app novo
+#   migrar-pilha.sh primeiro            só a de privilégio mínimo em perfis, antes das demais (funciona com o app atual)
+#   migrar-pilha.sh janela              tudo menos as duas que só entram depois do app novo (pula o que já entrou)
 #   migrar-pilha.sh restantes           as duas (só com o app novo no ar)
 #   migrar-pilha.sh desfazer restantes  desfaz só as duas (antes de voltar o app)
 #   migrar-pilha.sh desfazer <versão>   desfaz as registradas MAIORES que <versão>, na ordem inversa da aplicação
-#                                       (20261106000000 desfaz todos os pendentes; as duas de supabase/migrations ficam)
+#                                       (20261106000000 desfaz os pendentes; ficam as duas de supabase/migrations e a
+#                                       do comando `primeiro`)
+#   migrar-pilha.sh desfazer primeiro   desfaz só a do comando `primeiro`
 #
 # Rodar da raiz do repositório. DATABASE_URL: conexão direta ou pooler em modo sessão (porta 5432), SEM a senha;
 # a senha vem de PGPASSFILE ou PGPASSWORD. Repetir o mesmo comando depois de um erro é seguro: pula o que já entrou.
 set -euo pipefail
 
 DEPOIS_DO_APP='20261212090000|20261212095000'
+# independente das demais e do app atual: pode entrar antes de todas, e desfazer a pilha não a retira
+PRIMEIRO='20270103000000'
 : "${DATABASE_URL:?defina DATABASE_URL (sem a senha)}"
 case "$DATABASE_URL" in
   *:6543*) echo "RECUSADO: porta 6543 é o pooler em modo transação. Use a conexão direta ou o modo sessão (5432)." >&2; exit 2 ;;
@@ -50,6 +55,10 @@ case "${1:-}" in
       if registrada "$v"; then echo "aplicada  $(basename "$f" .sql)"; else echo "falta     $(basename "$f" .sql)"; fi
     done
     ;;
+  primeiro)
+    for f in $(arquivos | grep "$PRIMEIRO"); do aplicar "$f"; done
+    echo "primeiro completo"
+    ;;
   janela)
     for f in $(arquivos | grep -Ev "$DEPOIS_DO_APP"); do aplicar "$f"; done
     echo "janela completa"
@@ -59,14 +68,17 @@ case "${1:-}" in
     echo "restantes completas"
     ;;
   desfazer)
-    limite="${2:?informe restantes ou a versão limite, ex.: desfazer 20261212020000 (ela e as anteriores ficam)}"
+    limite="${2:?informe restantes, primeiro ou a versão limite, ex.: desfazer 20261212020000 (ela e as anteriores ficam)}"
     # ordem inversa da aplicação: primeiro as duas que entraram por último, depois as demais da mais nova para a mais antiga
     lista="$(arquivos | grep '^supabase/pending/' | grep -E "$DEPOIS_DO_APP" | sort -r)"
     if [[ "$limite" == restantes ]]; then
       limite=00000000000000
+    elif [[ "$limite" == primeiro ]]; then
+      lista="$(arquivos | grep "$PRIMEIRO")"
+      limite=00000000000000
     else
       [[ "$limite" =~ ^[0-9]{14}$ ]] || { echo "versão inválida: $limite" >&2; exit 2; }
-      lista+=$'\n'"$(arquivos | grep '^supabase/pending/' | grep -Ev "$DEPOIS_DO_APP" | sort -r)"
+      lista+=$'\n'"$(arquivos | grep '^supabase/pending/' | grep -Ev "$DEPOIS_DO_APP|$PRIMEIRO" | sort -r)"
     fi
     for f in $lista; do
       nome="$(basename "$f" .sql)"
@@ -83,7 +95,7 @@ case "${1:-}" in
     echo "desfazer $2: pronto"
     ;;
   *)
-    echo "uso: migrar-pilha.sh estado | janela | restantes | desfazer restantes|<versão>" >&2
+    echo "uso: migrar-pilha.sh estado | primeiro | janela | restantes | desfazer restantes|primeiro|<versão>" >&2
     exit 2
     ;;
 esac

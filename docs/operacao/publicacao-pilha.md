@@ -109,6 +109,29 @@ RESTORE_SUPABASE_URL=<api local> RESTORE_SERVICE_ROLE_KEY=<chave local> \
 
 - **Abortar se** alguma cópia falhar ou algum dos dois não terminar em `OK`.
 
+## 3.1 Privilégio mínimo em perfis (antes de abrir ao público)
+
+Logo depois da reativação e da cópia, antes de divulgar o endereço ou de liberar o uso:
+
+```
+bash scripts/operacao/migrar-pilha.sh primeiro
+```
+
+Aplica só a `20270103000000_profiles_server_insert`, independente das demais e do app atual. Conferir login e cadastro numa loja de teste.
+
+- **Abortar se** o comando ou um dos fluxos falhar.
+- **Voltar:** `bash scripts/operacao/migrar-pilha.sh desfazer primeiro`.
+
+## 3.2 Conferência de contas (só leitura)
+
+```
+psql "$DATABASE_URL" -X -f scripts/operacao/conferir-contas.sql > <arquivo fora do repositório>
+```
+
+Lista as contas sem linha de perfil e as contas com acesso de plataforma. O dono reconhece cada uma das segundas. A saída tem e-mails: não vai para o repositório, para issue nem para chat.
+
+- **Abortar se** houver conta com acesso de plataforma que o dono não reconheça. Conta sem perfil: decidir com o dono antes de abrir.
+
 ## 4. Fotografia antes
 
 Definir o corte uma única vez e guardar o valor:
@@ -122,7 +145,7 @@ psql "$DATABASE_URL" -X -v corte="AAAA-MM-DD HH:MM:SS+00" -f scripts/homologacao
 Da raiz do repositório, com a conexão do passo 0:
 
 ```
-bash scripts/operacao/migrar-pilha.sh estado    # só leitura: os 33 arquivos da pilha devem aparecer como "falta"
+bash scripts/operacao/migrar-pilha.sh estado    # só leitura: 32 como "falta" e a do passo 3.1 como "aplicada"
 bash scripts/operacao/migrar-pilha.sh janela
 ```
 
@@ -137,12 +160,12 @@ select pid, state, now() - xact_start as ha, left(query, 80) from pg_stat_activi
 
 Esperar a transação terminar e repetir o mesmo comando: o que já está registrado é pulado. Depois de três tentativas, abortar e remarcar.
 
-31 arquivos. No ensaio, as 33 (estas e as duas do passo 7) levaram de 2 a 3 s de SQL com 30 mil pedidos; o volume real não é conhecido.
+30 arquivos (a do passo 3.1 é pulada). No ensaio, as 33 (estas, a do 3.1 e as duas do passo 7) levaram de 2 a 3 s de SQL com 30 mil pedidos; o volume real não é conhecido.
 
 Depois: rodar a conferência com o mesmo corte e comparar (`diff`). Com o app atual, fazer um pedido de teste numa loja de teste, avançá-lo no painel e fazer uma venda no balcão.
 
 - **Abortar se** um arquivo falhar (não seguir adiante), se a conferência diferir em algo que não seja mudança de status feita no meio, ou se um fluxo falhar.
-- **Voltar:** normalmente não precisa: o app atual funciona com o banco na janela. Se precisar: `bash scripts/operacao/migrar-pilha.sh desfazer 20261106000000` desfaz todos os pendentes aplicados. **Se já houver caixa fechado depois de `20261212020000`**, usar `desfazer 20261212020000`, que para antes dela. As duas de `supabase/migrations/` não têm rollback e convivem com o app atual.
+- **Voltar:** normalmente não precisa: o app atual funciona com o banco na janela. Se precisar: `bash scripts/operacao/migrar-pilha.sh desfazer 20261106000000` desfaz os pendentes aplicados, menos o do passo 3.1, que fica. **Se já houver caixa fechado depois de `20261212020000`**, usar `desfazer 20261212020000`, que para antes dela. As duas de `supabase/migrations/` não têm rollback e convivem com o app atual.
 
 ## 6. Publicar o app novo
 

@@ -221,16 +221,19 @@ Banco no estado da `main` (61 versões registradas), conexão sem senha na URL:
 | Passo | Resultado | Versões registradas |
 |---|---|---|
 | `estado` | 33 faltando | 61 |
-| `janela` com uma leitura aberta em `orders` | parou em `20261212010000` por `lock_timeout`, sem registro desse arquivo | 64 |
-| `janela` repetida | 28 arquivos | 92 |
+| `primeiro` | 1 arquivo; repetir não faz nada | 62 |
+| `janela` com uma leitura aberta em `orders` | parou em `20261212010000` por `lock_timeout`, sem registro desse arquivo | 65 |
+| `janela` repetida | 27 arquivos | 92 |
 | `restantes` | 2 arquivos | 94 |
 | `janela` outra vez | nada a aplicar | 94 |
 | `desfazer restantes` e `restantes` | 2 desfeitas e reaplicadas | 92 → 94 |
-| `desfazer 20261212020000` | 28 desfeitas; ficam ela e as anteriores | 66 |
-| `desfazer 20261106000000` | 3 desfeitas; repetir não faz nada | 63 |
-| `janela` + `restantes` | reaplicadas | 94 |
+| `desfazer 20261212020000` | 27 desfeitas; ficam ela, as anteriores e a do `primeiro` | 67 |
+| `desfazer 20261106000000` | 3 desfeitas; fica a do `primeiro`; repetir não faz nada | 64 |
+| `desfazer primeiro` | 1 desfeita | 63 |
+| `primeiro`, `janela` e `restantes` | reaplicadas | 94 |
 
-- O esquema `public` depois de desfazer tudo tem as mesmas linhas de `main` + os dois arquivos de `supabase/migrations/` (só a ordem de duas concessões muda).
+- O esquema `public` depois de desfazer tudo, inclusive a do `primeiro`, tem as mesmas linhas de `main` + os dois arquivos de `supabase/migrations/` (só a ordem de duas concessões muda).
+- App da `main` sobre o banco da `main` com só a do `primeiro`: os seis fluxos da seção 5 passam.
 - O esquema aplicado pelo script é idêntico ao aplicado em ordem de versão pelas suítes.
 - `supabase db push --dry-run`, com os arquivos pendentes copiados para `supabase/migrations/` numa pasta à parte, responde que o banco está em dia: o Supabase CLI reconhece o registro.
 
