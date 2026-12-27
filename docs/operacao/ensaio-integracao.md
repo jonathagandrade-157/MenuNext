@@ -68,6 +68,8 @@ O que o ensaio mostrou:
 - **Fora da cópia:** os arquivos do Storage (logo, capa, fotos) não estão no banco. Têm script próprio (`scripts/backup/backup-storage.mjs`), não exercitado aqui.
 - **Rollback:** a tabela abaixo diz o que cada um apaga quando já existe dado novo. Desfazer a `20261212020000` reduz o total de um caixa já fechado (a conta de mesa some).
 
+Depois da correção da migration: rollback das 30 pendentes com o esquema idêntico em cada passo; suítes SQL e ensaio de concorrência (39 verificações) sem falha.
+
 Saída do ensaio:
 
 #### Estado da main com dados sintéticos
