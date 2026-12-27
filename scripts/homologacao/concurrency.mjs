@@ -494,6 +494,8 @@ export const scenarios = {
     const b = new Session(url, "B");
     try {
       clean();
+      // O pedido online respeita o horário: abre 24h para o cenário valer a qualquer hora (a loja é recriada depois).
+      query(url, `update public.business_hours set opens_at = '00:00', closes_at = '00:00' where restaurant_id = '${store}'`);
       query(url, `insert into public.coupons (restaurant_id, code, discount_type, discount_value, max_uses) values ('${store}', 'ULTIMA', 'percent', 10, 1)`);
       const pidB = await b.pid();
       await a.must(`begin; ${order(1)}`);
