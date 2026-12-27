@@ -39,8 +39,11 @@ const homolog = (...args) => {
 const DEPOIS_DO_APP = ["20261212090000_revoke_public_checkout_rpcs.sql", "20261212095000_drop_advance_order_status_v1.sql"];
 
 function prepararBanco(banco) {
-  if (banco === "main") execFileSync("supabase", ["db", "reset", "--local"], { cwd: MAIN_DIR, env, stdio: "ignore" });
-  else {
+  if (banco === "main" || banco === "main+primeiro") {
+    execFileSync("supabase", ["db", "reset", "--local"], { cwd: MAIN_DIR, env, stdio: "ignore" });
+    // só a pendente que o roteiro aplica antes das demais (migrar-pilha.sh primeiro)
+    if (banco === "main+primeiro") aplicar(path.join(ROOT, "supabase/pending/20270103000000_profiles_server_insert.sql"));
+  } else {
     homolog("reset", "--confirm-reset");
     const dir = path.join(ROOT, "supabase/pending");
     for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {

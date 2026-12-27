@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import sharp from "sharp";
 import {
   MAX_IMAGE_SIZE_BYTES,
   MAX_PRODUCT_IMAGES,
@@ -7,6 +8,7 @@ import {
   restaurantCoverPath,
   restaurantLogoPath,
   sniffImageMimeType,
+  uploadRestaurantCover,
   validateImageFile,
 } from "./assets";
 
@@ -127,5 +129,18 @@ describe("path builders — TESTE 10 (path sempre contém o restaurant_id corret
   it("TESTE 6 (limite de 5 imagens): rejeita displayOrder fora de 1..5", () => {
     expect(() => productImagePath(restaurantId, productId, 0, "jpg")).toThrow();
     expect(() => productImagePath(restaurantId, productId, MAX_PRODUCT_IMAGES + 1, "jpg")).toThrow();
+  });
+});
+
+describe("falha do Storage", () => {
+  it("não devolve ao usuário o texto interno do erro", async () => {
+    const supabase = {
+      storage: { from: () => ({ upload: async () => ({ error: { message: 'new row violates row-level security policy for table "objects"' } }) }) },
+    } as unknown as Parameters<typeof uploadRestaurantCover>[0];
+    const jpeg = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#c00" } }).jpeg().toBuffer();
+
+    const result = await uploadRestaurantCover(supabase, "loja", makeFile([...jpeg], "image/jpeg"));
+
+    expect(result).toEqual({ ok: false, error: "Não foi possível enviar a imagem. Tente novamente." });
   });
 });

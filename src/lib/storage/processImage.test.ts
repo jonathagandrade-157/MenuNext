@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { COVER_MAX_WIDTH, SQUARE_PRODUCT_SIZE, toCompressedWebp, toSquareWebp } from "./processImage";
+import { COVER_MAX_WIDTH, MAX_INPUT_PIXELS, SQUARE_PRODUCT_SIZE, toCompressedWebp, toSquareWebp } from "./processImage";
 
 // Foto sintética com ruído (comprime mal, como uma foto real) para testar o ganho de tamanho.
 async function noisyJpeg(width: number, height: number): Promise<Blob> {
@@ -105,4 +105,28 @@ describe("toCompressedWebp", () => {
     expect(m.height).toBe(600);
     expect(out.bytes.byteLength).toBeLessThan(input.size / 3);
   });
+});
+
+describe("limite de pixels", () => {
+  // Poucos KB em disco, centenas de MB decodificados: o tamanho do arquivo não limita o custo do processamento.
+  const blank = async (width: number, height: number) =>
+    new Blob([new Uint8Array(await sharp({ create: { width, height, channels: 3, background: "#fff" }, limitInputPixels: false }).png().toBuffer())], {
+      type: "image/png",
+    });
+
+  it("aceita a foto de celular de 8192 x 6144 (50,3 MP), nos dois formatos de saída", async () => {
+    const file = await blank(8192, 6144);
+    expect((await toSquareWebp(file)).ok).toBe(true);
+    expect((await toCompressedWebp(file)).ok).toBe(true);
+  }, 60_000);
+
+  it("aceita no limite (64 MP) e recusa uma coluna acima dele", async () => {
+    expect(MAX_INPUT_PIXELS).toBe(8000 * 8000);
+    expect((await toSquareWebp(await blank(8000, 8000))).ok).toBe(true);
+    for (const over of [await blank(8001, 8000), await blank(10_000, 10_000)]) {
+      expect(over.size).toBeLessThan(1024 * 1024);
+      expect((await toSquareWebp(over)).ok).toBe(false);
+      expect((await toCompressedWebp(over)).ok).toBe(false);
+    }
+  }, 120_000);
 });

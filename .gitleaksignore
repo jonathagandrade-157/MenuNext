@@ -1,0 +1,9 @@
+# Achados conhecidos da varredura de segredos (gitleaks, histórico inteiro): todos são dados fictícios de teste.
+# Cada linha é commit:arquivo:regra:linha. Achado novo reprova o CI; só entra aqui depois de conferido que não é credencial.
+13e94bfda3484078eb635eee52404de2d0ea2ae6:src/app/api/cron/purge-expired/route.test.ts:generic-api-key:11
+1df46fe12fab6679b2a176b0e9afc85ce929c955:src/lib/actions/authLimits.test.ts:generic-api-key:44
+3683c697c7337c0c76438766a5044bc4690af4a5:scripts/homologacao/concurrency.mjs:generic-api-key:270
+8b46bda717536c82b970a4afb7b31efb9fefa8d5:src/lib/actions/signUpInvite.test.ts:generic-api-key:36
+8b46bda717536c82b970a4afb7b31efb9fefa8d5:src/lib/actions/signUpInvite.test.ts:generic-api-key:39
+ff934a59edec0f33d71b87f5115ce46aaeddb3ac:src/app/api/cron/billing-reconcile/route.test.ts:generic-api-key:23
+5ae3657245826b73a6ee08d11a23719eac829eca:src/lib/sentryScrub.test.ts:generic-api-key:96

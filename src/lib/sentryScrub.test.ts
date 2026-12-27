@@ -91,3 +91,30 @@ describe("chamada ao mapa: o endereço do cliente vai na URL", () => {
     expect(scrubSensitiveRequestData({ spans: [{ description: other, data: {} }] } as never)).toEqual({ spans: [{ description: other, data: {} }] });
   });
 });
+
+describe("códigos de acesso no endereço", () => {
+  const SECRET = "3f2b9c1e-7a55-4d0b-9a2e-5c1d8f0a1b2c";
+  const paths = [
+    `/convite/${SECRET}`,
+    `/entregas/${SECRET}`,
+    `/loja/x/mesa/${SECRET}`,
+    `/loja/x/totem/${SECRET}`,
+    `/loja/x/lembrete/${SECRET}`,
+    `/loja/x/pedido/${SECRET}/rastreamento`,
+    `/cadastro?next=%2Fconvite%2F${SECRET}`,
+    `/auth/confirmar?code=${SECRET}`,
+  ];
+
+  it.each(paths)("tira o código de %s do evento e das migalhas", (path) => {
+    const url = `https://app.exemplo.com${path}`;
+    const event = scrubSensitiveRequestData({ request: { url, headers: { Referer: url } }, spans: [{ data: { "url.full": url } }] });
+    expect(JSON.stringify(event)).not.toContain(SECRET);
+    expect(JSON.stringify(scrubBreadcrumb({ category: "navigation", data: { from: path, to: url } }))).not.toContain(SECRET);
+  });
+
+  it("mantém o nome da rota e os caminhos do painel", () => {
+    const event = scrubSensitiveRequestData({ request: { url: "https://app.exemplo.com/painel/pedidos/historico" }, transaction: "/convite/[token]" });
+    expect(event.request.url).toBe("https://app.exemplo.com/painel/pedidos/historico");
+    expect(event.transaction).toBe("/convite/[token]");
+  });
+});

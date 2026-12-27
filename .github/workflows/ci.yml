@@ -30,7 +30,19 @@ jobs:
       - run: npm test
       # O build gera os tipos de rota (PageProps etc.) que o tsc precisa,
       # por isso o tsc roda depois dele.
+      # JON-118, controle 1: cada segredo de servidor vale uma sentinela só neste passo; o seguinte confere que
+      # nenhuma foi para o navegador.
       - run: npm run build
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: sentinela-segredo-de-servidor-supabase
+          TURNSTILE_SECRET_KEY: sentinela-segredo-de-servidor-turnstile
+          ASAAS_API_KEY: sentinela-segredo-de-servidor-asaas
+          CRON_SECRET: sentinela-segredo-de-servidor-cron
+          IFOOD_WEBHOOK_SECRET: sentinela-segredo-de-servidor-ifood
+          MERCADOPAGO_ACCESS_TOKEN: sentinela-segredo-de-servidor-mp-token
+          MERCADOPAGO_WEBHOOK_SECRET: sentinela-segredo-de-servidor-mp-webhook
+          GOOGLE_MAPS_GEOCODING_API_KEY: sentinela-segredo-de-servidor-geocodificacao
+      - run: node scripts/seguranca/conferir-bundle.mjs
       - run: npx tsc --noEmit
       - name: Smoke HTTP do build com configuracao sintetica
         run: node scripts/smoke-public.mjs
@@ -48,6 +60,22 @@ jobs:
         with:
           node-version: 22
       - run: npm audit --package-lock-only --audit-level=high
+
+  # JON-118, controle 2 — varre o histórico inteiro atrás de credencial. Versão fixa, conferida pelo sumdb do Go; o
+  # achado sai sem o valor. Exceções (dados fictícios de teste) em .gitleaksignore.
+  segredos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go run github.com/zricethezav/gitleaks/v8@v8.28.0 git --redact --no-banner .
 
   checkout-sql:
     runs-on: ubuntu-24.04

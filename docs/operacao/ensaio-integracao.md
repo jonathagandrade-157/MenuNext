@@ -46,7 +46,7 @@ Este arquivo guarda os resultados; o que ainda não aparece aqui não foi feito.
 | 35 | #76 | `claude/jon-28-cupons` | `fba7041` | `claude/jon-31-convites` |
 
 - O topo (#76) não tem a `main` `10e62ea` como ancestral, mas tem o mesmo conteúdo: a correção de #70 está em `6799e50`, com o mesmo patch.
-- Migrations: `main` tem 61. O topo acrescenta 2 em `supabase/migrations/` (`20261105010000_cash_movements`, `20261106000000_cash_session_sales`, que são as mais novas da pasta) e 30 em `supabase/pending/`. Não há data nem nome repetido e toda pendente tem rollback.
+- Migrations: `main` tem 61. O topo acrescenta 2 em `supabase/migrations/` (`20261105010000_cash_movements`, `20261106000000_cash_session_sales`, que são as mais novas da pasta) e 31 em `supabase/pending/` (a `20270103000000_profiles_server_insert` entrou depois do topo, na #78). Não há data nem nome repetido e toda pendente tem rollback.
 
 ## 2. Merge simulado
 
@@ -63,64 +63,65 @@ node scripts/homologacao/ensaio-integracao/ensaio.mjs --confirm-reset   # apaga 
 O que o ensaio mostrou:
 
 - **Defeito corrigido:** a `20261212020000` mudava `updated_at` em 4.488 pedidos antigos de balcão ao ligá-los ao caixa. Depois da correção, as 39 tabelas antigas, as somas e o relatório de caixa dos donos ficam idênticos.
-- **Bloqueios:** 32 migrations em menos de 2 s com 30 mil pedidos. `orders` fica bloqueada para leitura e escrita em várias delas; cada transação é curta. O volume real não é conhecido, então o tempo real também não.
+- **Bloqueios:** 33 migrations em 2 a 3 s com 30 mil pedidos. `orders` fica bloqueada para leitura e escrita em várias delas; cada transação é curta. O volume real não é conhecido, então o tempo real também não.
 - **Restauração:** o destino precisa do esquema `extensions` com `pgcrypto` e `uuid-ossp`. Na imagem local do Supabase, o `pg_restore` completo (com `auth` e `storage`) só funcionou como superusuário, que não existe num projeto Supabase. Sem superusuário, o que funcionou foi: projeto novo, migrations da `main` e **só os dados** de `public`, `auth.users` e `auth.identities`.
 - **Fora da cópia:** os arquivos do Storage (logo, capa, fotos) não estão no banco. Têm script próprio (`scripts/backup/backup-storage.mjs`), não exercitado aqui.
 - **Rollback:** a tabela abaixo diz o que cada um apaga quando já existe dado novo. Desfazer a `20261212020000` reduz o total de um caixa já fechado (a conta de mesa some).
 
-Depois da correção da migration: rollback das 30 pendentes com o esquema idêntico em cada passo; suítes SQL e ensaio de concorrência (39 verificações) sem falha.
+Depois da correção da migration: rollback das 31 pendentes com o esquema idêntico em cada passo; suítes SQL e ensaio de concorrência (39 verificações) sem falha.
 
 Saída do ensaio:
 
 #### Estado da main com dados sintéticos
 lojas 4, pedidos 30000, itens 60000, histórico 26072, caixas 244 (4 abertos), assinaturas 4, contas sem documento 1
-migrations que faltam sobre a main: 32
+migrations que faltam sobre a main: 33
 
 #### Cópia de segurança
-cópia cifrada feita em 1011 ms pelo papel somente leitura, 6859750 bytes
+cópia cifrada feita em 1475 ms pelo papel somente leitura, 6854902 bytes
 
 #### Aplicação das migrations (uma transação cada)
 | Migration | ms | Tabelas com leitura e escrita bloqueadas | Só escrita bloqueada |
 |---|---|---|---|
-| `20261105010000_cash_movements` | 44 | - | auth.users, cash_sessions, restaurants |
-| `20261106000000_cash_session_sales` | 38 | - | - |
-| `20261212000000_store_open_hours_parity` | 38 | - | - |
-| `20261212010000_checkout_counter_wrapper_and_flood_guard` | 57 | orders | - |
-| `20261212020000_cash_session_consistency` | 332 | cash_sessions, orders | auth.users, order_status_history, restaurants |
-| `20261212030000_advance_order_status_expected` | 44 | - | - |
-| `20261212090000_revoke_public_checkout_rpcs` | 41 | - | - |
-| `20261212095000_drop_advance_order_status_v1` | 49 | - | - |
-| `20261222000000_delivery_delay` | 49 | orders | restaurants |
-| `20261222010000_repeat_order` | 41 | - | - |
-| `20261222020000_table_orders` | 96 | orders | auth.users, cash_sessions, restaurants |
-| `20261222030000_scheduled_pickup` | 61 | orders | restaurants |
-| `20261222040000_loyalty` | 59 | orders | restaurants |
-| `20261222050000_order_reviews` | 44 | - | orders, restaurants |
-| `20261223000000_courier` | 49 | orders | restaurants |
-| `20261223010000_order_funnel` | 40 | - | restaurants |
-| `20261223020000_kds_stations` | 52 | categories, order_items, orders | - |
-| `20261223030000_kiosk` | 47 | restaurant_tables, table_bills | - |
-| `20261223040000_online_payments` | 57 | orders | restaurants |
-| `20261223050000_whatsapp_notices` | 64 | orders | - |
-| `20261223060000_cart_reminders` | 49 | - | orders, restaurants |
-| `20261223070000_ifood` | 89 | orders | restaurants |
-| `20261224000000_cash_session_sales_by_session` | 39 | - | - |
-| `20261225000000_public_pickup_address` | 41 | - | - |
-| `20261226000000_checkout_quote` | 47 | - | orders |
-| `20261227000000_menu_import` | 42 | - | products, restaurants |
-| `20261228000000_delivery_lookup` | 40 | - | - |
-| `20261229000000_restaurant_features` | 48 | - | restaurants |
-| `20261230000000_purge_expired_data` | 40 | - | - |
-| `20261231000000_half_and_half` | 54 | order_items | categories, restaurants |
-| `20270101000000_team_invites` | 38 | - | - |
-| `20270102000000_counter_expected_total` | 38 | - | - |
-total: 1867 ms para 32 migrations
+| `20261105010000_cash_movements` | 81 | - | auth.users, cash_sessions, restaurants |
+| `20261106000000_cash_session_sales` | 68 | - | - |
+| `20261212000000_store_open_hours_parity` | 67 | - | - |
+| `20261212010000_checkout_counter_wrapper_and_flood_guard` | 111 | orders | - |
+| `20261212020000_cash_session_consistency` | 412 | cash_sessions, orders | auth.users, order_status_history, restaurants |
+| `20261212030000_advance_order_status_expected` | 65 | - | - |
+| `20261212090000_revoke_public_checkout_rpcs` | 63 | - | - |
+| `20261212095000_drop_advance_order_status_v1` | 66 | - | - |
+| `20261222000000_delivery_delay` | 74 | orders | restaurants |
+| `20261222010000_repeat_order` | 79 | - | - |
+| `20261222020000_table_orders` | 153 | orders | auth.users, cash_sessions, restaurants |
+| `20261222030000_scheduled_pickup` | 111 | orders | restaurants |
+| `20261222040000_loyalty` | 103 | orders | restaurants |
+| `20261222050000_order_reviews` | 69 | - | orders, restaurants |
+| `20261223000000_courier` | 85 | orders | restaurants |
+| `20261223010000_order_funnel` | 72 | - | restaurants |
+| `20261223020000_kds_stations` | 78 | categories, order_items, orders | - |
+| `20261223030000_kiosk` | 71 | restaurant_tables, table_bills | - |
+| `20261223040000_online_payments` | 96 | orders | restaurants |
+| `20261223050000_whatsapp_notices` | 75 | orders | - |
+| `20261223060000_cart_reminders` | 79 | - | orders, restaurants |
+| `20261223070000_ifood` | 146 | orders | restaurants |
+| `20261224000000_cash_session_sales_by_session` | 63 | - | - |
+| `20261225000000_public_pickup_address` | 62 | - | - |
+| `20261226000000_checkout_quote` | 87 | - | orders |
+| `20261227000000_menu_import` | 69 | - | products, restaurants |
+| `20261228000000_delivery_lookup` | 67 | - | - |
+| `20261229000000_restaurant_features` | 76 | - | restaurants |
+| `20261230000000_purge_expired_data` | 69 | - | - |
+| `20261231000000_half_and_half` | 108 | order_items | categories, restaurants |
+| `20270101000000_team_invites` | 64 | - | - |
+| `20270102000000_counter_expected_total` | 61 | - | - |
+| `20270103000000_profiles_server_insert` | 60 | profiles | - |
+total: 3010 ms para 33 migrations
 
 dados antigos (39 tabelas, somas e relatório de caixa de 4 donos): idênticos antes e depois
 
 #### Restauração em banco vazio
 integridade do arquivo pelo manifesto: ok
-restauração: ok, 1051 objetos, 1274 ms (decifrar, restaurar e post-restore.sql)
+restauração: ok, 1051 objetos, 2270 ms (decifrar, restaurar e post-restore.sql)
 linha a linha contra a origem: idêntico
 estrutura (fingerprint.sql): 8 de 10 itens iguais; diferentes: grants_funcoes, privilegios_padrao
 permissões de tabelas e funções de public (anon, authenticated, service_role, PUBLIC): 676 na origem, 0 só na origem, 0 só na cópia
@@ -128,6 +129,7 @@ permissões de tabelas e funções de public (anon, authenticated, service_role,
 #### Rollbacks, do mais novo ao mais antigo, com dados novos gravados
 | Rollback | Perde | Altera linhas que continuam |
 |---|---|---|
+| `20270103000000_profiles_server_insert` | - | - |
 | `20270102000000_counter_expected_total` | - | - |
 | `20270101000000_team_invites` | - | - |
 | `20261231000000_half_and_half` | tabela category_half_rules (1), order_items.flavor_ids (1) | - |
@@ -155,15 +157,15 @@ permissões de tabelas e funções de public (anon, authenticated, service_role,
 | `20261212095000_drop_advance_order_status_v1` | - | - |
 | `20261212090000_revoke_public_checkout_rpcs` | - | - |
 | `20261212030000_advance_order_status_expected` | - | - |
-| _parada recomendada: até aqui, relatório de caixa_ | vendas 136344.80 -> 136344.80, pedidos 2781.00 -> 2781.00 | |
-| `20261212020000_cash_session_consistency` | tabela cash_cancellations (1), cash_sessions.frozen_orders_count (241), cash_sessions.frozen_total_sales (241), cash_sessions.frozen_cash_sales (241), cash_sessions.frozen_pix_sales (241), cash_sessions.frozen_card_sales (241), cash_sessions.frozen_supplies (241), cash_sessions.frozen_withdrawals (241), orders.cash_session_id (3141) | - |
+| _parada recomendada: até aqui, relatório de caixa_ | vendas 18640.00 -> 18640.00, pedidos 377.00 -> 377.00 | |
+| `20261212020000_cash_session_consistency` | tabela cash_cancellations (1), cash_sessions.frozen_orders_count (241), cash_sessions.frozen_total_sales (241), cash_sessions.frozen_cash_sales (241), cash_sessions.frozen_pix_sales (241), cash_sessions.frozen_card_sales (241), cash_sessions.frozen_supplies (241), cash_sessions.frozen_withdrawals (241), orders.cash_session_id (425) | - |
 | `20261212010000_checkout_counter_wrapper_and_flood_guard` | - | - |
 | `20261212000000_store_open_hours_parity` | - | - |
 
-depois de desfazer tudo, relatório de caixa: vendas 136344.80 -> 136304.80, pedidos 2781.00 -> 2780.00
+depois de desfazer tudo, relatório de caixa: vendas 18640.00 -> 18600.00, pedidos 377.00 -> 376.00
 
 #### Recuperação num projeto novo, como postgres (sem superusuário)
-projeto novo com as migrations da main + só os dados (public, auth.users, auth.identities): 994 ms
+projeto novo com as migrations da main + só os dados (public, auth.users, auth.identities): 1985 ms
 linha a linha contra a origem: diferente
 - tabela storage.buckets: 1 -> 1 linhas, conteúdo diferente
 registro do bucket sem as datas de criação e alteração: idêntico
@@ -188,6 +190,7 @@ Bancos: `main` (só as migrations da `main`), `janela` (todas menos `20261212090
 - A ordem segura é: banco até `janela`, depois o app novo, depois as duas migrations restantes. Em nenhum passo dessa ordem um fluxo parou.
 - Publicar o app novo antes das migrations para o painel e o balcão.
 - Voltar o app para a `main` depois das duas últimas migrations também para os dois. Antes de voltar o app, desfazer essas duas.
+- Repetido com a `20270103000000` no banco: `main` com `janela`, `main` com `final` e novo com `final` deram o mesmo resultado. Com o app da `main`, login e cadastro de loja nova continuam funcionando.
 
 Qual das duas quebra o quê, com o app da `main`:
 
@@ -217,17 +220,20 @@ Banco no estado da `main` (61 versões registradas), conexão sem senha na URL:
 
 | Passo | Resultado | Versões registradas |
 |---|---|---|
-| `estado` | 32 faltando | 61 |
-| `janela` com uma leitura aberta em `orders` | parou em `20261212010000` por `lock_timeout`, sem registro desse arquivo | 64 |
-| `janela` repetida | 27 arquivos | 91 |
-| `restantes` | 2 arquivos | 93 |
-| `janela` outra vez | nada a aplicar | 93 |
-| `desfazer restantes` e `restantes` | 2 desfeitas e reaplicadas | 91 → 93 |
-| `desfazer 20261212020000` | 27 desfeitas; ficam ela e as anteriores | 66 |
-| `desfazer 20261106000000` | 3 desfeitas; repetir não faz nada | 63 |
-| `janela` + `restantes` | reaplicadas | 93 |
+| `estado` | 33 faltando | 61 |
+| `primeiro` | 1 arquivo; repetir não faz nada | 62 |
+| `janela` com uma leitura aberta em `orders` | parou em `20261212010000` por `lock_timeout`, sem registro desse arquivo | 65 |
+| `janela` repetida | 27 arquivos | 92 |
+| `restantes` | 2 arquivos | 94 |
+| `janela` outra vez | nada a aplicar | 94 |
+| `desfazer restantes` e `restantes` | 2 desfeitas e reaplicadas | 92 → 94 |
+| `desfazer 20261212020000` | 27 desfeitas; ficam ela, as anteriores e a do `primeiro` | 67 |
+| `desfazer 20261106000000` | 3 desfeitas; fica a do `primeiro`; repetir não faz nada | 64 |
+| `desfazer primeiro` | 1 desfeita | 63 |
+| `primeiro`, `janela` e `restantes` | reaplicadas | 94 |
 
-- O esquema `public` depois de desfazer tudo tem as mesmas linhas de `main` + os dois arquivos de `supabase/migrations/` (só a ordem de duas concessões muda).
+- O esquema `public` depois de desfazer tudo, inclusive a do `primeiro`, tem as mesmas linhas de `main` + os dois arquivos de `supabase/migrations/` (só a ordem de duas concessões muda).
+- App da `main` sobre o banco da `main` com só a do `primeiro`: os seis fluxos da seção 5 passam.
 - O esquema aplicado pelo script é idêntico ao aplicado em ordem de versão pelas suítes.
 - `supabase db push --dry-run`, com os arquivos pendentes copiados para `supabase/migrations/` numa pasta à parte, responde que o banco está em dia: o Supabase CLI reconhece o registro.
 

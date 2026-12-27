@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { sessionCookieOptions } from "@/lib/supabase/cookies";
 import { buildContentSecurityPolicy, generateNonce } from "@/lib/csp";
 import { turnstileEnabled } from "@/lib/turnstile";
 import { evaluateMasterNetwork, isMasterPath, MASTER_RESPONSE_HEADERS, masterProxyHops, masterRequestHost, pickMasterClientIp } from "@/lib/masterAccess";
@@ -61,6 +62,7 @@ export async function proxy(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      cookieOptions: sessionCookieOptions(),
       cookies: {
         getAll() {
           return request.cookies.getAll();

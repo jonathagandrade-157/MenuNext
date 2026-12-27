@@ -4,6 +4,7 @@
  *  - cookies: sempre removidos (sessão);
  *  - cabeçalhos que carregam credenciais (token do webhook do Asaas, Authorization, chaves de API).
  *  - consulta da chamada ao mapa: leva o endereço do cliente e a chave; é cortada em qualquer campo do evento.
+ *  - códigos de acesso no endereço (convite, entregas, mesa, totem, lembrete, pedido e o `code` de recuperação de senha).
  * O corpo também deixa de ser capturado na origem (sentry.server.config.ts); aqui é a segunda barreira.
  */
 const SENSITIVE_HEADERS = new Set([
@@ -38,6 +39,15 @@ function scrubAttributes(data: unknown) {
 /** A geocodificação manda o endereço na consulta da URL (`?address=...&key=...`), que os spans guardam inteira. */
 const ADDRESS_QUERY = /(^|\?|&)address=[^\s"']*/g;
 
+/** Quem tem o endereço abre a tela: o trecho depois destas rotas é o código. Vale também com a barra codificada (%2F).
+ * Nomes de rota como `/convite/[token]` ficam, para não juntar transações. */
+const PATH_CODE = /((?:\/|%2F)(?:convite|entregas|mesa|totem|lembrete|pedido)(?:\/|%2F))(?![[:])(?:(?!%2F)[^/?#&\s"'])+/gi;
+const QUERY_CODE = /([?&]code=)[^&#\s"']+/g;
+
+/** Tira de um texto o endereço do cliente e os códigos de acesso. */
+export const redactUrls = (text: string): string =>
+  text.replace(ADDRESS_QUERY, `$1${REMOVED}`).replace(PATH_CODE, `$1${REMOVED}`).replace(QUERY_CODE, `$1${REMOVED}`);
+
 /** Só troca texto, e nunca lança: propriedade somente de leitura fica como está. */
 function scrubAddressQuery(target: object, seen: WeakSet<object>) {
   if (seen.has(target)) return;
@@ -46,7 +56,7 @@ function scrubAddressQuery(target: object, seen: WeakSet<object>) {
     // metadados internos do SDK: não são enviados e têm objetos vivos
     if (key === "sdkProcessingMetadata") continue;
     if (typeof value === "string") {
-      const clean = value.replace(ADDRESS_QUERY, `$1${REMOVED}`);
+      const clean = redactUrls(value);
       if (clean !== value) Reflect.set(target, key, clean);
     } else if (value && typeof value === "object") scrubAddressQuery(value, seen);
   }

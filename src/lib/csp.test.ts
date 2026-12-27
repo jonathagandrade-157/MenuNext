@@ -87,3 +87,22 @@ describe("summarizeCspReport", () => {
     expect(big?.blocked.length).toBe(200);
   });
 });
+
+describe("endereços no resumo do relatório", () => {
+  it("saem sem consulta nem código de acesso: o resumo vai para o log do servidor", () => {
+    const summary = summarizeCspReport({
+      "csp-report": {
+        "effective-directive": "connect-src",
+        "blocked-uri": "wss://x.supabase.co/realtime/v1/websocket?apikey=chave-publica&vsn=1",
+        "document-uri": "https://app.exemplo.com/entregas/codigo-secreto#parte",
+        "source-file": "https://app.exemplo.com/loja/x/pedido/codigo-secreto/rastreamento?x=1",
+      },
+    });
+    expect(summary).toEqual({
+      directive: "connect-src",
+      blocked: "wss://x.supabase.co/realtime/v1/websocket",
+      page: "https://app.exemplo.com/entregas/[removido]",
+      source: "https://app.exemplo.com/loja/x/pedido/[removido]/rastreamento",
+    });
+  });
+});
