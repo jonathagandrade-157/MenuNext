@@ -24,7 +24,9 @@ No pedido a verificação é **obrigatória em produção** (`VERCEL_ENV=product
 | token de outro domínio ou de outro formulário | recusado |
 | envio vindo de outro site (`Origin`) | o Next recusa a ação |
 | Cloudflare fora, erro 500, resposta ilegível ou sem resposta em 5 s | recusado: "Não foi possível confirmar que você não é um robô agora"; a sacola fica |
-| navegador sem o desafio (bloqueador, falha de carga) | o botão fica em "Verificando segurança" |
+| navegador sem o desafio (script bloqueado, erro do widget, desafio expirado ou 15 s sem resposta) | aviso em português anunciado a leitor de tela, "Tentar de novo" (recarrega o desafio) e o WhatsApp da loja; o pedido continua parado e a sacola fica. No totem, sem link externo: "chame o atendente". No login, cadastro e recuperação de senha, o mesmo aviso e a nova tentativa |
+
+O WhatsApp é uma saída fora do app: o pedido feito por lá não passa pelo MenuNext.
 
 ### Indisponibilidade: decisão
 
@@ -42,7 +44,7 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA npm run build     # chav
 NODE_PATH=$(npm root -g) node scripts/homologacao/anti-robo.e2e.cjs
 ```
 
-Só no ambiente local: o widget é substituído no navegador e o `siteverify` por `scripts/homologacao/siteverify-falso.cjs`. 25 verificações, mais as três ações em `src/lib/actions/checkoutActions.test.ts`. **Com chaves reais e no ambiente hospedado: não validado.**
+Só no ambiente local: o widget é substituído no navegador e o `siteverify` por `scripts/homologacao/siteverify-falso.cjs`. 46 verificações, mais as três ações em `src/lib/actions/checkoutActions.test.ts`. **Com chaves reais e no ambiente hospedado: não validado.**
 
 ## Matriz de evidências — não confunda os níveis
 | Nível | O que foi feito | Resultado |

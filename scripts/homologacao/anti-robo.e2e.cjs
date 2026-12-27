@@ -48,7 +48,11 @@ const FAKE_WIDGET = `
   let next = 0;
   const issue = (id) => {
     const mode = localStorage.getItem("widget-falso") || "novo";
+    const fire = (name) => setTimeout(() => widgets[id] && widgets[id][name] && widgets[id][name]("110200"), 50);
     if (mode === "nenhum") return;
+    if (mode === "erro") return fire("error-callback");
+    if (mode === "tempo") return fire("timeout-callback");
+    if (mode === "atrasado") return setTimeout(() => widgets[id] && widgets[id].callback && widgets[id].callback("token-" + Date.now()), 18000);
     const token = mode === "repetido" ? "token-repetido" : "token-" + Date.now() + "-" + Math.random().toString(36).slice(2);
     setTimeout(() => widgets[id] && widgets[id].callback && widgets[id].callback(token), 50);
   };
@@ -91,14 +95,25 @@ function setup() {
   sql(`delete from public.delivery_zones where restaurant_id = ${STORE}`);
   sql(
     "update public.restaurants set service_delivery = true, service_pickup = true, delivery_fee = 5, minimum_order_value = 0, " +
-      "free_delivery_threshold = null, delivery_radius_km = null, delivery_fee_method = 'fixed', payment_pix = true where slug = 'lanchonete-teste'",
+      "free_delivery_threshold = null, delivery_radius_km = null, delivery_fee_method = 'fixed', payment_pix = true, " +
+      "contact_whatsapp = '11988887777' where slug = 'lanchonete-teste'",
+  );
+  sql(
+    "insert into public.scheduling_settings (restaurant_id, enabled, slot_minutes, capacity, min_notice_minutes, max_days_ahead, kitchen_lead_minutes) " +
+      `values (${STORE}, true, 30, 50, 60, 2, 30) on conflict (restaurant_id) do update set enabled = true, capacity = 50`,
   );
 }
 
-async function customer(browser, widgetMode = "novo") {
+const newTable = (label, kiosk) =>
+  sql(`insert into public.restaurant_tables (restaurant_id, label, is_kiosk) values (${STORE}, '${label}' || floor(random() * 100000)::int, ${kiosk}) returning code`).split("\n")[0];
+
+async function customer(browser, widgetMode = "novo", network = { blocked: false }) {
   const context = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, locale: "pt-BR", timezoneId: "America/Sao_Paulo" });
   await context.route(/^https:\/\/[^/]*(posthog|sentry)/, (r) => r.abort());
-  await context.route(/^https:\/\/challenges\.cloudflare\.com\//, (r) => r.fulfill({ contentType: "application/javascript", body: FAKE_WIDGET }));
+  // network.blocked imita bloqueador de anúncios ou rede que não carrega o script
+  await context.route(/^https:\/\/challenges\.cloudflare\.com\//, (r) =>
+    network.blocked ? r.abort() : r.fulfill({ contentType: "application/javascript", body: FAKE_WIDGET }),
+  );
   await context.addInitScript((mode) => localStorage.getItem("widget-falso") ?? localStorage.setItem("widget-falso", mode), widgetMode);
   const page = await context.newPage();
   page.setDefaultTimeout(60000);
@@ -231,11 +246,120 @@ const replay = async (context, captured, change = {}) => {
     ok("serviço de volta: a mesma sacola vira pedido, uma vez", orders("Robo Fora") === 1, `${orders("Robo Fora")} pedido(s)`);
     await b.context.close();
 
-    // ---------- widget que não entrega token (bloqueador, falha de carga)
-    const c = await customer(browser, "nenhum");
-    await c.checkout("Robo Sem Widget", "11960000003");
-    ok("sem token na tela: o botão fica parado em 'Verificando segurança'", (await c.submit().isDisabled()) && /Verificando segurança/.test(await c.submit().innerText()));
+    // ---------- cliente preso: o desafio não responde
+    sql("delete from public.rate_limits");
+    const AJUDA = "Não conseguimos concluir a verificação de segurança";
+    const help = (page) => page.getByRole("status").filter({ hasText: AJUDA });
+    const retry = (page) => page.getByRole("button", { name: "Tentar de novo" });
+    const zap = (page) => page.getByRole("link", { name: /WhatsApp/ });
+    const seen = (locator, timeout = 25000) => locator.waitFor({ timeout }).then(() => true, () => false);
+    const tall = async (locator) => ((await locator.boundingBox().catch(() => null))?.height ?? 0) >= 44;
+    const released = async (who) => {
+      for (let i = 0; i < 60 && (await who.submit().isDisabled()); i += 1) await who.page.waitForTimeout(250);
+      return !(await who.submit().isDisabled());
+    };
+    const send = async (who) => {
+      await who.submit().click();
+      await who.page.waitForURL(/\/pedido\//, { timeout: 30000 }).catch(() => {});
+    };
+
+    const net = { blocked: true };
+    const c = await customer(browser, "novo", net);
+    await c.checkout("Robo Bloqueado", "11960000003");
+    const warned = await seen(help(c.page));
+    ok("script bloqueado: aviso anunciado a leitor de tela, pedido parado", warned && (await c.submit().isDisabled()), (await c.text()).slice(-200));
+    if (warned) {
+      ok("script bloqueado: o aviso diz que a sacola continua", (await c.text()).includes("Sua sacola continua aqui"));
+      ok("'Tentar de novo' com alvo de 44 px", await tall(retry(c.page)));
+      ok("loja com WhatsApp: o link é a alternativa, com alvo de 44 px", (await zap(c.page).getAttribute("href")) === "https://wa.me/5511988887777" && (await tall(zap(c.page))));
+      const width = await c.page.evaluate(() => document.documentElement.scrollWidth);
+      ok("360 px sem rolagem lateral", width <= 360, `${width}px`);
+      // com o aviso na barra fixa, o fim da página continua alcançável
+      await c.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await c.page.waitForTimeout(400);
+      const end = await c.page.getByRole("link", { name: "Política de Privacidade" }).boundingBox();
+      const bar = await c.page.locator("div.fixed.bottom-0").last().boundingBox();
+      ok("com o aviso, o fim da página não fica escondido atrás da barra", end.y + end.height <= bar.y, `fim ${Math.round(end.y + end.height)} x barra ${Math.round(bar.y)}`);
+      if (process.env.SHOTS) await c.page.screenshot({ path: path.join(process.env.SHOTS, "anti-robo-bloqueado.png") });
+      net.blocked = false;
+      await retry(c.page).click();
+      ok("nova tentativa com o script liberado: o aviso some e o botão libera", (await released(c)) && !(await help(c.page).isVisible()));
+      await send(c);
+    }
+    ok("script bloqueado e depois liberado: um pedido só", orders("Robo Bloqueado") === 1, `${orders("Robo Bloqueado")} pedido(s)`);
     await c.context.close();
+
+    for (const [mode, label, name, phone] of [
+      ["erro", "erro do widget", "Robo Erro", "11960000005"],
+      ["tempo", "desafio interativo expirado", "Robo Tempo", "11960000006"],
+      ["nenhum", "widget que nunca responde", "Robo Mudo", "11960000007"],
+    ]) {
+      sql("delete from public.rate_limits");
+      const w = await customer(browser, mode);
+      await w.checkout(name, phone);
+      const shown = await seen(help(w.page));
+      ok(`${label}: aviso, pedido parado, nada gravado`, shown && (await w.submit().isDisabled()) && orders(name) === 0, (await w.text()).slice(-200));
+      if (shown) {
+        await w.page.evaluate(() => localStorage.setItem("widget-falso", "novo"));
+        await retry(w.page).click();
+        if (await released(w)) await send(w);
+      }
+      ok(`${label}: a nova tentativa dá certo e gera um pedido só`, orders(name) === 1, `${orders(name)} pedido(s)`);
+      await w.context.close();
+    }
+
+    // demora: nada de aviso cedo; o token que chega depois do aviso apaga o aviso
+    sql("delete from public.rate_limits");
+    const l = await customer(browser, "atrasado");
+    await l.go("");
+    await l.page.getByText("X-Burger Teste", { exact: true }).first().click();
+    await l.page.getByRole("button", { name: /Adicionar à sacola/ }).click();
+    await l.page.waitForTimeout(1500);
+    await l.page.goto(`${BASE}/loja/lanchonete-teste/checkout`);
+    await l.page.waitForTimeout(6000);
+    ok("demora: nos primeiros segundos não há aviso", (await l.submit().isDisabled()) && !(await help(l.page).isVisible()));
+    const late = await seen(help(l.page), 15000);
+    ok("demora: passado o prazo, o aviso aparece", late);
+    ok("demora: o token que chega atrasado apaga o aviso", late && (await help(l.page).waitFor({ state: "detached", timeout: 10000 }).then(() => true, () => false)));
+    await l.context.close();
+
+    // mesa, totem e agendado
+    const mesa = newTable("M", false);
+    const totem = newTable("T", true);
+    for (const [label, path_, enter, hasZap] of [
+      ["mesa", `/mesa/${mesa}`, null, true],
+      ["totem", `/totem/${totem}`, "Ligar o totem", false],
+      ["agendado", null, null, true],
+    ]) {
+      sql("delete from public.rate_limits");
+      const w = await customer(browser, "novo", { blocked: true });
+      if (path_) {
+        await w.go(path_);
+        if (enter) {
+          await w.page.getByRole("button", { name: enter }).click();
+          await w.page.waitForURL(/\/loja\/lanchonete-teste$/);
+        }
+        await w.page.waitForTimeout(2000);
+      } else await w.go("");
+      await w.page.getByText("X-Burger Teste", { exact: true }).first().click();
+      await w.page.getByRole("button", { name: /Adicionar à sacola/ }).click();
+      await w.page.waitForTimeout(1500);
+      await w.go(path_ ? "/checkout" : "/agendar");
+      const shown = await seen(help(w.page));
+      const link = (await zap(w.page).count()) > 0;
+      ok(`${label}: aviso com nova tentativa ${hasZap ? "e WhatsApp" : "e sem link externo (chama o atendente)"}`,
+        shown && (await tall(retry(w.page))) && link === hasZap && (hasZap || (await w.text()).includes("atendente")), (await w.text()).slice(-250));
+      await w.context.close();
+    }
+
+    // login, cadastro e recuperação de senha
+    for (const [label, to] of [["entrar e cadastrar", "/cadastro"], ["recuperar senha", "/recuperar-senha"]]) {
+      const w = await customer(browser, "novo", { blocked: true });
+      await w.page.goto(`${BASE}${to}`, { waitUntil: "networkidle", timeout: 150000 });
+      const shown = await seen(help(w.page).first());
+      ok(`${label}: aviso e nova tentativa, sem falar de sacola`, shown && (await tall(retry(w.page).first())) && !(await w.text()).includes("sacola"), (await w.text()).slice(-200));
+      await w.context.close();
+    }
 
     // ---------- contorno pela API do banco
     for (const name of ["create_order", "create_checkout_order", "create_table_order", "create_scheduled_order"]) {

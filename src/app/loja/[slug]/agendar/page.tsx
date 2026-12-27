@@ -30,5 +30,5 @@ export default async function Page({ params }: PageProps<"/loja/[slug]/agendar">
     );
   }
 
-  return <ScheduleCheckoutClient slug={slug} days={days} methods={methods} />;
+  return <ScheduleCheckoutClient slug={slug} days={days} methods={methods} storeWhatsapp={restaurant.contact_whatsapp} />;
 }
