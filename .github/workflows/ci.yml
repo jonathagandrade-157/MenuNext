@@ -49,6 +49,22 @@ jobs:
           node-version: 22
       - run: npm audit --package-lock-only --audit-level=high
 
+  # JON-118, controle 2 — varre o histórico inteiro atrás de credencial. Versão fixa, conferida pelo sumdb do Go; o
+  # achado sai sem o valor. Exceções (dados fictícios de teste) em .gitleaksignore.
+  segredos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go run github.com/zricethezav/gitleaks/v8@v8.28.0 git --redact --no-banner .
+
   checkout-sql:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
