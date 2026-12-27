@@ -239,3 +239,24 @@ O ensaio usou a imagem local do Supabase. Testar num projeto de teste antes:
 - as chaves mudam: todos precisam entrar de novo (a senha continua); o segundo fator do painel master pode precisar ser recadastrado;
 - a API real do Storage (tipos e tamanhos aceitos) e a publicação do Realtime;
 - configurações de login, e-mail e endereços de retorno, que não estão na cópia.
+
+## Conferência de segurança do hospedado (depois de publicar)
+
+O código e o banco local não mostram como o projeto hospedado está configurado. Conferir cada linha no ambiente publicado e registrar o que apareceu (sem valores de chave). `DOMINIO` é o endereço do app.
+
+| # | O que | Onde ou comando | Esperado | Abortar se |
+|---|---|---|---|---|
+| 5 | Conexão com o banco cifrada | Supabase → Database → Settings → "Enforce SSL"; na conexão do passo 1, `select ssl from pg_stat_ssl where pid = pg_backend_pid();` | ligado; `t` | desligado ou `f` |
+| 5 | Cópia de segurança | passo 3 deste roteiro; Supabase → Database → Backups | cópia cifrada, restaurada em teste; anotar o que o plano do projeto guarda sozinho | cópia sem restauração provada |
+| 10 | Senhas | Supabase → Authentication → Sign In / Providers → Email | mínimo 8 ou mais, com letras e números; proteção contra senha vazada ligada se o plano tiver (Pro ou acima), senão anotar | mínimo menor que 8 |
+| 10 | Limites do login direto | Supabase → Authentication → Rate Limits | valores padrão ou menores; anotar | limite aumentado sem motivo |
+| 18 | Cabeçalhos | `curl -sI https://DOMINIO/ \| grep -iE "content-security|x-content-type|x-frame|referrer-policy|permissions-policy|strict-transport"` | `Content-Security-Policy` (não a versão `Report-Only`) com `nonce-`; `nosniff`; `DENY`; `strict-origin-when-cross-origin`; `Permissions-Policy`; `strict-transport-security` | algum cabeçalho ausente ou a política só em relatório |
+| 18 | Política não quebra tela | navegar loja, pedido, painel e totem; procurar `[csp]` no log da Vercel | nenhuma linha `[csp]` de origem legítima | tela quebrada por bloqueio |
+| 19 | HTTPS e redirecionamento | `curl -sI http://DOMINIO/` e o mesmo para cada outro domínio do projeto | `308` para `https://` (os outros domínios levam ao principal) | página servida em `http` |
+| 19 | Endereços de retorno do login | Supabase → Authentication → URL Configuration | Site URL igual ao domínio em `https`; lista só com domínios do projeto | `localhost`, domínio de terceiro ou curinga amplo |
+| 9 | Cookie da sessão | navegador → DevTools → Application → Cookies, depois de entrar | `sb-…-auth-token` com `Secure` e `SameSite=Lax` | sem `Secure` |
+| 12 | Verificação anti-robô | Vercel → Settings → Environment Variables (só os nomes); Cloudflare → Turnstile → domínios do widget; abrir cadastro, login, recuperação e um pedido em janela anônima | as duas chaves em Production, `DOMINIO` no widget, verificação visível e concluindo | verificação não aparece ou recusa um cadastro ou pedido legítimo |
+| 2 | Varredura do GitHub | GitHub → Settings → Code security | "Secret scanning" e "Push protection" ligados (sem custo em repositório público) | alerta aberto sem tratamento |
+
+**Limitação aceita (controle 9):** o cookie de sessão não é `HttpOnly`, porque o navegador lê a sessão (tempo real, segundo fator e totem). Compensação: a `Content-Security-Policy` de produção só executa script com o nonce da requisição, o que barra script injetado. Rever se o app passar a não precisar da sessão no navegador.
+
