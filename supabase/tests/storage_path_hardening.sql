@@ -10,6 +10,8 @@
 --
 -- O que prova: o isolamento entre restaurantes vem da POLICY (e não do backend de objetos). Cada nome
 -- é inserido/renomeado/apagado diretamente em storage.objects com o role e o JWT que a API usaria.
+-- Desde 20270105000000 ninguém envia nem renomeia direto (o envio é do servidor); o dono continua apagando só o que
+-- está no caminho canônico da própria loja.
 -- Pré-requisito: migrations até 20261009040000_storage_path_canonical.sql aplicadas.
 
 do $$
@@ -81,9 +83,9 @@ begin
 
   for c in select * from (values
     -- persona, esperado, rotulo, sql
-    ('owner_a','allow','OWNER A envia logo canonico',            format('insert into storage.objects (bucket_id, name) values (''restaurant-assets'', %L)', a || '/branding/logo.png')),
-    ('owner_a','allow','OWNER A envia imagem de produto',        format('insert into storage.objects (bucket_id, name) values (''restaurant-assets'', %L)', a || '/products/' || prod || '/1.jpg')),
-    ('owner_a','allow','OWNER A envia imagem de combo',          format('insert into storage.objects (bucket_id, name) values (''restaurant-assets'', %L)', a || '/combos/' || prod || '/image.webp')),
+    ('owner_a','deny', 'OWNER A nao envia direto: logo canonico',            format('insert into storage.objects (bucket_id, name) values (''restaurant-assets'', %L)', a || '/branding/logo.png')),
+    ('owner_a','deny', 'OWNER A nao envia direto: imagem de produto',        format('insert into storage.objects (bucket_id, name) values (''restaurant-assets'', %L)', a || '/products/' || prod || '/1.jpg')),
+    ('owner_a','deny', 'OWNER A nao envia direto: imagem de combo',          format('insert into storage.objects (bucket_id, name) values (''restaurant-assets'', %L)', a || '/combos/' || prod || '/image.webp')),
     ('owner_a','deny', 'OWNER A: segmento .. para a loja B',     format('insert into storage.objects (bucket_id, name) values (''restaurant-assets'', %L)', a || '/../' || b || '/branding/logo.png')),
     ('owner_a','deny', 'OWNER A: segmento . ',                   format('insert into storage.objects (bucket_id, name) values (''restaurant-assets'', %L)', a || '/./logo.png')),
     ('owner_a','deny', 'OWNER A: segmento vazio (//)',           format('insert into storage.objects (bucket_id, name) values (''restaurant-assets'', %L)', a || '//logo.png')),
@@ -109,7 +111,7 @@ begin
     -- renomear (UPDATE name) passa pelo WITH CHECK com o nome NOVO
     ('owner_a','deny', 'OWNER A renomeia para a pasta da loja B', format('update storage.objects set name = %L where bucket_id = ''restaurant-assets'' and name = %L', b || '/stolen.png', a || '/rename.png')),
     ('owner_a','deny', 'OWNER A renomeia para ..',               format('update storage.objects set name = %L where bucket_id = ''restaurant-assets'' and name = %L', a || '/../' || b || '/stolen.png', a || '/rename.png')),
-    ('owner_a','allow','OWNER A renomeia dentro da propria pasta', format('update storage.objects set name = %L where bucket_id = ''restaurant-assets'' and name = %L', a || '/renamed.png', a || '/rename-ok.png')),
+    ('owner_a','deny', 'OWNER A nao renomeia nem dentro da propria pasta', format('update storage.objects set name = %L where bucket_id = ''restaurant-assets'' and name = %L', a || '/renamed.png', a || '/rename-ok.png')),
     ('owner_b','deny', 'OWNER B atualiza objeto da loja A',      format('update storage.objects set name = name where bucket_id = ''restaurant-assets'' and name = %L', a || '/own.png')),
     -- apagar
     ('owner_b','deny', 'OWNER B apaga objeto da loja A',         format('delete from storage.objects where bucket_id = ''restaurant-assets'' and name = %L', a || '/del.png')),
