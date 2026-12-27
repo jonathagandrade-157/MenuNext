@@ -7,6 +7,9 @@
 #   migrar-pilha.sh janela              tudo menos as cinco que só entram depois do app novo (pula o que já entrou)
 #   migrar-pilha.sh restantes           as cinco (só com o app novo no ar)
 #   migrar-pilha.sh desfazer restantes  desfaz só as cinco (antes de voltar o app)
+#   migrar-pilha.sh desfazer restantes-app-novo
+#                                       desfaz as cinco menos a revogação do checkout (20261212090000): para quando o
+#                                       app novo continua no ar e não precisa do acesso antigo
 #   migrar-pilha.sh desfazer <versão>   desfaz as registradas MAIORES que <versão>, na ordem inversa da aplicação
 #                                       (20261106000000 desfaz os pendentes; ficam as duas de supabase/migrations e a
 #                                       do comando `primeiro`)
@@ -17,6 +20,8 @@
 set -euo pipefail
 
 DEPOIS_DO_APP='20261212090000|20261212095000|20270104000000|20270105000000|20270108000000'
+# só o app atual precisa dela desfeita; com o app novo no ar, desfazê-la só devolve o acesso antigo ao checkout
+REVOGACAO_CHECKOUT='20261212090000'
 # independente das demais e do app atual: pode entrar antes de todas, e desfazer a pilha não a retira
 PRIMEIRO='20270103000000'
 : "${DATABASE_URL:?defina DATABASE_URL (sem a senha)}"
@@ -68,10 +73,13 @@ case "${1:-}" in
     echo "restantes completas"
     ;;
   desfazer)
-    limite="${2:?informe restantes, primeiro ou a versão limite, ex.: desfazer 20261212020000 (ela e as anteriores ficam)}"
+    limite="${2:?informe restantes, restantes-app-novo, primeiro ou a versão limite, ex.: desfazer 20261212020000 (ela e as anteriores ficam)}"
     # ordem inversa da aplicação: primeiro as cinco que entraram por último, depois as demais da mais nova para a mais antiga
     lista="$(arquivos | grep '^supabase/pending/' | grep -E "$DEPOIS_DO_APP" | sort -r)"
     if [[ "$limite" == restantes ]]; then
+      limite=00000000000000
+    elif [[ "$limite" == restantes-app-novo ]]; then
+      lista="$(grep -v "$REVOGACAO_CHECKOUT" <<<"$lista")"
       limite=00000000000000
     elif [[ "$limite" == primeiro ]]; then
       lista="$(arquivos | grep "$PRIMEIRO")"
@@ -95,7 +103,7 @@ case "${1:-}" in
     echo "desfazer $2: pronto"
     ;;
   *)
-    echo "uso: migrar-pilha.sh estado | primeiro | janela | restantes | desfazer restantes|primeiro|<versão>" >&2
+    echo "uso: migrar-pilha.sh estado | primeiro | janela | restantes | desfazer restantes|restantes-app-novo|primeiro|<versão>" >&2
     exit 2
     ;;
 esac
