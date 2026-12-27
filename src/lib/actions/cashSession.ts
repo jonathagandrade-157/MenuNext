@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { redirectIfBlocked } from "@/lib/tenant";
 import { friendlyCashError, isMissingRpc, parseCashClosing, validateCashAmount, validateCashMovement, type CashClosing } from "@/lib/cash";
+import { requireInput } from "@/lib/actionInput";
 
 export type OpenCashResult = { status: "success" } | { status: "error"; message: string };
 export type CloseCashResult = { status: "success"; closing: CashClosing } | { status: "error"; message: string };
@@ -23,6 +24,7 @@ async function authedClient() {
 }
 
 export async function openCashAction(openingAmount: number | null): Promise<OpenCashResult> {
+  requireInput([openingAmount, "number?"]);
   const amount = validateCashAmount(openingAmount);
   if (!amount.ok) return { status: "error", message: amount.error };
 
@@ -36,6 +38,7 @@ export async function openCashAction(openingAmount: number | null): Promise<Open
 }
 
 export async function closeCashAction(countedCash: number | null, notes: string): Promise<CloseCashResult> {
+  requireInput([countedCash, "number?"], [notes, "text"]);
   const amount = validateCashAmount(countedCash);
   if (!amount.ok) return { status: "error", message: amount.error };
 
@@ -55,6 +58,7 @@ export async function closeCashAction(countedCash: number | null, notes: string)
  * aberto, trava a sessão e recusa sangria acima do dinheiro disponível. Cada linha guarda o autor.
  */
 export async function recordCashMovementAction(kind: string, amount: number | null, reason: string): Promise<OpenCashResult> {
+  requireInput([kind, "text"], [amount, "number?"], [reason, "text"]);
   const movement = validateCashMovement(kind, amount, reason);
   if (!movement.ok) return { status: "error", message: movement.error };
 

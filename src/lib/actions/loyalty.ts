@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { friendlyLoyaltyError, validateLoyalty, type LoyaltySettings } from "@/lib/loyalty";
 import { requireOwnerAction } from "@/lib/tenant";
+import { requireInput } from "@/lib/actionInput";
 
 export type SaveLoyaltyResult = { ok: true } | { ok: false; error: string };
 
 export async function saveLoyaltyAction(settings: LoyaltySettings): Promise<SaveLoyaltyResult> {
+  requireInput([settings, "object"]);
   const { supabase } = await requireOwnerAction();
   if (!settings) return { ok: false, error: "Revise os campos." };
   const invalid = validateLoyalty(settings);

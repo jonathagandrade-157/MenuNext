@@ -7,6 +7,7 @@ import { humanTokenError } from "@/lib/humanCheck";
 import { createWithExpectedTotal, type ConfirmedOrderResult } from "@/lib/checkoutSubmit";
 import { checkIpRateLimit, getClientIp, limitDeniedMessage } from "@/lib/rateLimit";
 import { isTableCode } from "@/lib/tables";
+import { requireInput } from "@/lib/actionInput";
 
 export type SubmitTableOrderInput = {
   slug: string;
@@ -29,6 +30,7 @@ const INVALID = "Não foi possível enviar o pedido. Revise os dados e tente nov
  * mesa; preço, itens, mesa e conta são conferidos no banco (create_table_order).
  */
 export async function submitTableOrderAction(input: SubmitTableOrderInput): Promise<SubmitTableOrderResult> {
+  requireInput([input, "object"]);
   if (
     !input ||
     typeof input.slug !== "string" || input.slug.length === 0 || input.slug.length > CHECKOUT_LIMITS.slug ||

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import { WEEK_DAYS, type HorariosActionState } from "@/lib/form-state";
+import { requireInput } from "@/lib/actionInput";
 
 const HORARIOS_PATH = "/painel/horarios";
 
@@ -27,6 +28,7 @@ export async function saveHorariosConfigAction(
   _prev: HorariosActionState,
   formData: FormData
 ): Promise<HorariosActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const rows: { restaurant_id: string; day_of_week: number; period_order: number; opens_at: string; closes_at: string }[] = [];

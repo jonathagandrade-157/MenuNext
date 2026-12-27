@@ -7,6 +7,7 @@ import { getPublicProductDetail, getPublicRestaurantBySlug } from "@/lib/store";
 import { getPublicAssetUrl } from "@/lib/storage/assets";
 import { createClient } from "@/lib/supabase/server";
 import type { BagItem } from "@/lib/bag";
+import { requireInput } from "@/lib/actionInput";
 
 export type RepeatOrderResult = { ok: true; items: BagItem[]; notes: string[] } | { ok: false; error: string };
 
@@ -15,6 +16,7 @@ const FAILED = { ok: false, error: "Não foi possível repetir o pedido agora. M
 
 /** Só lê: a sacola volta para o navegador e create_order recalcula tudo quando o pedido for feito. */
 export async function repeatOrderAction(slug: string, publicId: string): Promise<RepeatOrderResult> {
+  requireInput([slug, "text"], [publicId, "text"]);
   if (typeof slug !== "string" || slug.length === 0 || slug.length > 80 || typeof publicId !== "string" || !UUID.test(publicId)) return FAILED;
   const limit = await checkIpRateLimit("repetir-pedido:ip", { limit: 20, windowSeconds: 60 });
   if (!limit.allowed) return FAILED;

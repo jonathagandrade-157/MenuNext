@@ -5,6 +5,7 @@ import { requireOwnerAction } from "@/lib/tenant";
 import { uploadRestaurantCover, uploadRestaurantLogo } from "@/lib/storage/assets";
 import type { AparenciaActionState, BannerActionState, ThemeColorActionState } from "@/lib/form-state";
 import { validateBanner } from "@/lib/banner";
+import { requireInput } from "@/lib/actionInput";
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
@@ -17,6 +18,7 @@ const APARENCIA_PATH = "/painel/aparencia";
  * validação de magic bytes). Nenhuma infraestrutura nova.
  */
 export async function uploadLogoAction(_prev: AparenciaActionState, formData: FormData): Promise<AparenciaActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const file = formData.get("logo");
@@ -31,6 +33,7 @@ export async function uploadLogoAction(_prev: AparenciaActionState, formData: Fo
 }
 
 export async function uploadCoverAction(_prev: AparenciaActionState, formData: FormData): Promise<AparenciaActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const file = formData.get("cover");
@@ -53,6 +56,7 @@ export async function uploadCoverAction(_prev: AparenciaActionState, formData: F
  * todos os restaurantes.
  */
 export async function saveThemeColorAction(_prev: ThemeColorActionState, formData: FormData): Promise<ThemeColorActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const raw = String(formData.get("theme_primary_color") ?? "").trim();
@@ -74,6 +78,7 @@ export async function saveThemeColorAction(_prev: ThemeColorActionState, formDat
  * Só o OWNER (política de RLS própria). Upsert: a linha da loja nasce na primeira gravação.
  */
 export async function saveBannerAction(_prev: BannerActionState, formData: FormData): Promise<BannerActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const enabled = formData.get("banner_enabled") === "on";

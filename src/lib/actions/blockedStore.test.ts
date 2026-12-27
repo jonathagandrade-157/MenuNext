@@ -49,6 +49,8 @@ function client() {
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => client() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => client(), isAdminConfigured: () => true }));
+// aqui o que se confere é o acesso; o formato dos argumentos é o de inputLimits.test.ts
+vi.mock("@/lib/actionInput", () => ({ requireInput: () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {

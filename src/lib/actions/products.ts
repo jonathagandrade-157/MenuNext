@@ -15,6 +15,7 @@ import {
   validateImageFile,
 } from "@/lib/storage/assets";
 import { nextProductImageDisplayOrder, stepsToPromoteToPrimary } from "@/lib/productImages";
+import { requireInput } from "@/lib/actionInput";
 
 export type { ProductActionState };
 
@@ -59,6 +60,7 @@ export async function createProductAction(
   _prev: ProductActionState,
   formData: FormData
 ): Promise<ProductActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const name = String(formData.get("name") ?? "").trim();
@@ -133,6 +135,7 @@ export async function updateProductAction(
   _prev: ProductActionState,
   formData: FormData
 ): Promise<ProductActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireOwnerAction();
 
   const productId = String(formData.get("productId") ?? "");
@@ -175,6 +178,7 @@ export async function toggleProductAvailableAction(
   productId: string,
   nextAvailable: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([productId, "text"], [nextAvailable, "flag"]);
   const { supabase } = await requireRestaurant();
   await redirectIfBlocked(supabase);
 
@@ -198,6 +202,7 @@ export async function toggleProductFeaturedAction(
   productId: string,
   nextFeatured: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([productId, "text"], [nextFeatured, "flag"]);
   const { supabase } = await requireOwnerAction();
 
   const { data, error } = await supabase
@@ -220,6 +225,7 @@ export async function moveProductAction(
   productId: string,
   direction: "up" | "down"
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([productId, "text"], [direction, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { error } = await supabase.rpc("move_product", { p_product_id: productId, p_direction: direction });
@@ -234,6 +240,7 @@ export async function moveProductAction(
 // banco cuida das linhas de product_images quando o produto é apagado).
 // ---------------------------------------------------------------------------
 export async function deleteProductAction(productId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([productId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   // products -> combo_items não tem cascade (Fase 2.4): o próprio banco já
@@ -281,6 +288,7 @@ export async function addProductImageAction(
   productId: string,
   file: File
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([productId, "text"], [file, "file"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const { data: product, error: productError } = await supabase
@@ -318,6 +326,7 @@ export async function addProductImageAction(
 }
 
 export async function removeProductImageAction(imageId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([imageId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const result = await deleteProductImage(supabase, { imageId });
@@ -331,6 +340,7 @@ export async function moveProductImageAction(
   imageId: string,
   direction: "up" | "down"
 ): Promise<{ ok: boolean; error?: string }> {
+  requireInput([imageId, "text"], [direction, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { error } = await supabase.rpc("move_product_image", { p_image_id: imageId, p_direction: direction });
@@ -350,6 +360,7 @@ export async function moveProductImageAction(
  * que estava (nunca num estado inválido), e o lojista pode tentar de novo.
  */
 export async function setPrimaryProductImageAction(imageId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([imageId, "text"]);
   const { supabase } = await requireOwnerAction();
 
   const { data: image, error: imageError } = await supabase

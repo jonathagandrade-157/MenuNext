@@ -13,6 +13,7 @@ import {
   type CheckoutQuoteResult,
   type CheckoutQuoteRow,
 } from "@/lib/checkoutQuote";
+import { requireInput } from "@/lib/actionInput";
 
 const INVALID: CheckoutQuoteResult = { status: "error", message: "Não foi possível calcular o total. Atualize a página." };
 
@@ -32,6 +33,7 @@ function isValidRequest(input: CheckoutQuoteRequest): boolean {
 
 /** O total que o checkout mostra. Só lê: nada é gravado nem consumido (cupom, fidelidade). */
 export async function getCheckoutQuoteAction(input: CheckoutQuoteRequest): Promise<CheckoutQuoteResult> {
+  requireInput([input, "object"]);
   if (!isValidRequest(input)) return INVALID;
 
   const limit = await checkIpRateLimit("cotacao:ip", { limit: 90, windowSeconds: 60 });

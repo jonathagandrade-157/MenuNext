@@ -9,6 +9,7 @@ import { isMissingFunctionError, type CheckoutQuoteRow } from "@/lib/checkoutQuo
 import type { CreateOrderItemPayload } from "@/lib/checkout";
 import type { DeliveryLookupResult } from "@/lib/deliveryLookup";
 import { takeLookupGeocoding } from "@/lib/geocodingBudget";
+import { requireInput } from "@/lib/actionInput";
 
 export type DeliveryLookupRequest = { slug: string; address: DeliveryAddressInputForQuote; items: CreateOrderItemPayload[] };
 
@@ -37,6 +38,7 @@ function isValidRequest(input: DeliveryLookupRequest): boolean {
  * nem log. A taxa é a do banco: sem sacola, quote_delivery; com sacola, a mesma quote_checkout do checkout.
  */
 export async function lookupDeliveryAction(input: DeliveryLookupRequest): Promise<DeliveryLookupResult> {
+  requireInput([input, "object"]);
   if (!isValidRequest(input)) return INVALID;
 
   const limit = await checkIpRateLimit("consulta-entrega:ip", { limit: 20, windowSeconds: 60 });

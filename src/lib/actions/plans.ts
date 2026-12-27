@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireMasterPage } from "@/lib/tenant";
 import { isBillingConfiguredFor } from "@/lib/billingConfig";
 import type { PlanActionState } from "@/lib/form-state";
+import { requireInput } from "@/lib/actionInput";
 
 const ASSINATURAS_PATH = "/master/assinaturas";
 
@@ -45,6 +46,7 @@ function readPlanForm(formData: FormData): { ok: true; data: PlanFormData } | { 
 }
 
 export async function createPlanAction(_prev: PlanActionState, formData: FormData): Promise<PlanActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireMasterPage();
 
   const result = readPlanForm(formData);
@@ -58,6 +60,7 @@ export async function createPlanAction(_prev: PlanActionState, formData: FormDat
 }
 
 export async function updatePlanAction(_prev: PlanActionState, formData: FormData): Promise<PlanActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireMasterPage();
 
   const planId = String(formData.get("planId") ?? "");
@@ -75,6 +78,7 @@ export async function updatePlanAction(_prev: PlanActionState, formData: FormDat
 }
 
 export async function togglePlanActiveAction(planId: string, nextActive: boolean): Promise<{ ok: boolean; error?: string }> {
+  requireInput([planId, "text"], [nextActive, "flag"]);
   const { supabase } = await requireMasterPage();
 
   const { data, error } = await supabase.from("plans").update({ is_active: nextActive }).eq("id", planId).select("id");
@@ -86,6 +90,7 @@ export async function togglePlanActiveAction(planId: string, nextActive: boolean
 }
 
 export async function deletePlanAction(planId: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([planId, "text"]);
   const { supabase } = await requireMasterPage();
 
   const { data, error } = await supabase.from("plans").delete().eq("id", planId).select("id");
@@ -108,6 +113,7 @@ export async function updateBillingSettingsAction(
   _prev: PlanActionState,
   formData: FormData
 ): Promise<PlanActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireMasterPage();
 
   const token = String(formData.get("asaasWebhookToken") ?? "").trim();
@@ -133,6 +139,7 @@ export async function updateBillingSettingsAction(
  * cobrança que não funciona. Assinaturas já existentes mantêm o provedor de origem.
  */
 export async function updateSubscriptionProviderAction(provider: string): Promise<{ ok: boolean; error?: string }> {
+  requireInput([provider, "text"]);
   const { supabase } = await requireMasterPage();
 
   if (provider !== "asaas" && provider !== "mercadopago") {

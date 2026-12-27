@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache";
 import { requireOwnerAction } from "@/lib/tenant";
 import { isMissingRpc } from "@/lib/cash";
 import { MENU_IMPORT_MAX_BYTES, readMenuBytes, type MenuImportState } from "@/lib/menuImport";
+import { requireInput } from "@/lib/actionInput";
 
 /**
  * Prévia e gravação do cardápio por planilha. O arquivo é relido e revalidado aqui nas duas vezes; a loja é a do
  * usuário logado (nada vindo do navegador escolhe a loja) e import_menu confere de novo que é o dono.
  */
 export async function importMenuAction(_prev: MenuImportState, formData: FormData): Promise<MenuImportState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const file = formData.get("file");

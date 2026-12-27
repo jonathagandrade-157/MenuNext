@@ -11,6 +11,7 @@ import { inviteTokenFromPath, safeNextPath } from "@/lib/safeRedirect";
 import { checkIpRateLimit, checkRateLimit, hashIdentifier, tooManyAttemptsMessage } from "@/lib/rateLimit";
 import { callPublicRpc } from "@/lib/publicRpc";
 import { humanCheckError } from "@/lib/humanCheck";
+import { requireInput } from "@/lib/actionInput";
 
 /** Mesma resposta para e-mail e CPF/CNPJ já usados: o cadastro não diz quem tem conta (JON-118, controle 15). */
 const SIGNUP_REFUSED = "Não foi possível criar a conta com esses dados. Se você já tem conta, entre ou recupere a senha.";
@@ -57,6 +58,7 @@ export async function signUpAction(
   _prevState: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
+  requireInput([formData, "form"]);
   const storeName = String(formData.get("storeName") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
@@ -161,6 +163,7 @@ export async function signInAction(
   _prevState: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
+  requireInput([formData, "form"]);
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
 

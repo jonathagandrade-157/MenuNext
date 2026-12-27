@@ -14,6 +14,7 @@ import { loadHalfOptions, type HalfOptions } from "@/lib/halfAndHalf";
 import type { PromotionPreview } from "@/lib/actions/promotionPreview";
 import type { CreateOrderItemPayload } from "@/lib/checkout";
 import { isMissingFunctionError, parseQuoteRow, type CheckoutQuoteResult, type CheckoutQuoteRow } from "@/lib/checkoutQuote";
+import { requireInput } from "@/lib/actionInput";
 
 export type CounterOrderInput = {
   customerName: string;
@@ -45,6 +46,7 @@ export type CounterOrderResult =
  * sessão aqui fora, a checagem real é sempre no servidor/banco.
  */
 export async function createCounterOrderAction(input: CounterOrderInput): Promise<CounterOrderResult> {
+  requireInput([input, "object"]);
   if (!isValidItemsShape(input?.items)) {
     return { status: "error", message: "Não foi possível finalizar a venda. Revise os itens e tente novamente." };
   }
@@ -116,6 +118,7 @@ export type CounterProductDetailResult = { ok: true; product: PublicProductDetai
  * do cliente.
  */
 export async function getCounterProductDetailAction(productId: string): Promise<CounterProductDetailResult> {
+  requireInput([productId, "text"]);
   const supabase = await createClient();
   const {
     data: { user },
@@ -134,6 +137,7 @@ export async function getCounterProductDetailAction(productId: string): Promise<
 
 /** O total da venda aberta no balcão, com os preços, a promoção e o cupom de agora (a mesma cotação do site). */
 export async function getCounterQuoteAction(input: { items: CreateOrderItemPayload[]; couponCode: string | null }): Promise<CheckoutQuoteResult> {
+  requireInput([input, "object"]);
   const invalid: CheckoutQuoteResult = { status: "error", message: "Não foi possível calcular o total. Revise os itens." };
   if (!isValidItemsShape(input?.items)) return invalid;
   const supabase = await createClient();
@@ -163,6 +167,7 @@ export async function getCounterQuoteAction(input: { items: CreateOrderItemPaylo
 
 /** Prévia da promoção automática no PDV: a loja vem do membro logado (nunca do cliente). Falha vira "sem promoção". */
 export async function previewCounterPromotionAction(subtotal: number): Promise<PromotionPreview> {
+  requireInput([subtotal, "number"]);
   if (!Number.isFinite(subtotal) || subtotal < 0) return null;
   const supabase = await createClient();
   const {
@@ -201,6 +206,7 @@ function friendlyCouponValidationError(message: string): string {
  * restaurante do caixa autenticado (getMyRestaurant) em vez de receber um
  * slug do cliente — o PDV não precisa saber o slug da própria loja. */
 export async function validateCounterCouponAction(code: string, subtotal: number): Promise<ValidateCounterCouponResult> {
+  requireInput([code, "text"], [subtotal, "number"]);
   const supabase = await createClient();
   const {
     data: { user },

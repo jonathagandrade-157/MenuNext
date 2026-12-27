@@ -5,6 +5,7 @@ import { requireMasterPage } from "@/lib/tenant";
 import type { PlatformSettingsActionState, RestaurantFeatureActionState, TrialExtensionActionState } from "@/lib/form-state";
 import { isRestaurantFeature } from "@/lib/restaurantFeatures";
 import { parseExtensionDays } from "@/lib/trialExtension";
+import { requireInput } from "@/lib/actionInput";
 
 export type { PlatformSettingsActionState, RestaurantFeatureActionState, TrialExtensionActionState };
 
@@ -23,6 +24,7 @@ export async function updatePlatformSettingsAction(
   _prev: PlatformSettingsActionState,
   formData: FormData
 ): Promise<PlatformSettingsActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireMasterPage();
 
   const supportEmail = String(formData.get("supportEmail") ?? "").trim();
@@ -58,6 +60,7 @@ export async function extendTrialAction(
   _prev: TrialExtensionActionState,
   formData: FormData
 ): Promise<TrialExtensionActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireMasterPage();
 
   const restaurantId = String(formData.get("restaurantId") ?? "");
@@ -78,6 +81,7 @@ export async function setRestaurantFeatureAction(
   _prev: RestaurantFeatureActionState,
   formData: FormData
 ): Promise<RestaurantFeatureActionState> {
+  requireInput([formData, "form"]);
   const { supabase } = await requireMasterPage();
 
   const restaurantId = String(formData.get("restaurantId") ?? "");

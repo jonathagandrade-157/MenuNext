@@ -5,6 +5,7 @@ import { requireOwnerAction } from "@/lib/tenant";
 import { buildGeocodableAddress, needsRestaurantLocation, type DeliveryFeeMethod } from "@/lib/delivery";
 import { geocodeAddress, isGeocodingConfigured } from "@/lib/geocoding";
 import type { DeliveryConfigActionState } from "@/lib/form-state";
+import { requireInput } from "@/lib/actionInput";
 
 const DELIVERY_PATH = "/painel/delivery";
 
@@ -33,6 +34,7 @@ export async function saveDeliveryConfigAction(
   _prev: DeliveryConfigActionState,
   formData: FormData
 ): Promise<DeliveryConfigActionState> {
+  requireInput([formData, "form"]);
   const { supabase, restaurant } = await requireOwnerAction();
 
   const serviceDelivery = formData.get("service_delivery") === "on";

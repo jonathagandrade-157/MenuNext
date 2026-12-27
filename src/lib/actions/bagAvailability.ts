@@ -5,6 +5,7 @@ import { checkIpRateLimit } from "@/lib/rateLimit";
 import { getPublicRestaurantBySlug } from "@/lib/store";
 import { createClient } from "@/lib/supabase/server";
 import type { BagAvailability } from "@/lib/bag";
+import { requireInput } from "@/lib/actionInput";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validIds = (ids: unknown, max = 100): ids is string[] =>
@@ -18,6 +19,7 @@ export async function getBagAvailabilityAction(
   slug: string,
   wanted: { productIds: string[]; addonIds: string[]; groupIds: string[] }
 ): Promise<BagAvailability | null> {
+  requireInput([slug, "text"], [wanted, "object"]);
   if (typeof slug !== "string" || slug.length === 0 || slug.length > 80) return null;
   const { productIds, addonIds, groupIds } = wanted ?? {};
   if (!validIds(productIds, 100 * HALF_MAX_FLAVORS) || !validIds(addonIds) || !validIds(groupIds)) return null;
