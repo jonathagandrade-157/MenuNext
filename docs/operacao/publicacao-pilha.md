@@ -191,8 +191,8 @@ bash scripts/operacao/migrar-pilha.sh restantes
 
 Conferir de novo os seis fluxos, enviar uma imagem na loja de teste e entrar com uma conta da equipe: o painel abre com os pedidos. Se houver assinatura com webhook cadastrado no provedor, conferir no painel do Asaas que as entregas seguintes respondem 200; 503 é a chave de servidor faltando, 401 é o token.
 
-- **Voltar (manter o app novo):** `bash scripts/operacao/migrar-pilha.sh desfazer restantes`.
-- **Voltar o app:** **primeiro** `desfazer restantes`, **depois** promover a publicação anterior.
+- **Voltar (manter o app novo):** `bash scripts/operacao/migrar-pilha.sh desfazer restantes-app-novo`. Desfaz quatro das cinco; a `20261212090000` fica, porque o app novo não precisa do acesso antigo ao checkout.
+- **Voltar o app:** **primeiro** `desfazer restantes`, **depois** promover a publicação anterior. Esse comando devolve o acesso antigo às quatro funções do checkout, de que o app atual precisa; rodar `restantes` de novo assim que o app novo voltar.
 
 ## 8. Depois
 
