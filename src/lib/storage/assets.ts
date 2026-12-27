@@ -178,6 +178,21 @@ export function getPublicAssetUrl(supabase: SupabaseClient, path: string): strin
   return supabase.storage.from(RESTAURANT_ASSETS_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
+/**
+ * Logo e capa têm caminho fixo. Se o registro já apontava para ele, o envio substituiu a imagem que está no ar, e
+ * apagar o arquivo numa falha deixaria a loja sem imagem. Sem conseguir ler o registro, também não apaga (a sobra
+ * aparece no relatório de arquivos sem uso).
+ */
+async function saveFixedImagePath(supabase: SupabaseClient, restaurantId: string, column: "logo_path" | "cover_path", path: string) {
+  const { data } = await supabase.from("restaurants").select(column).eq("id", restaurantId).maybeSingle();
+  const current = data as Partial<Record<typeof column, string | null>> | null;
+
+  const { error } = await supabase.from("restaurants").update({ [column]: path }).eq("id", restaurantId);
+  if (!error) return true;
+  if (current && current[column] !== path) await supabase.storage.from(RESTAURANT_ASSETS_BUCKET).remove([path]);
+  return false;
+}
+
 export async function uploadRestaurantLogo(supabase: SupabaseClient, restaurantId: string, file: File): Promise<UploadResult> {
   const validation = await validateImageFile(file);
   if (!validation.ok) return validation;
@@ -189,11 +204,7 @@ export async function uploadRestaurantLogo(supabase: SupabaseClient, restaurantI
   const uploaded = await uploadToBucket(path, image.bytes, image.mimeType);
   if (!uploaded.ok) return uploaded;
 
-  const { error } = await supabase.from("restaurants").update({ logo_path: path }).eq("id", restaurantId);
-  if (error) {
-    await supabase.storage.from(RESTAURANT_ASSETS_BUCKET).remove([path]);
-    return { ok: false, error: "Não foi possível salvar o logo. Tente novamente." };
-  }
+  if (!(await saveFixedImagePath(supabase, restaurantId, "logo_path", path))) return { ok: false, error: "Não foi possível salvar o logo. Tente novamente." };
   return { ok: true, path };
 }
 
@@ -208,11 +219,7 @@ export async function uploadRestaurantCover(supabase: SupabaseClient, restaurant
   const uploaded = await uploadToBucket(path, image.bytes, image.mimeType);
   if (!uploaded.ok) return uploaded;
 
-  const { error } = await supabase.from("restaurants").update({ cover_path: path }).eq("id", restaurantId);
-  if (error) {
-    await supabase.storage.from(RESTAURANT_ASSETS_BUCKET).remove([path]);
-    return { ok: false, error: "Não foi possível salvar a capa. Tente novamente." };
-  }
+  if (!(await saveFixedImagePath(supabase, restaurantId, "cover_path", path))) return { ok: false, error: "Não foi possível salvar a capa. Tente novamente." };
   return { ok: true, path };
 }
 

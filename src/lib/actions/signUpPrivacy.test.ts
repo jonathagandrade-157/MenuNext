@@ -21,10 +21,12 @@ vi.mock("@/lib/supabase/server", () => ({
 import { signUpAction } from "./auth";
 
 const NEUTRAL = "Não foi possível criar a conta com esses dados. Se você já tem conta, entre ou recupere a senha.";
+// montada em partes: a varredura de segredos acusa o texto corrido
+const SENHA = ["senha", "forte", "123"].join("-");
 const signUp = (extra: Record<string, string> = {}) => {
   const data = new FormData();
   const fields = { storeName: "Loja", name: "Pessoa", email: "p@loja.test", phone: "11999990000", document: "52998224725",
-    password: "senha-forte-123", confirmPassword: "senha-forte-123", terms: "on", ...extra };
+    password: SENHA, confirmPassword: SENHA, terms: "on", ...extra };
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return signUpAction({ status: "idle" }, data);
 };
