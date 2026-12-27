@@ -1,7 +1,7 @@
 // Restauração SÓ DOS DADOS, sem superusuário: é a que serve a um projeto Supabase novo.
 //
 // Antes: criar o projeto e aplicar nele AS MESMAS migrations que a origem tinha. O destino precisa estar sem contas e sem lojas.
-// O que faz, numa única transação, com `session_replication_role = replica` (gatilhos e chaves estrangeiras desligados, para
+// O que faz, numa única transação, com `session_replication_role = replica` só nela (gatilhos e chaves estrangeiras desligados, para
 // o cadastro não criar perfil de novo, o histórico não duplicar e a numeração não andar):
 //   1) apaga o que as migrations semearam em public; 2) carrega auth.users, auth.identities e auth.mfa_factors;
 //   3) carrega os dados de public, com as sequências. Depois roda post-restore.sql e CONFERE: linhas por tabela contra o
@@ -28,6 +28,7 @@ export function assertDataRestoreTarget(urlText, { allowRemoteRef, protectedRefs
   const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   // parâmetros como ?host= trocariam o destino depois desta conferência
   if ([...url.searchParams.keys()].some((k) => k !== "sslmode")) throw new Error("Recusado: na URL, o único parâmetro aceito é sslmode.");
+  if (url.port === "6543") throw new Error("Recusado: a porta 6543 é o pooler em modo transação. Use a conexão direta ou o modo sessão (5432).");
   if (host === "localhost" || host === "127.0.0.1" || host === "::1") return { local: true };
   const user = decodeURIComponent(url.username);
   const ref = /^db\.([a-z0-9]{20})\.supabase\.co$/.exec(host)?.[1]
@@ -50,6 +51,17 @@ export function countCopyRows(sqlText) {
     else counts[table] += 1;
   }
   return counts;
+}
+
+/** O SQL da carga, para rodar com --single-transaction: os ajustes valem só nela. */
+export function buildRestoreScript(files) {
+  return [
+    "set local lock_timeout = '10s';",
+    "set local session_replication_role = replica;",
+    "do $$ declare t record; begin for t in select tablename from pg_tables where schemaname = 'public' loop execute format('delete from public.%I', t.tablename); end loop; end $$;",
+    ...files.map((file) => `\\i '${file.replaceAll("\\", "/").replaceAll("'", "''")}'`),
+    "",
+  ].join("\n");
 }
 
 const CONFERENCE = `
@@ -116,13 +128,7 @@ export async function runDataRestore({
     if (expected["public.restaurants"] === undefined || expected["auth.users"] === undefined) throw new Error("o dump não tem os dados de public e de auth");
 
     const script = path.join(work, "restore.sql");
-    await fs.writeFile(script, [
-      "set lock_timeout = '10s';",
-      "set session_replication_role = replica;",
-      "do $$ declare t record; begin for t in select tablename from pg_tables where schemaname = 'public' loop execute format('delete from public.%I', t.tablename); end loop; end $$;",
-      ...parts.map((p) => `\\i '${p.file.replaceAll("\\", "/").replaceAll("'", "''")}'`),
-      "",
-    ].join("\n"));
+    await fs.writeFile(script, buildRestoreScript(parts.map((p) => p.file)));
     await run(psql, ["-X", "-q", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", script], { env });
     await run(psql, ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-f", fileURLToPath(new URL("./post-restore.sql", import.meta.url))], { env });
 
