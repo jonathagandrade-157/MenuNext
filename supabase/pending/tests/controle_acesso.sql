@@ -135,7 +135,7 @@ begin
     "restaurant_invites": ["D", "", "", ""],
     "restaurant_members": ["M", "", "", ""],
     "restaurant_tables": ["M", "", "", ""],
-    "restaurants": ["M", "D", "", ""],
+    "restaurants": ["D", "D", "", ""],
     "scheduling_settings": ["M", "", "", ""],
     "table_bills": ["M", "", "", ""],
     "trial_extensions": ["", "", "", ""],
