@@ -10,6 +10,7 @@ import {
   sniffImageMimeType,
   uploadProductImage,
   uploadRestaurantCover,
+  uploadRestaurantLogo,
   validateImageFile,
 } from "./assets";
 
@@ -155,7 +156,7 @@ const realJpeg = async () =>
   makeFile([...(await sharp({ create: { width: 8, height: 8, channels: 3, background: "#c00" } }).jpeg().toBuffer())], "image/jpeg");
 
 /** Cliente da sessão do lojista: grava a linha no banco e apaga arquivo, mas não envia (JON-118, controle 16). */
-function sessionClient(saveError: null | { message: string } = null) {
+function sessionClient(saveError: null | { message: string } = null, saved: Record<string, string | null> | null = { logo_path: null, cover_path: null }) {
   return {
     storage: {
       from: () => ({
@@ -165,7 +166,10 @@ function sessionClient(saveError: null | { message: string } = null) {
         remove: async (paths: string[]) => (server.removed.push(...paths), { error: null }),
       }),
     },
-    from: () => ({ update: () => ({ eq: async () => ({ error: saveError }) }) }),
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: saved, error: saved ? null : { message: "sem leitura" } }) }) }),
+      update: () => ({ eq: async () => ({ error: saveError }) }),
+    }),
   } as unknown as Parameters<typeof uploadRestaurantCover>[0];
 }
 
@@ -209,6 +213,23 @@ describe("envio pelo servidor", () => {
 
     expect(result.ok).toBe(false);
     expect(server.removed).toEqual(["loja/branding/cover.webp"]);
+  });
+
+  it.each([
+    ["capa", uploadRestaurantCover, { cover_path: "loja/branding/cover.webp" }],
+    ["logo", uploadRestaurantLogo, { logo_path: "loja/branding/logo.webp" }],
+  ] as const)("%s que já estava no ar não é apagado quando o registro não grava", async (_nome, upload, saved) => {
+    const result = await upload(sessionClient({ message: "x" }, saved), "loja", await realJpeg());
+
+    expect(result.ok).toBe(false);
+    expect(server.removed).toEqual([]);
+  });
+
+  it("sem conseguir ler o registro atual, nada é apagado", async () => {
+    const result = await uploadRestaurantCover(sessionClient({ message: "x" }, null), "loja", await realJpeg());
+
+    expect(result.ok).toBe(false);
+    expect(server.removed).toEqual([]);
   });
 
   it("não devolve ao usuário o texto interno do erro do Storage", async () => {
