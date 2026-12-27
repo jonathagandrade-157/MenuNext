@@ -167,3 +167,26 @@ projeto novo com as migrations da main + só os dados (public, auth.users, auth.
 linha a linha contra a origem: diferente
 - tabela storage.buckets: 1 -> 1 linhas, conteúdo diferente
 registro do bucket sem as datas de criação e alteração: idêntico
+
+## 5. Janela de publicação: app e banco de versões diferentes
+
+```
+node scripts/homologacao/ensaio-integracao/versoes.mjs --confirm-reset --main-dir <cópia da main compilada>
+```
+
+Bancos: `main` (só as migrations da `main`), `janela` (todas menos `20261212090000` e `20261212095000`) e `final` (todas).
+
+| App | Banco | cardápio | pedido do cliente (entrega) | login | painel: ver e avançar pedido | balcão: abrir caixa e vender | cadastro de loja nova |
+|---|---|---|---|---|---|---|---|
+| `main` | `main` (hoje) | ok | ok | ok | ok | ok | ok |
+| `main` | `janela` | ok | ok | ok | ok | ok | ok |
+| novo | `janela` | ok | ok | ok | ok | ok | ok |
+| novo | `final` (destino) | ok | ok | ok | ok | ok | ok |
+| `main` | `final` | ok | ok | ok | **falha** | **falha** | ok |
+| novo | `main` | ok | ok | ok | **falha** | **falha** | ok |
+
+- A ordem segura é: banco até `janela`, depois o app novo, depois as duas migrations restantes. Em nenhum passo dessa ordem um fluxo parou.
+- Publicar o app novo antes das migrations para o painel e o balcão.
+- Voltar o app para a `main` depois das duas últimas migrations também para os dois. Antes de voltar o app, desfazer essas duas.
+
+Não cobertos aqui: pedido do cliente com o anti-robô ligado, envio de e-mail, pagamento online, iFood e WhatsApp.
