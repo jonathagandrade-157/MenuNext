@@ -4,7 +4,8 @@
 //   variáveis do Supabase local no ambiente, e do Playwright global.
 //   NODE_PATH=$(npm root -g) node scripts/homologacao/ensaio-integracao/versoes.mjs --confirm-reset --main-dir <cópia da main> [--so app:banco,...]
 //
-// Bancos: main (só as migrations da main), janela (tudo menos as duas que só podem entrar depois do app novo), final.
+// Bancos: main (só as migrations da main), janela (tudo menos as duas que só podem entrar depois do app novo), final,
+// e janela+090000 / janela+095000 (janela com só uma das duas, para saber qual quebra o quê).
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -43,7 +44,7 @@ function prepararBanco(banco) {
     homolog("reset", "--confirm-reset");
     const dir = path.join(ROOT, "supabase/pending");
     for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-      if (banco === "final" || !DEPOIS_DO_APP.includes(f)) aplicar(path.join(dir, f));
+      if (banco === "final" || !DEPOIS_DO_APP.includes(f) || banco === `janela+${f.slice(8, 14)}`) aplicar(path.join(dir, f));
     }
   }
   homolog("users");
