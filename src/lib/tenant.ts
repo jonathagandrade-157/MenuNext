@@ -244,6 +244,12 @@ export async function getMyAccessState(supabase: SupabaseClient): Promise<Access
   return parseAccessState(data);
 }
 
+/** Só para o aviso da tela de bloqueio: uma falha aqui esconde o aviso, nunca a tela. */
+export async function myRestaurantUsesIfood(supabase: SupabaseClient): Promise<boolean> {
+  const { data, error } = await supabase.rpc("my_restaurant_uses_ifood");
+  return !error && data === true;
+}
+
 export async function getOnboardingProgress(
   supabase: SupabaseClient,
   restaurantId: string

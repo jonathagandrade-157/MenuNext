@@ -17,10 +17,12 @@ const PLANO_PATH = "/painel/plano";
 export function SubscriptionGate({
   accessState,
   isOwner,
+  usesIfood,
   children,
 }: {
   accessState: AccessState | null;
   isOwner: boolean;
+  usesIfood: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -36,6 +38,11 @@ export function SubscriptionGate({
         <p className="max-w-sm text-body-md text-text-muted">
           {isOwner ? copy.message : "O acesso da loja está bloqueado. Fale com o responsável pela loja para regularizar."}
         </p>
+        {usesIfood && (
+          <p className="max-w-sm text-body-md font-semibold text-graphite">
+            Enquanto o acesso está bloqueado, os pedidos do iFood não entram no MenuNext. Acompanhe-os no aplicativo do iFood.
+          </p>
+        )}
         {isOwner && (
           <Link
             href={PLANO_PATH}

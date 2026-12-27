@@ -6,7 +6,7 @@ import { PanelMobileNav, PanelSideNav, type NavGroup } from "@/components/layout
 import { PanelTopbar } from "@/components/layout/PanelTopbar";
 import { SubscriptionGate } from "@/components/painel/SubscriptionGate";
 import { getPublicAssetUrl } from "@/lib/storage/assets";
-import { getAuthedUser, getMyAccessState, getMyRestaurant, getMyMembership } from "@/lib/tenant";
+import { getAuthedUser, getMyAccessState, myRestaurantUsesIfood, getMyRestaurant, getMyMembership } from "@/lib/tenant";
 import { TermsGate } from "@/components/legal/TermsGate";
 import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 import { needsTermsAcceptance } from "@/lib/termsAcceptance";
@@ -114,6 +114,7 @@ export default async function PainelLayout({ children }: { children: React.React
       );
 
   const accessState = await getMyAccessState(supabase);
+  const usesIfood = accessState !== null && (await myRestaurantUsesIfood(supabase));
   const outsideHours = await isStoreOutsideHours(supabase, restaurant.id);
 
   const rawName = user.user_metadata?.name;
@@ -123,7 +124,7 @@ export default async function PainelLayout({ children }: { children: React.React
 
   return (
     <div className="min-h-screen bg-surface">
-      <SubscriptionGate accessState={accessState} isOwner={isOwner}>
+      <SubscriptionGate accessState={accessState} isOwner={isOwner} usesIfood={usesIfood}>
         <PanelMobileNav brandLabel="Painel do Lojista" groups={navGroups} homeHref="/painel" />
         <PanelTopbar
           storeName={restaurant.name}
