@@ -147,6 +147,51 @@ describe("Server Actions: inventário do código", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Controles 1 e 3 — nada do navegador alcança o que usa a chave de servidor.
+// Segue as importações a partir de todo arquivo "use client"; a fronteira é o arquivo "use server" (o navegador recebe
+// dele só a referência da ação, não o código).
+// ---------------------------------------------------------------------------
+function resolveImport(from: string, spec: string): string | null {
+  const base = spec.startsWith("@/") ? path.join(SRC, spec.slice(2)) : spec.startsWith(".") ? path.resolve(path.dirname(from), spec) : null;
+  if (!base) return null;
+  const found = [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts"), path.join(base, "index.tsx")].find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+  return found ?? null;
+}
+
+/** Importações que chegam ao navegador: `import type` e `export type` somem na compilação. */
+function runtimeImports(source: string): string[] {
+  const statements = source.match(/^(?:import|export)\s(?!type\s)[^;]*?from\s*["'][^"']+["']|^import\s*["'][^"']+["']|\bimport\(\s*["'][^"']+["']\s*\)/gm) ?? [];
+  return statements.map((s) => /["']([^"']+)["']\s*\)?$/.exec(s)![1]);
+}
+
+describe("navegador: o que os componentes cliente alcançam", () => {
+  const clientRoots = sources.filter((f) => /^\s*(?:(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*["']use client["']/.test(read(f)));
+  const reached = new Map<string, string>(); // arquivo -> quem o importou
+  const queue = [...clientRoots];
+  for (const f of clientRoots) reached.set(f, "use client");
+  while (queue.length) {
+    const file = queue.pop()!;
+    for (const spec of runtimeImports(read(file))) {
+      const target = resolveImport(file, spec);
+      if (!target || reached.has(target) || hasFileDirective(read(target))) continue;
+      reached.set(target, rel(SRC, file));
+      queue.push(target);
+    }
+  }
+
+  it("encontra componentes cliente e segue as importações deles", () => {
+    expect(clientRoots.length).toBeGreaterThan(30);
+    expect([...reached.keys()].map((f) => rel(SRC, f))).toContain("lib/supabase/client.ts");
+  });
+
+  it("nenhum deles chega à chave de servidor", () => {
+    const forbidden = /createAdminClient|SUPABASE_SERVICE_ROLE_KEY|process\.env\.(?!NEXT_PUBLIC_|NODE_ENV\b)[A-Z_]+/;
+    const leaks = [...reached].filter(([f]) => forbidden.test(read(f))).map(([f, by]) => `${rel(SRC, f)} (importado por ${by})`);
+    expect(leaks).toEqual([]);
+  });
+});
+
 /** Rotas e arquivos especiais: a marca do guarda (ou, nas públicas, do que limita o que respondem). */
 const ROUTES: Record<string, RegExp> = {
   "api/cron/billing-reconcile/route.ts": /safeEqual\(request\.headers\.get\("authorization"\), `Bearer \$\{secret\}`\)/,
