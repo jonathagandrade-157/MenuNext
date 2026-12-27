@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { evaluateSourceRole } from "./backup-db.mjs";
 import { assertStorageTarget } from "./restore-storage.mjs";
+import { assertDataRestoreTarget, buildRestoreScript, countCopyRows } from "./restore-data.mjs";
 import { syncExternal } from "./sync-external.mjs";
 import { backupStamp, buildManifest, sha256File, writeManifest } from "./lib.mjs";
 
@@ -59,5 +60,43 @@ describe("defesas de backup revisadas na nuvem", () => {
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("restauração só dos dados", () => {
+  const ref = "abcdefghijklmnopqrst";
+  const direto = `postgresql://postgres:x@db.${ref}.supabase.co:5432/postgres`;
+  const pooler = `postgresql://postgres.${ref}:x@aws-0-sa-east-1.pooler.supabase.com:5432/postgres`;
+
+  it("só aceita banco local ou projeto confirmado pelo identificador", () => {
+    expect(assertDataRestoreTarget("postgresql://postgres:x@127.0.0.1:54322/postgres")).toEqual({ local: true });
+    for (const url of [direto, pooler]) {
+      expect(() => assertDataRestoreTarget(url)).toThrow(/Recusado/);
+      expect(() => assertDataRestoreTarget(url, { allowRemoteRef: "outro" })).toThrow(/Recusado/);
+      expect(assertDataRestoreTarget(url, { allowRemoteRef: ref })).toEqual({ local: false, ref });
+    }
+  });
+
+  it("recusa a produção, outro servidor e parâmetro que troca o destino", () => {
+    expect(() => assertDataRestoreTarget(pooler, { allowRemoteRef: ref, protectedRefs: [` ${ref.toUpperCase()} `] })).toThrow(/PROTECTED/);
+    expect(() => assertDataRestoreTarget("postgresql://postgres:x@banco.example.com:5432/postgres", { allowRemoteRef: ref })).toThrow(/Recusado/);
+    expect(() => assertDataRestoreTarget("postgresql://postgres:x@127.0.0.1:5432/postgres?host=db.outro.co")).toThrow(/sslmode/);
+  });
+
+  it("recusa o pooler em modo transação (porta 6543), que não guarda o que se ajusta na sessão", () => {
+    for (const url of [pooler, direto].map((u) => u.replace(":5432/", ":6543/"))) {
+      expect(() => assertDataRestoreTarget(url, { allowRemoteRef: ref })).toThrow(/6543/);
+    }
+  });
+
+  it("os ajustes da carga valem só na transação", () => {
+    const script = buildRestoreScript(["/tmp/a'b.sql"]);
+    expect(script.match(/^set .*$/gm)).toEqual(["set local lock_timeout = '10s';", "set local session_replication_role = replica;"]);
+    expect(script).toContain("\\i '/tmp/a''b.sql'");
+  });
+
+  it("conta as linhas de cada bloco COPY, inclusive vazio e com nome entre aspas", () => {
+    const sql = ['COPY public.a (id) FROM stdin;', "1", "2", "\\.", 'COPY auth."users" (id) FROM stdin;', "\\.", "SELECT 1;"].join("\n");
+    expect(countCopyRows(sql)).toEqual({ "public.a": 2, "auth.users": 0 });
   });
 });
