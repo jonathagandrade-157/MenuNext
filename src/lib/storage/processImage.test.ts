@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { COVER_MAX_WIDTH, SQUARE_PRODUCT_SIZE, toCompressedWebp, toSquareWebp } from "./processImage";
+import { COVER_MAX_WIDTH, MAX_INPUT_PIXELS, SQUARE_PRODUCT_SIZE, toCompressedWebp, toSquareWebp } from "./processImage";
 
 // Foto sintética com ruído (comprime mal, como uma foto real) para testar o ganho de tamanho.
 async function noisyJpeg(width: number, height: number): Promise<Blob> {
@@ -109,12 +109,23 @@ describe("toCompressedWebp", () => {
 
 describe("limite de pixels", () => {
   // Poucos KB em disco, centenas de MB decodificados: o tamanho do arquivo não limita o custo do processamento.
-  const huge = () => sharp({ create: { width: 7200, height: 7200, channels: 3, background: "#fff" } }).png().toBuffer();
+  const blank = async (width: number, height: number) =>
+    new Blob([new Uint8Array(await sharp({ create: { width, height, channels: 3, background: "#fff" }, limitInputPixels: false }).png().toBuffer())], {
+      type: "image/png",
+    });
 
-  it("recusa a imagem com mais de 50 milhões de pixels, nos dois formatos de saída", async () => {
-    const file = new Blob([new Uint8Array(await huge())], { type: "image/png" });
-    expect(file.size).toBeLessThan(1024 * 1024);
-    expect((await toSquareWebp(file)).ok).toBe(false);
-    expect((await toCompressedWebp(file)).ok).toBe(false);
-  }, 30_000);
+  it("aceita a foto de celular de 8192 x 6144 (50,3 MP), nos dois formatos de saída", async () => {
+    const file = await blank(8192, 6144);
+    expect((await toSquareWebp(file)).ok).toBe(true);
+    expect((await toCompressedWebp(file)).ok).toBe(true);
+  }, 60_000);
+
+  it("aceita no limite e recusa uma coluna acima dele", async () => {
+    expect(MAX_INPUT_PIXELS).toBe(10_000 * 10_000);
+    expect((await toSquareWebp(await blank(10_000, 10_000))).ok).toBe(true);
+    const over = await blank(10_001, 10_000);
+    expect(over.size).toBeLessThan(1024 * 1024);
+    expect((await toSquareWebp(over)).ok).toBe(false);
+    expect((await toCompressedWebp(over)).ok).toBe(false);
+  }, 120_000);
 });

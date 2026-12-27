@@ -12,8 +12,9 @@ import sharp from "sharp";
 
 export const SQUARE_PRODUCT_SIZE = 800; // lado máximo da foto de produto/combo (px)
 export const SQUARE_LOGO_SIZE = 512; // lado máximo do logo (px)
-/** Teto de pixels decodificados: cobre foto de celular de 48 MP e barra arquivo pequeno que vira centenas de MB. */
-export const MAX_INPUT_PIXELS = 50_000_000;
+/** Teto de pixels decodificados: cobre foto de celular de 8192 x 6144 (50,3 MP) com folga e barra o arquivo pequeno que
+ * vira centenas de MB (o padrão do sharp é 268 milhões). */
+export const MAX_INPUT_PIXELS = 10_000 * 10_000;
 export const COVER_MAX_WIDTH = 1600; // largura máxima da capa (px), mantém a proporção
 export const WEBP_QUALITY = 80;
 
