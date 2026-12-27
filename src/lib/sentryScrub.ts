@@ -44,6 +44,10 @@ const ADDRESS_QUERY = /(^|\?|&)address=[^\s"']*/g;
 const PATH_CODE = /((?:\/|%2F)(?:convite|entregas|mesa|totem|lembrete|pedido)(?:\/|%2F))(?![[:])(?:(?!%2F)[^/?#&\s"'])+/gi;
 const QUERY_CODE = /([?&]code=)[^&#\s"']+/g;
 
+/** Tira de um texto o endereço do cliente e os códigos de acesso. */
+export const redactUrls = (text: string): string =>
+  text.replace(ADDRESS_QUERY, `$1${REMOVED}`).replace(PATH_CODE, `$1${REMOVED}`).replace(QUERY_CODE, `$1${REMOVED}`);
+
 /** Só troca texto, e nunca lança: propriedade somente de leitura fica como está. */
 function scrubAddressQuery(target: object, seen: WeakSet<object>) {
   if (seen.has(target)) return;
@@ -52,7 +56,7 @@ function scrubAddressQuery(target: object, seen: WeakSet<object>) {
     // metadados internos do SDK: não são enviados e têm objetos vivos
     if (key === "sdkProcessingMetadata") continue;
     if (typeof value === "string") {
-      const clean = value.replace(ADDRESS_QUERY, `$1${REMOVED}`).replace(PATH_CODE, `$1${REMOVED}`).replace(QUERY_CODE, `$1${REMOVED}`);
+      const clean = redactUrls(value);
       if (clean !== value) Reflect.set(target, key, clean);
     } else if (value && typeof value === "object") scrubAddressQuery(value, seen);
   }

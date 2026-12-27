@@ -13,6 +13,7 @@
  * (busca de endereço no checkout); Sentry (envio de erros). Pagamento (Asaas/Mercado Pago) e WhatsApp são
  * apenas links/redirecionamentos, não carregam nada dentro das páginas.
  */
+import { redactUrls } from "./sentryScrub";
 
 export const CSP_REPORT_PATH = "/api/csp-report";
 
@@ -82,6 +83,9 @@ export type CspViolationSummary = {
 const MAX_FIELD = 200;
 const clip = (v: unknown): string => (typeof v === "string" ? v.slice(0, MAX_FIELD) : "");
 
+/** Endereço como vai para o log: sem consulta nem fragmento (levam chave e códigos) e sem o código no caminho. */
+const loggedUrl = (v: unknown): string => clip(redactUrls(typeof v === "string" ? v.split(/[?#]/)[0] : ""));
+
 /** Resume um relatório de violação (formato clássico {"csp-report": {...}} ou da Reporting API [{body: {...}}]).
  * Devolve null se não parecer um relatório; nunca repete o texto bruto inteiro (limita cada campo). */
 export function summarizeCspReport(payload: unknown): CspViolationSummary | null {
@@ -93,11 +97,11 @@ export function summarizeCspReport(payload: unknown): CspViolationSummary | null
 
   const directive = clip(body["effective-directive"] ?? body.effectiveDirective ?? body["violated-directive"] ?? body.violatedDirective);
   if (!directive) return null;
-  const sourceFile = clip(body["source-file"] ?? body.sourceFile);
+  const sourceFile = loggedUrl(body["source-file"] ?? body.sourceFile);
   return {
     directive,
-    blocked: clip(body["blocked-uri"] ?? body.blockedURL ?? body.blockedUri),
-    page: clip(body["document-uri"] ?? body.documentURL ?? body.documentUri),
+    blocked: loggedUrl(body["blocked-uri"] ?? body.blockedURL ?? body.blockedUri),
+    page: loggedUrl(body["document-uri"] ?? body.documentURL ?? body.documentUri),
     source: sourceFile || null,
   };
 }
