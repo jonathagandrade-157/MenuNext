@@ -184,9 +184,9 @@ begin
                 and qual like '%is_restaurant_owner%')
         and not exists (select 1 from pg_policies where schemaname='public' and tablename='restaurant_invites'
                 and qual like '%is_restaurant_member%') $v$),
-   (0,'sys','check','storage: INSERT/UPDATE/DELETE em restaurant-assets so do OWNER','select 1',
-    $v$ (select count(*) from pg_policies where schemaname='storage' and tablename='objects'
-          and cmd in ('INSERT','UPDATE','DELETE') and coalesce(qual,'') || coalesce(with_check,'') like '%is_restaurant_owner%') = 3
+   (0,'sys','check','storage: DELETE em restaurant-assets so do OWNER; envio e substituicao so do servidor','select 1',
+    $v$ (select string_agg(cmd, ',' order by cmd) from pg_policies where schemaname='storage' and tablename='objects'
+          and cmd in ('INSERT','UPDATE','DELETE') and coalesce(qual,'') || coalesce(with_check,'') like '%is_restaurant_owner%') = 'DELETE'
         and not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects'
           and cmd in ('INSERT','UPDATE','DELETE') and coalesce(qual,'') || coalesce(with_check,'') like '%is_restaurant_member%') $v$);
 
@@ -452,7 +452,6 @@ begin
    (3,'owner_a','allow','OWNER apaga combo',               format('delete from public.combos where id = %L', combo_del), null, null),
    (3,'owner_a','allow','OWNER move imagem de produto (RPC)', format($s$ select public.move_product_image(%L, 'down') $s$, img_a), null, null),
    (3,'owner_a','allow','OWNER apaga imagem de produto',   format('delete from public.product_images where id = %L', img_del), null, null),
-   (3,'owner_a','allow','OWNER envia arquivo da loja (storage insert)', format($s$ insert into storage.objects (bucket_id, name) values ('restaurant-assets', %L) $s$, r_a || '/owner-up.png'), null, null),
    (3,'owner_a','allow','OWNER apaga arquivo da loja (storage delete)', format($s$ delete from storage.objects where bucket_id = 'restaurant-assets' and name = %L $s$, obj_del), null, null),
    (3,'owner_a','count','OWNER le os convites da propria loja', format('select count(*) from public.restaurant_invites where restaurant_id = %L', r_a), null, 1),
    (3,'owner_a','allow','OWNER cria convite (RPC)',        $s$ select public.create_restaurant_invite('novo2@roles.test') $s$, null, null),
@@ -462,6 +461,7 @@ begin
    (3,'owner_a','deny',dml_needle,'OWNER da loja A NAO move produto para a loja B', format('update public.products set restaurant_id = %L, category_id = %L where id = %L', r_b, cat_b, prod_a)),
    (3,'owner_a','deny',dml_needle,'OWNER da loja A NAO apaga produto da loja B',   format('delete from public.products where id = %L', prod_b)),
    (3,'owner_a','deny',dml_needle,'OWNER da loja A NAO altera cupom/zona da loja B', format($s$ insert into public.coupons (restaurant_id, code, discount_type, discount_value) values (%L, 'CROSSB', 'fixed', 1) $s$, r_b)),
+   (3,'owner_a','deny',dml_needle,'OWNER NAO envia arquivo direto, nem para a propria loja (o envio e do servidor)', format($s$ insert into storage.objects (bucket_id, name) values ('restaurant-assets', %L) $s$, r_a || '/owner-up.png')),
    (3,'owner_a','deny',dml_needle,'OWNER da loja A NAO envia arquivo para a pasta da loja B', format($s$ insert into storage.objects (bucket_id, name) values ('restaurant-assets', %L) $s$, r_b || '/hack.png')),
    (3,'owner_a','deny',rpc_needle,'OWNER da loja A NAO cria produto na loja B (RPC)', format($s$ select public.create_product(%L, %L, 'hack', null, 1, null, true) $s$, r_b, cat_b));
 

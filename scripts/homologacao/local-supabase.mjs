@@ -267,7 +267,7 @@ async function isolation(env) {
   const members = await rest(env, ownerZ.jwt, "GET", `restaurant_members?select=user_id&restaurant_id=eq.${ids["lanchonete-teste"]}`);
   check("OWNER Z não vê membros da Lanchonete Teste", Array.isArray(members.json) && members.json.length === 0);
 
-  // Storage real: arquivo da Lanchonete (OWNER A envia); STAFF B não apaga; OWNER Z não apaga; OWNER A apaga.
+  // Storage real: o envio é só do servidor; STAFF B não apaga; OWNER Z não apaga; OWNER A apaga o próprio arquivo.
   const object = `${ids["lanchonete-teste"]}/homologacao-${Date.now()}.png`;
   const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
   const storage = (jwt, method, route, body, type) =>
@@ -278,8 +278,10 @@ async function isolation(env) {
     });
   const bucket = sqlValue(env, "select id from storage.buckets order by created_at limit 1");
   if (bucket) {
-    const up = await storage(ownerA.jwt, "POST", `object/${bucket}/${object}`, png, "image/png");
-    check(`OWNER A envia arquivo da própria loja (Storage, bucket ${bucket})`, up.ok);
+    const direct = await storage(ownerA.jwt, "POST", `object/${bucket}/${object}`, png, "image/png");
+    check("OWNER A não envia arquivo direto pela API do Storage", !direct.ok);
+    const up = await storage(env.SUPABASE_SERVICE_ROLE_KEY, "POST", `object/${bucket}/${object}`, png, "image/png");
+    check(`o servidor envia o arquivo na pasta da loja (Storage, bucket ${bucket})`, up.ok);
     for (const [who, jwt] of [["STAFF B", staffB.jwt], ["OWNER Z", ownerZ.jwt]]) {
       await storage(jwt, "DELETE", `object/${bucket}/${object}`);
       check(`${who} não apaga o arquivo da Lanchonete (Storage API)`, sqlValue(env, `select count(*) from storage.objects where bucket_id = '${bucket}' and name = '${object}'`) === "1");

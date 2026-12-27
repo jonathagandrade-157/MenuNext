@@ -4,8 +4,8 @@
 //   variáveis do Supabase local no ambiente, e do Playwright global.
 //   NODE_PATH=$(npm root -g) node scripts/homologacao/ensaio-integracao/versoes.mjs --confirm-reset --main-dir <cópia da main> [--so app:banco,...]
 //
-// Bancos: main (só as migrations da main), janela (tudo menos as duas que só podem entrar depois do app novo), final,
-// e janela+090000 / janela+095000 (janela com só uma das duas, para saber qual quebra o quê).
+// Bancos: main (só as migrations da main), janela (tudo menos as que só podem entrar depois do app novo), final,
+// e janela+<rótulo> (janela com só uma delas, para saber qual quebra o quê): 090000, 095000, 20270104, 20270105.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -36,7 +36,14 @@ const homolog = (...args) => {
   const r = spawnSync("node", [path.join(ROOT, "scripts/homologacao/local-supabase.mjs"), ...args], { cwd: ROOT, env, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`local-supabase ${args[0]}: ${(r.stderr || r.stdout).split("\n").filter((l) => /ERROR|Error/.test(l))[0] ?? "falhou"}`);
 };
-const DEPOIS_DO_APP = ["20261212090000_revoke_public_checkout_rpcs.sql", "20261212095000_drop_advance_order_status_v1.sql"];
+const DEPOIS_DO_APP = [
+  "20261212090000_revoke_public_checkout_rpcs.sql",
+  "20261212095000_drop_advance_order_status_v1.sql",
+  "20270104000000_billing_webhook_server_only.sql",
+  "20270105000000_images_server_upload.sql",
+];
+/** Rótulo de uma pendente sozinha: a hora quando há, senão a data. */
+const rotulo = (f) => (f.slice(8, 14) === "000000" ? f.slice(0, 8) : f.slice(8, 14));
 
 function prepararBanco(banco) {
   if (banco === "main" || banco === "main+primeiro") {
@@ -47,7 +54,7 @@ function prepararBanco(banco) {
     homolog("reset", "--confirm-reset");
     const dir = path.join(ROOT, "supabase/pending");
     for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-      if (banco === "final" || !DEPOIS_DO_APP.includes(f) || banco === `janela+${f.slice(8, 14)}`) aplicar(path.join(dir, f));
+      if (banco === "final" || !DEPOIS_DO_APP.includes(f) || banco === `janela+${rotulo(f)}`) aplicar(path.join(dir, f));
     }
   }
   homolog("users");
@@ -214,6 +221,29 @@ async function fluxos() {
     await tela.locator('input[name="name"]').press("Enter");
     await tela.waitForURL(/\/onboarding\/passo-2/, { timeout: 30000 });
     exigir(sql(`select count(*) from public.restaurant_members m join auth.users u on u.id = m.user_id where u.email = '${email}' and m.role = 'OWNER'`) === "1", "a loja não foi criada");
+  });
+
+  await fluxo("envio do logo", async () => {
+    tela = dono;
+    await go(dono, "/painel/aparencia");
+    const campo = dono.locator('input[type="file"][name="logo"]');
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpDAQAAAABJRU5ErkJggg==", "base64");
+    await campo.setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+    await dono.locator("form", { has: campo }).getByRole("button", { name: "Salvar" }).click();
+    await dono.waitForTimeout(5000);
+    exigir(sql(`select count(*) from public.restaurants r join storage.objects o on o.name = r.logo_path and o.bucket_id = 'restaurant-assets' where r.slug = 'lanchonete-teste'`) === "1", "o logo não foi gravado");
+  });
+
+  await fluxo("webhook de cobrança", async () => {
+    const token = "t".repeat(40);
+    sql(`update public.billing_settings set asaas_webhook_token = '${token}' where id = true`);
+    const resposta = await fetch(`${BASE}/api/webhooks/asaas`, {
+      method: "POST",
+      headers: { "asaas-access-token": token, "content-type": "application/json" },
+      body: JSON.stringify({ id: "evt-versoes", event: "PAYMENT_OVERDUE", payment: { id: "pay_versoes", subscription: "sub_versoes" } }),
+    });
+    exigir(resposta.status === 200, `respondeu ${resposta.status}`);
+    exigir(sql("select count(*) from public.asaas_webhook_events where asaas_event_id = 'evt-versoes'") === "1", "o evento não foi gravado");
   });
 
   await browser.close();

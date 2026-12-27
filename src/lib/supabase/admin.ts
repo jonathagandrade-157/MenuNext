@@ -7,7 +7,8 @@
  * - A chave (`SUPABASE_SERVICE_ROLE_KEY`) nunca tem prefixo NEXT_PUBLIC_ e este
  *   módulo só pode ser importado por Server Actions, Route Handlers e libs de
  *   servidor. Nunca importe em componente de cliente.
- * - Ignora RLS: use somente as RPCs de cobrança, nunca `from(...)` livre.
+ * - Ignora RLS: use somente RPCs de servidor e o envio de imagem já conferido (src/lib/storage/assets.ts),
+ *   nunca `from(...)` livre em tabela.
  * - Sem a chave, as operações falham FECHADO (nenhuma assinatura é registrada).
  */
 import { createClient } from "@supabase/supabase-js";
