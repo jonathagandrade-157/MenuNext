@@ -351,7 +351,7 @@ begin
       ('billing_begin_subscription', 'donos', $q$public.billing_begin_subscription('{plano}', 'asaas')$q$, 'already_subscribed'),
       ('billing_pending_subscription', 'donos', $q$public.billing_pending_subscription()$q$, null),
       ('billing_subscription_provider', 'L', $q$public.billing_subscription_provider()$q$, null),
-      ('billing_webhook_token_valid', 'anon', $q$public.billing_webhook_token_valid('token-errado')$q$, null),
+      ('billing_webhook_token_valid', '', $q$public.billing_webhook_token_valid('token-errado')$q$, null),
       ('cancel_order', 'M', $q$public.cancel_order('{pedido}', 'motivo')$q$, null),
       ('cash_cancellations_list', 'D', $q$public.cash_cancellations_list('{sessao}')$q$, null),
       ('cash_close', 'equipes', $q$public.cash_close(100, '')$q$, 'no_open_cash|cash_not_open|pending'),

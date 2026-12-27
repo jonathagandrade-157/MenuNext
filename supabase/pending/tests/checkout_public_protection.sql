@@ -365,7 +365,7 @@ begin
   where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef
     and has_function_privilege('anon', p.oid, 'EXECUTE');
   total := total + 1;
-  if err is distinct from 'billing_webhook_token_valid,get_public_order,get_public_restaurant_by_slug,get_restaurant_invite_by_token,is_restaurant_publicly_visible,process_asaas_webhook' then
+  if err is distinct from 'get_public_order,get_public_restaurant_by_slug,get_restaurant_invite_by_token,is_restaurant_publicly_visible' then
     fails := fails || format('9: funcoes SECURITY DEFINER abertas ao visitante mudaram: %s', err);
   end if;
 

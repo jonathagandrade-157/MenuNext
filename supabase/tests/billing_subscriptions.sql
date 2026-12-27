@@ -95,12 +95,12 @@ begin
   return coalesce(nullif(v_res, ''), 'OK');
 end $$;
 
--- Evento do "Asaas" (chega como anon, autenticado só pelo token).
+-- Evento do "Asaas": chega pelo servidor do app (service_role), que repassa o token do provedor.
 create or replace function pg_temp._wh(p_token text, p_evt text, p_type text, p_sub text, p_cus text,
                                        p_pay text, p_val numeric, p_due date default null, p_ext text default null,
                                        p_occ timestamptz default null)
 returns text language sql as $$
-  select pg_temp._run(null, format('select public.process_asaas_webhook(%L, %L, %L, %L, %L, %L, %L, %L, %L, null, %L)',
+  select pg_temp._svc(format('select public.process_asaas_webhook(%L, %L, %L, %L, %L, %L, %L, %L, %L, null, %L)',
                                    p_token, p_evt, p_type, p_occ, p_sub, p_cus, p_pay, p_val, p_due, p_ext))
 $$;
 
@@ -519,7 +519,10 @@ begin
     pg_temp._svc(format('select public.billing_attach_provider_subscription(%L, %L, %L, 49.90)::text',
       (select id from public.billing_subscriptions where provider_subscription_id = 'sub_000000000H01'), 'cus_000000000Y01', 'sub_000000000Y01')) like '%invalid_state%');
 
-  perform pg_temp._ck('S6 OWNER nao chama o webhook nem com o token correto (so o provedor, como anon)',
+  perform pg_temp._ck('S6 visitante nao chama o webhook nem com o token correto',
+    pg_temp._run(null, format('select public.process_asaas_webhook(%L, %L, %L, null, %L, %L, %L, 49.90, null, null, null)',
+      w, 'evt-hack-0', 'PAYMENT_CONFIRMED', 'sub_000000000C01', 'cus_000000000C01', 'pay_hack000000')) like '%permission denied%');
+  perform pg_temp._ck('S6 OWNER nao chama o webhook nem com o token correto (so o servidor)',
     pg_temp._run(sb[1], format('select public.process_asaas_webhook(%L, %L, %L, null, %L, %L, %L, 49.90, null, null, null)',
       w, 'evt-hack-1', 'PAYMENT_CONFIRMED', 'sub_000000000C01', 'cus_000000000C01', 'pay_hack000001')) like '%permission denied%');
   perform pg_temp._ck('S6 STAFF tambem nao chama o webhook',
@@ -553,7 +556,7 @@ begin
   -- ============================================================
   n := (select count(*) from public.asaas_webhook_events);
   perform pg_temp._ck('S7 token nulo e recusado',
-    pg_temp._run(null, 'select public.process_asaas_webhook(null, ''e1'', ''PAYMENT_CONFIRMED'', null, ''sub_000000000C01'', ''cus_000000000C01'', ''pay_n'', 49.90, null, null, null)') like '%not_authorized%');
+    pg_temp._svc('select public.process_asaas_webhook(null, ''e1'', ''PAYMENT_CONFIRMED'', null, ''sub_000000000C01'', ''cus_000000000C01'', ''pay_n'', 49.90, null, null, null)') like '%not_authorized%');
   perform pg_temp._ck('S7 token vazio e recusado',
     pg_temp._wh('', 'e2', 'PAYMENT_CONFIRMED', 'sub_000000000C01', 'cus_000000000C01', 'pay_n', 49.90) like '%not_authorized%');
   h1 := pg_temp._wh(w || 'x', 'e3', 'PAYMENT_CONFIRMED', 'sub_000000000C01', 'cus_000000000C01', 'pay_n', 49.90);
@@ -564,11 +567,12 @@ begin
   perform pg_temp._ck('S7 token gigante (> 512) e recusado sem erro de processamento',
     pg_temp._wh(repeat('w', 600), 'e5b', 'PAYMENT_CONFIRMED', 'sub_000000000C01', 'cus_000000000C01', 'pay_n', 49.90) like '%not_authorized%');
   perform pg_temp._ck('S7 nenhuma tentativa com token invalido gravou evento', (select count(*) from public.asaas_webhook_events) = n);
-  perform pg_temp._ck('S7 verificador de token: certo=true, errado/nulo/vazio=false (anon pode chamar; nao revela o token)',
-    pg_temp._run(null, format('select public.billing_webhook_token_valid(%L)::text', w)) = 'true'
-    and pg_temp._run(null, 'select public.billing_webhook_token_valid(''errado'')::text') = 'false'
-    and pg_temp._run(null, 'select public.billing_webhook_token_valid(null)::text') = 'false'
-    and pg_temp._run(null, 'select public.billing_webhook_token_valid('''')::text') = 'false'
+  perform pg_temp._ck('S7 verificador de token: certo=true, errado/nulo/vazio=false; so o servidor pode chamar',
+    pg_temp._svc(format('select public.billing_webhook_token_valid(%L)::text', w)) = 'true'
+    and pg_temp._svc('select public.billing_webhook_token_valid(''errado'')::text') = 'false'
+    and pg_temp._svc('select public.billing_webhook_token_valid(null)::text') = 'false'
+    and pg_temp._svc('select public.billing_webhook_token_valid('''')::text') = 'false'
+    and pg_temp._run(null, format('select public.billing_webhook_token_valid(%L)::text', w)) like '%permission denied%'
     and pg_temp._run(sb[1], format('select public.billing_webhook_token_valid(%L)::text', w)) like '%permission denied%');
 
   perform pg_temp._ck('S7 id de evento vazio e rejeitado (invalid_event)',
@@ -597,7 +601,7 @@ begin
   h2 := pg_temp._wh('', 'e14', 'PAYMENT_CONFIRMED', 'sub_000000000H01', 'cus_000000000H01', 'pay_000000000H01', 49.90);
   perform pg_temp._ck('S7 webhook desligado (sem token cadastrado): fail-closed mesmo com "o token certo"',
     h1 like '%not_authorized%' and h2 like '%not_authorized%'
-    and pg_temp._run(null, format('select public.billing_webhook_token_valid(%L)::text', w)) = 'false'
+    and pg_temp._svc(format('select public.billing_webhook_token_valid(%L)::text', w)) = 'false'
     and public._restaurant_access_state(sh[2]) = 'trial_expired');
   update public.billing_settings set asaas_webhook_token = w where id = true;
 
@@ -786,10 +790,12 @@ begin
   perform pg_temp._ck('S8 RLS ligada nas duas tabelas e no livro de eventos',
     (select bool_and(relrowsecurity) from pg_class where oid in
        ('public.billing_subscriptions'::regclass, 'public.billing_payments'::regclass, 'public.asaas_webhook_events'::regclass)));
-  perform pg_temp._ck('S8 execucao: webhook e verificador de token so para anon; begin e bloqueio para authenticated',
-    has_function_privilege('anon', 'public.process_asaas_webhook(text,text,text,timestamptz,text,text,text,numeric,date,timestamptz,text)', 'EXECUTE')
+  perform pg_temp._ck('S8 execucao: webhook e verificador de token so para o servidor; begin e bloqueio para authenticated',
+    not has_function_privilege('anon', 'public.process_asaas_webhook(text,text,text,timestamptz,text,text,text,numeric,date,timestamptz,text)', 'EXECUTE')
+    and has_function_privilege('service_role', 'public.process_asaas_webhook(text,text,text,timestamptz,text,text,text,numeric,date,timestamptz,text)', 'EXECUTE')
     and not has_function_privilege('authenticated', 'public.process_asaas_webhook(text,text,text,timestamptz,text,text,text,numeric,date,timestamptz,text)', 'EXECUTE')
-    and has_function_privilege('anon', 'public.billing_webhook_token_valid(text)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.billing_webhook_token_valid(text)', 'EXECUTE')
+    and has_function_privilege('service_role', 'public.billing_webhook_token_valid(text)', 'EXECUTE')
     and not has_function_privilege('authenticated', 'public.billing_webhook_token_valid(text)', 'EXECUTE')
     and has_function_privilege('authenticated', 'public.billing_begin_subscription(uuid,text)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.billing_begin_subscription(uuid,text)', 'EXECUTE')

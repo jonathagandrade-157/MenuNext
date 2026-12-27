@@ -282,22 +282,22 @@ begin
     format($v$ (select plan_id = %L and subscription_status = 'pending' and asaas_customer_id = 'cus_000000000A01'
                        and asaas_subscription_id = 'sub_000000000A01' from public.restaurants where id = %L)
                and public._restaurant_access_state(%L) = 'trial_expired' $v$, v_plan, r_a, r_a)),
-   (2,'anon','allow','FLUXO LEGITIMO: webhook confirma o 1o pagamento (token correto): libera a loja',
+   (2,'service','allow','FLUXO LEGITIMO: webhook confirma o 1o pagamento (token correto): libera a loja',
     format('select public.process_asaas_webhook(%L, %L, %L, null, %L, %L, %L, %L, %L, null, null)', w, 'evt-1', 'PAYMENT_CONFIRMED', 'sub_000000000A01', 'cus_000000000A01', 'pay_000000000A01', 49.90, '2020-01-10'),
     format($v$ (select subscription_status = 'active' from public.restaurants where id = %L)
                and public._restaurant_access_state(%L) is null $v$, r_a, r_a)),
-   (2,'anon','allow','FLUXO LEGITIMO: webhook marca atraso da renovacao (token correto)',
+   (2,'service','allow','FLUXO LEGITIMO: webhook marca atraso da renovacao (token correto)',
     format('select public.process_asaas_webhook(%L, %L, %L, null, %L, %L, %L, %L, %L, null, null)', w, 'evt-2', 'PAYMENT_OVERDUE', 'sub_000000000A01', 'cus_000000000A01', 'pay_000000000A02', 49.90, '2020-02-10'),
     format($v$ (select subscription_status = 'overdue' from public.restaurants where id = %L)
                and public._restaurant_access_state(%L) = 'overdue' $v$, r_a, r_a)),
    (2,'anon','deny','webhook com token errado e recusado e nao muda nada',
     format('select public.process_asaas_webhook(%L, %L, %L, null, %L, %L, %L, %L, %L, null, null)', 'token-errado', 'evt-x', 'PAYMENT_CONFIRMED', 'sub_000000000A01', 'cus_000000000A01', 'pay_000000000A02', 49.90, '2020-02-10'),
     format($v$ (select subscription_status = 'overdue' from public.restaurants where id = %L) $v$, r_a)),
-   (2,'anon','allow','FLUXO LEGITIMO: pagamento confirmado reativa a loja',
+   (2,'service','allow','FLUXO LEGITIMO: pagamento confirmado reativa a loja',
     format('select public.process_asaas_webhook(%L, %L, %L, null, %L, %L, %L, %L, %L, null, null)', w, 'evt-3', 'PAYMENT_CONFIRMED', 'sub_000000000A01', 'cus_000000000A01', 'pay_000000000A02', 49.90, '2020-02-10'),
     format($v$ (select subscription_status = 'active' from public.restaurants where id = %L)
                and public._restaurant_access_state(%L) is null $v$, r_a, r_a)),
-   (2,'anon','allow','FLUXO LEGITIMO: webhook cancela a assinatura',
+   (2,'service','allow','FLUXO LEGITIMO: webhook cancela a assinatura',
     format('select public.process_asaas_webhook(%L, %L, %L, null, %L, %L, %L, %L, %L, null, null)', w, 'evt-4', 'SUBSCRIPTION_DELETED', 'sub_000000000A01', 'cus_000000000A01', null, null, null),
     format($v$ (select subscription_status = 'cancelled' from public.restaurants where id = %L)
                and public._restaurant_access_state(%L) = 'cancelled' $v$, r_a, r_a)),
