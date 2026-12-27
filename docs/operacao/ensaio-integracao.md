@@ -211,6 +211,26 @@ Origem: 6 lojas, 30 mil pedidos, 8 contas, 5 imagens sintéticas. Cópia do banc
 - Arquivos: 5 de 5 com o mesmo SHA-256, também pelo endereço público. As tabelas não guardam o endereço do projeto, então um projeto novo não quebra as imagens.
 - No app: login com a senha antiga, pedido novo com o número seguinte (3 → 4), painel abre com ele, e avançar um pedido grava uma linha de histórico.
 
-## Trava durante a aplicação
+## Ida e volta do registro (`migrar-pilha.sh`)
 
-Com uma leitura aberta em `orders`, o laço do roteiro (`lock_timeout` de 5 s) parou em `20261212010000`, sem deixar nada desse arquivo. Liberada a trava, a retomada com `DESDE` aplicou os 27 restantes sem erro.
+Banco no estado da `main` (61 versões registradas), conexão sem senha na URL:
+
+| Passo | Resultado | Versões registradas |
+|---|---|---|
+| `estado` | 32 faltando | 61 |
+| `janela` com uma leitura aberta em `orders` | parou em `20261212010000` por `lock_timeout`, sem registro desse arquivo | 64 |
+| `janela` repetida | 27 arquivos | 91 |
+| `restantes` | 2 arquivos | 93 |
+| `janela` outra vez | nada a aplicar | 93 |
+| `desfazer restantes` e `restantes` | 2 desfeitas e reaplicadas | 91 → 93 |
+| `desfazer 20261212020000` | 27 desfeitas; ficam ela e as anteriores | 66 |
+| `desfazer 20261106000000` | 3 desfeitas; repetir não faz nada | 63 |
+| `janela` + `restantes` | reaplicadas | 93 |
+
+- O esquema `public` depois de desfazer tudo tem as mesmas linhas de `main` + os dois arquivos de `supabase/migrations/` (só a ordem de duas concessões muda).
+- O esquema aplicado pelo script é idêntico ao aplicado em ordem de versão pelas suítes.
+- `supabase db push --dry-run`, com os arquivos pendentes copiados para `supabase/migrations/` numa pasta à parte, responde que o banco está em dia: o Supabase CLI reconhece o registro.
+
+## Consulta de horário
+
+Testada numa tabela temporária: três pedidos numa sexta às 12h, um numa quinta às 20h e um de 40 dias atrás. A grade tem as 24 linhas por 7 dias, com zero nas horas sem pedido e o antigo fora.
