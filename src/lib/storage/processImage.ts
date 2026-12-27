@@ -12,6 +12,8 @@ import sharp from "sharp";
 
 export const SQUARE_PRODUCT_SIZE = 800; // lado máximo da foto de produto/combo (px)
 export const SQUARE_LOGO_SIZE = 512; // lado máximo do logo (px)
+/** Teto de pixels decodificados: cobre foto de celular de 48 MP e barra arquivo pequeno que vira centenas de MB. */
+export const MAX_INPUT_PIXELS = 50_000_000;
 export const COVER_MAX_WIDTH = 1600; // largura máxima da capa (px), mantém a proporção
 export const WEBP_QUALITY = 80;
 
@@ -41,11 +43,11 @@ export async function toSquareWebp(
   const quality = options.quality ?? WEBP_QUALITY;
   try {
     const input = Buffer.from(await file.arrayBuffer());
-    const meta = await sharp(input).metadata();
+    const meta = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
     if (!meta.width || !meta.height) return { ok: false, error: PROCESS_ERROR };
 
     const side = Math.min(maxSide, meta.width, meta.height);
-    const { data, info } = await sharp(input)
+    const { data, info } = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()
       .resize(side, side, { fit: "cover", position: "centre" })
       .webp({ quality, effort: 4, smartSubsample: true })
@@ -66,7 +68,7 @@ export async function toCompressedWebp(
   const quality = options.quality ?? WEBP_QUALITY;
   try {
     const input = Buffer.from(await file.arrayBuffer());
-    const { data, info } = await sharp(input)
+    const { data, info } = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()
       .resize({ width: maxWidth, withoutEnlargement: true })
       .webp({ quality, effort: 4, smartSubsample: true })

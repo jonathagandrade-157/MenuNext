@@ -153,7 +153,9 @@ async function uploadToBucket(supabase: SupabaseClient, path: string, file: File
     upsert: true,
   });
   if (error) {
-    return { ok: false, error: error.message };
+    // o texto do Storage fala de tabela e policy: fica no servidor
+    console.error("upload de imagem falhou", error.message);
+    return { ok: false, error: "Não foi possível enviar a imagem. Tente novamente." };
   }
   return { ok: true, path };
 }

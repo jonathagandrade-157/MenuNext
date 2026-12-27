@@ -106,3 +106,15 @@ describe("toCompressedWebp", () => {
     expect(out.bytes.byteLength).toBeLessThan(input.size / 3);
   });
 });
+
+describe("limite de pixels", () => {
+  // Poucos KB em disco, centenas de MB decodificados: o tamanho do arquivo não limita o custo do processamento.
+  const huge = () => sharp({ create: { width: 7200, height: 7200, channels: 3, background: "#fff" } }).png().toBuffer();
+
+  it("recusa a imagem com mais de 50 milhões de pixels, nos dois formatos de saída", async () => {
+    const file = new Blob([new Uint8Array(await huge())], { type: "image/png" });
+    expect(file.size).toBeLessThan(1024 * 1024);
+    expect((await toSquareWebp(file)).ok).toBe(false);
+    expect((await toCompressedWebp(file)).ok).toBe(false);
+  }, 30_000);
+});
