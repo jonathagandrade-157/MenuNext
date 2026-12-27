@@ -20,18 +20,37 @@ Nessa ordem, cardápio, pedido, login, painel, balcão e cadastro funcionaram em
 | Autorização do dono para: cópia da produção, migrations, variáveis e publicação | Faltar qualquer uma |
 | Escolher o horário de menor movimento (consulta abaixo), com os caixas fechados | Houver caixa aberto ou pedido em andamento na hora |
 | Conferir as lojas com retirada ligada (consulta abaixo) | Loja com retirada sem endereço e sem decisão do dono |
-| Decidir o registro das pendentes: `supabase db push` **não** enxerga `supabase/pending/`. Aplicar por `psql` e anotar, ou mover os arquivos para `supabase/migrations/` num PR próprio | Sem decisão |
+| Registro das pendentes (decidido): `supabase db push` **não** enxerga `supabase/pending/`. Aplicar com `scripts/operacao/migrar-pilha.sh`, que grava cada versão em `supabase_migrations.schema_migrations` na mesma transação do arquivo (o rollback retira a linha). Depois da publicação, um PR próprio move os arquivos para `supabase/migrations/` | — |
 | Preparar um PR único do topo da pilha para a `main`. A árvore é a mesma dos 35 PRs em cadeia; mesclar um a um publicaria estados intermediários nunca testados | O CI desse PR falhar |
 
 **Tratar o merge na `main` como publicação do app** (conferir na Vercel se é automático). Não mesclar antes do passo 6.
 
+### Como conectar o `psql`
+
+Conexão **direta** (`db.<ref>.supabase.co`, só IPv6 sem o adicional de IPv4) ou pooler em **modo sessão**, sempre porta **5432**. Nunca a porta 6543 (modo transação): ali um ajuste de sessão não vale para o comando seguinte. A senha **não** vai na linha de comando nem na URL: usar um `PGPASSFILE` (permissão 600) ou a variável `PGPASSWORD`.
+
+```
+export DATABASE_URL="postgresql://postgres.<ref>@<host do pooler>:5432/postgres?sslmode=require"   # sem a senha
+export PGPASSFILE=<arquivo com a senha>
+```
+
 Consultas do passo 0, só leitura. O resultado não entra no repositório.
 
 ```sql
--- as horas com menos pedidos nos últimos 30 dias (1 = segunda-feira)
-select extract(isodow from created_at at time zone 'America/Sao_Paulo') as dia,
-       extract(hour from created_at at time zone 'America/Sao_Paulo') as hora, count(*)
-  from public.orders where created_at > now() - interval '30 days' group by 1, 2 order by 3, 1, 2 limit 10;
+-- pedidos por hora e dia da semana nos últimos 30 dias; os zeros são os melhores horários
+with contagem as (
+  select d.dia, h.hora, count(o.id) as n
+    from generate_series(1, 7) as d(dia)
+   cross join generate_series(0, 23) as h(hora)
+    left join public.orders o on o.created_at > now() - interval '30 days'
+     and extract(isodow from o.created_at at time zone 'America/Sao_Paulo') = d.dia
+     and extract(hour from o.created_at at time zone 'America/Sao_Paulo') = h.hora
+   group by d.dia, h.hora)
+select hora,
+       max(n) filter (where dia = 1) as seg, max(n) filter (where dia = 2) as ter, max(n) filter (where dia = 3) as qua,
+       max(n) filter (where dia = 4) as qui, max(n) filter (where dia = 5) as sex, max(n) filter (where dia = 6) as sab,
+       max(n) filter (where dia = 7) as dom
+  from contagem group by hora order by hora;
 
 -- na hora de começar: tudo zero
 select (select count(*) from public.cash_sessions where closed_at is null) as caixas_abertos,
@@ -45,6 +64,16 @@ select slug, nullif(trim(address_street), '') is null or nullif(trim(address_num
 ```
 
 Cada loja da última lista passa a mostrar **retirada** ao cliente no passo 6. O dono decide se é isso mesmo; a que está sem endereço precisa preenchê-lo ou desligar a retirada antes.
+
+## Antes do passo 1: projeto de banco pausado
+
+Se o projeto estiver pausado, nada abaixo funciona. Com a autorização do dono:
+
+1. Reativar no painel do Supabase e esperar o projeto ficar saudável.
+2. Conferir a versão do Postgres (`show server_version;`). Segundo a documentação do Supabase, um projeto gratuito reativado passa para a versão menor mais nova; o ensaio usou a 17.11.
+3. Só então seguir para o passo 1.
+
+- **Abortar se** o projeto não ficar saudável ou a versão maior não for a 17.
 
 ## 1. Conferir o que a produção tem (só leitura)
 
@@ -90,31 +119,30 @@ psql "$DATABASE_URL" -X -v corte="AAAA-MM-DD HH:MM:SS+00" -f scripts/homologacao
 
 ## 5. Migrations até a janela
 
+Da raiz do repositório, com a conexão do passo 0:
+
 ```
-for f in supabase/migrations/20261105010000_cash_movements.sql \
-         supabase/migrations/20261106000000_cash_session_sales.sql \
-         $(ls supabase/pending/*.sql | sort | grep -v -e 20261212090000 -e 20261212095000); do
-  [[ -n "${DESDE:-}" && "$(basename "$f")" < "$DESDE" ]] && continue
-  echo "== $f"
-  psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -c "set lock_timeout = '5s'" -f "$f" || { echo "PAROU em $(basename "$f")"; break; }
-done
+bash scripts/operacao/migrar-pilha.sh estado    # só leitura: os 32 arquivos da pilha devem aparecer como "falta"
+bash scripts/operacao/migrar-pilha.sh janela
 ```
 
-**Se aparecer `canceling statement due to lock timeout`:** outra sessão está usando a tabela. O arquivo foi desfeito inteiro; os anteriores ficaram. Ver quem segura a trava:
+Cada arquivo entra numa transação própria, com `lock_timeout` de 5 s, junto com o registro da versão.
+
+**Se aparecer `canceling statement due to lock timeout`:** outra sessão está usando a tabela. O arquivo foi desfeito inteiro, sem registro; os anteriores ficaram. Ver quem segura a trava:
 
 ```sql
 select pid, state, now() - xact_start as ha, left(query, 80) from pg_stat_activity
  where datname = current_database() and xact_start < now() - interval '5 seconds' order by xact_start;
 ```
 
-Esperar a transação terminar e rodar o laço de novo com `DESDE=<arquivo do PAROU>` (nunca do começo). Depois de três tentativas, abortar e remarcar. No ensaio, uma leitura aberta em `orders` parou o laço no terceiro arquivo pendente, e a retomada aplicou os 27 restantes.
+Esperar a transação terminar e repetir o mesmo comando: o que já está registrado é pulado. Depois de três tentativas, abortar e remarcar.
 
-30 arquivos. No ensaio, as 32 (estas e as duas do passo 7) levaram menos de 2 s com 30 mil pedidos; o volume real não é conhecido.
+30 arquivos. No ensaio, as 32 (estas e as duas do passo 7) levaram menos de 2 s de SQL com 30 mil pedidos; o volume real não é conhecido.
 
 Depois: rodar a conferência com o mesmo corte e comparar (`diff`). Com o app atual, fazer um pedido de teste numa loja de teste, avançá-lo no painel e fazer uma venda no balcão.
 
-- **Abortar se** um arquivo falhar (a transação dele é desfeita; não seguir para o próximo), se a conferência diferir em algo que não seja mudança de status feita no meio, ou se um fluxo falhar.
-- **Voltar:** normalmente não precisa: o app atual funciona com o banco na janela. Se precisar, aplicar os `supabase/pending/rollback/*.down.sql` **só dos arquivos aplicados**, do mais novo ao mais antigo, cada um como no laço acima (uma transação, `lock_timeout`), parando antes de `20261212020000` se já houver caixa fechado depois dela. As duas de `supabase/migrations/` não têm rollback e convivem com o app atual.
+- **Abortar se** um arquivo falhar (não seguir adiante), se a conferência diferir em algo que não seja mudança de status feita no meio, ou se um fluxo falhar.
+- **Voltar:** normalmente não precisa: o app atual funciona com o banco na janela. Se precisar: `bash scripts/operacao/migrar-pilha.sh desfazer 20261106000000` desfaz todos os pendentes aplicados. **Se já houver caixa fechado depois de `20261212020000`**, usar `desfazer 20261212020000`, que para antes dela. As duas de `supabase/migrations/` não têm rollback e convivem com o app atual.
 
 ## 6. Publicar o app novo
 
@@ -128,16 +156,13 @@ Mesclar o PR único na `main`. Conferir cardápio, pedido, login, painel, balcã
 Só depois de o app novo estar no ar e conferido. Com o app atual, `20261212090000` para a **venda no balcão** e `20261212095000` para o **avanço de pedido no painel**.
 
 ```
-for f in supabase/pending/20261212090000_revoke_public_checkout_rpcs.sql \
-         supabase/pending/20261212095000_drop_advance_order_status_v1.sql; do
-  psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -c "set lock_timeout = '5s'" -f "$f" || break
-done
+bash scripts/operacao/migrar-pilha.sh restantes
 ```
 
 Conferir de novo os seis fluxos.
 
-- **Voltar (manter o app novo):** aplicar os dois `.down.sql`, o `095000` primeiro.
-- **Voltar o app:** **primeiro** os dois `.down.sql`, **depois** promover a publicação anterior.
+- **Voltar (manter o app novo):** `bash scripts/operacao/migrar-pilha.sh desfazer restantes`.
+- **Voltar o app:** **primeiro** `desfazer restantes`, **depois** promover a publicação anterior.
 
 ## 8. Depois
 
@@ -152,14 +177,14 @@ Preferir sempre voltar só o app (acima). Desfazer migrations apaga o dado das f
 1. Cópia nova antes de qualquer coisa.
 2. `psql "$DATABASE_URL" -f scripts/homologacao/antes-de-reverter.sql > antes-de-reverter.txt` e tratar a lista (ver [integracao.md](integracao.md)).
 3. Voltar o app.
-4. Rollbacks do mais novo ao mais antigo, **parando antes** de `20261212020000`: abaixo desse ponto o total de caixas já fechados diminui.
+4. `bash scripts/operacao/migrar-pilha.sh desfazer 20261212020000`: **para antes** dessa versão, porque abaixo dela o total de caixas já fechados diminui.
 
 ## Restaurar a cópia (dado corrompido)
 
 **Perde tudo o que entrou depois da cópia.** Se o plano do provedor tiver cópia própria ou "restaurar para um projeto novo", é o primeiro caminho. Sem isso, o que serve a um projeto Supabase (sem superusuário):
 
 1. Criar um projeto novo.
-2. Aplicar nele **as mesmas migrations que a origem tinha** quando a cópia foi feita.
+2. Aplicar nele **as mesmas migrations que a origem tinha** quando a cópia foi feita (`migrar-pilha.sh estado` na origem mostra quais).
 3. Banco (o identificador da produção atual vai em `BACKUP_PROTECTED_REFS`):
    ```
    RESTORE_DATABASE_URL=<projeto novo> node scripts/backup/restore-data.mjs --dir backups --manifest <banco> --allow-remote-ref <ref novo>
@@ -178,6 +203,7 @@ Preferir sempre voltar só o app (acima). Desfazer migrations apaga o dado das f
 O ensaio usou a imagem local do Supabase. Testar num projeto de teste antes:
 
 - quais migrations a produção tem, e o tempo e os bloqueios com o volume real (há um limite de tempo por comando no hospedado);
+- a versão do Postgres depois de reativar, e o `migrar-pilha.sh` pela conexão hospedada (direta ou modo sessão);
 - `restore-data.mjs` com o papel `postgres` de um projeto novo (a documentação do Supabase usa a mesma carga com gatilhos desligados) e com a versão do Auth de lá, que pode ter colunas diferentes;
 - o papel somente leitura `backup_ro` copiando o esquema `auth`;
 - as chaves mudam: todos precisam entrar de novo (a senha continua); o segundo fator do painel master pode precisar ser recadastrado;
