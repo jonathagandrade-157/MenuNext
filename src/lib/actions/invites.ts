@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { getMyRestaurant, getMyMembership, type RestaurantInvite } from "@/lib/tenant";
+import { getMyRestaurant, getMyMembership, type RestaurantInvite, redirectIfBlocked } from "@/lib/tenant";
 import { getRequestOrigin } from "@/lib/site-url";
 import type { InviteActionState, InviteEmailStatus } from "@/lib/form-state";
 import { sendEmail } from "@/lib/email";
@@ -26,6 +26,7 @@ async function requireOwner(): Promise<{ supabase: SupabaseClient; restaurantNam
 
   const membership = await getMyMembership(supabase, restaurant.id);
   if (membership?.role !== "OWNER") redirect(USUARIOS_PATH);
+  await redirectIfBlocked(supabase);
 
   return { supabase, restaurantName: restaurant.name };
 }

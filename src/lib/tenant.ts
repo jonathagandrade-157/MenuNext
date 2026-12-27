@@ -288,7 +288,18 @@ export async function requireOwnerPage(): Promise<{ supabase: SupabaseClient; re
  * src/lib/actions/ownerGuard.test.ts, que lista cada ação e o guarda esperado.
  */
 export async function requireOwnerAction(): Promise<{ supabase: SupabaseClient; restaurant: Restaurant }> {
-  return requireOwnerPage();
+  const owner = await requireOwnerPage();
+  await redirectIfBlocked(owner.supabase);
+  return owner;
+}
+
+/**
+ * Escrita do painel com o mesmo bloqueio da tela (SubscriptionGate): teste vencido, atraso, cancelamento ou bloqueio
+ * levam ao plano sem gravar. Assinatura, leitura e o que conclui pedido em andamento não passam por aqui (ver
+ * src/lib/actions/blockedStore.test.ts, que lista cada ação).
+ */
+export async function redirectIfBlocked(supabase: SupabaseClient): Promise<void> {
+  if (await getMyAccessState(supabase)) redirect("/painel/plano");
 }
 
 /** Um período de funcionamento (área "Horários" do redesign — antes, 1

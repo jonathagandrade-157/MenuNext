@@ -165,7 +165,8 @@ vi.mock("@/lib/supabase/server", () => ({
     return {
       auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
       from: (table: string) => make(table),
-      rpc: async (name: string) => { h.rpcCalls.push(name); return { data: null, error: null }; },
+      // a consulta do bloqueio é leitura (blockedStore.test.ts cuida dela): aqui a loja está liberada
+      rpc: async (name: string) => { if (name !== "get_my_access_state") h.rpcCalls.push(name); return { data: null, error: null }; },
       storage: { from: () => ({ remove: async () => ({ error: null }), upload: async () => ({ error: null }) }) },
     };
   },

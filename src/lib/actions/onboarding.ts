@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { getOnboardingProgress, ONBOARDING_STEP_PATHS, type Restaurant, requireOwnerAction } from "@/lib/tenant";
+import { getOnboardingProgress, ONBOARDING_STEP_PATHS, type Restaurant, requireOwnerAction, redirectIfBlocked } from "@/lib/tenant";
 import type { StepActionState } from "@/lib/form-state";
 import { WEEK_DAYS } from "@/lib/form-state";
 import { validateProductDescription, validateProductName, validateProductPrice } from "@/lib/products";
@@ -120,6 +120,7 @@ export async function savePasso1Action(_prev: StepActionState, formData: FormDat
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/cadastro");
+  await redirectIfBlocked(supabase);
 
   const name = String(formData.get("name") ?? "").trim();
   const slug = normalizeSlug(String(formData.get("slug") ?? ""));
