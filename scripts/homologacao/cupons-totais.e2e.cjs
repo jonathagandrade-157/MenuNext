@@ -148,6 +148,34 @@ const ok = (name, cond, extra = "") => {
   ok("balcão: cupom vencido no envio, nada gravado, o desconto sai e o motivo aparece", orders() === before && (await screen()) === "R$ 25,00" && /cupom expirou/i.test(await text()), `${await screen()} ${(await text()).slice(-400)}`);
   sql(`update public.coupons set expires_at = null where restaurant_id = '${STORE}' and code = 'TESTE10'`);
 
+  // o cupom ainda está sendo conferido: a venda não pode sair sem ele
+  await reset();
+  await add("X-Burger Teste");
+  await pay();
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const hold = async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  };
+  await page.route(/\/painel\/caixa/, hold);
+  await page.getByPlaceholder("Código").fill("TESTE10");
+  await page.getByRole("button", { name: "Aplicar" }).click();
+  await page.waitForTimeout(800);
+  before = orders();
+  const blocked = await finish.isDisabled();
+  if (!blocked) await finish.click();
+  release();
+  await page.waitForTimeout(5000);
+  await page.unroute(/\/painel\/caixa/, hold);
+  ok("balcão: com o cupom em conferência, finalizar espera", blocked && orders() === before, `botão ${blocked ? "parado" : "liberado"}; gravado ${orders() === before ? "nada" : brl(last())}`);
+  if (blocked) {
+    ok("balcão: conferido o cupom, o desconto aparece", (await screen()) === "R$ 22,50", await screen());
+    await finish.click();
+    await page.waitForTimeout(4000);
+    ok("balcão: a venda sai com o desconto", orders() === before + 1 && last() === "22.50", last());
+  }
+
   // ---------- canais do cliente com promoção ativa: tela = gravado ----------
   const burger = sql(`select id from public.products where restaurant_id = '${STORE}' and name = 'X-Burger Teste'`);
   sql(`update public.restaurants set service_pickup = true, service_delivery = true, payment_pix = true, payment_cash = true, delivery_fee = 5, minimum_order_value = 0, delivery_fee_method = 'fixed', delivery_radius_km = null where id = '${STORE}'`);
@@ -266,6 +294,32 @@ const ok = (name, cond, extra = "") => {
     if (SHOTS) await tab.screenshot({ path: path.join(SHOTS, "cupons-vencido.png"), fullPage: true });
     ok("cupom vencido: a tela não continua mostrando o desconto", (await shownTotal(tab)) === "25.00", await shownTotal(tab));
     sql(`update public.coupons set expires_at = null where restaurant_id = '${STORE}' and code = 'TESTE10'`);
+    await tab.context().close();
+  }
+
+  // vitrine com o cupom ainda em conferência: o envio espera
+  {
+    const tab = await pickup("Retira Conferindo", "11970000504");
+    let free;
+    const answer = new Promise((resolve) => (free = resolve));
+    await tab.route(/\/checkout/, async (route) => {
+      if (route.request().method() === "POST") await answer;
+      await route.continue();
+    });
+    await tab.getByPlaceholder("Código do cupom").fill("TESTE10");
+    await tab.getByRole("button", { name: "Aplicar" }).click();
+    await tab.waitForTimeout(800);
+    sql("delete from public.rate_limits");
+    const send = tab.getByRole("button", { name: /(Finalizar|Confirmar) pedido|Conferindo cupom/ });
+    const waits = await send.isDisabled();
+    if (!waits) await send.click();
+    free();
+    await tab.waitForTimeout(5000);
+    ok("vitrine: com o cupom em conferência, o envio espera", waits && savedBy("Retira Conferindo") === "", `botão ${waits ? "parado" : "liberado"}; gravado ${savedBy("Retira Conferindo") || "nada"}`);
+    if (waits) {
+      await submit(tab);
+      ok("vitrine: o pedido sai com o desconto", savedBy("Retira Conferindo") === "22.50|2.50|TESTE10", savedBy("Retira Conferindo"));
+    }
     await tab.context().close();
   }
 

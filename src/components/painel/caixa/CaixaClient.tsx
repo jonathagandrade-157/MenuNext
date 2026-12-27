@@ -155,6 +155,7 @@ export function CaixaClient({
     paymentMethod !== null &&
     !submitting &&
     !quoting &&
+    !couponValidating && // o clique leva o cupom que está na tela: enquanto confere, a venda sairia sem o desconto
     quoteResult?.status !== "error" &&
     (paymentMethod !== "cash" || changeForInput.trim() === "" || changeForValidation.ok);
 
@@ -237,7 +238,9 @@ export function CaixaClient({
     if (!code) return;
     setCouponError(null);
     setCouponValidating(true);
-    const result = await validateCounterCouponAction(code, subtotal);
+    const result = await validateCounterCouponAction(code, subtotal).catch(
+      () => ({ status: "error" as const, message: "Não foi possível validar o cupom agora. Tente novamente." }),
+    );
     setCouponValidating(false);
     if (result.status === "error") {
       setCouponApplied(null);
@@ -634,7 +637,7 @@ export function CaixaClient({
             {submitError && <ErrorState message={submitError} />}
 
             <Button onClick={handleSubmit} disabled={!canSubmit} loading={submitting} size="lg" className="w-full">
-              {submitting ? "Registrando..." : `Finalizar venda · ${quoting ? "calculando..." : formatCurrencyBRL(total)}`}
+              {submitting ? "Registrando..." : `Finalizar venda · ${quoting || couponValidating ? "calculando..." : formatCurrencyBRL(total)}`}
               {!submitting && <kbd className="hidden rounded-md bg-white/20 px-1.5 py-0.5 text-[11px] font-semibold sm:inline">F9</kbd>}
             </Button>
           </>
