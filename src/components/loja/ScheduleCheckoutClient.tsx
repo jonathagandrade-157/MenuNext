@@ -31,7 +31,7 @@ const FIELD =
 const CARD = "space-y-3 rounded-2xl border border-border bg-surface-card p-4 shadow-card";
 const CHOICE = (on: boolean) => `min-h-11 rounded-xl border-2 px-3 py-2 text-label-md ${on ? "border-primary bg-primary/5 text-primary" : "border-border text-graphite"}`;
 
-export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; days: SlotDay[]; methods: PaymentMethod[] }) {
+export function ScheduleCheckoutClient({ slug, days, methods, storeWhatsapp }: { slug: string; days: SlotDay[]; methods: PaymentMethod[]; storeWhatsapp?: string | null }) {
   const router = useRouter();
   const { items, hydrated, totalPrice, clearBag } = useBag();
   const { problems, refresh } = useBagAvailability(slug, items);
@@ -141,7 +141,7 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
   if (items.length === 0) return null;
 
   return (
-    <div className={captchaOn ? "pb-52" : "pb-32"}>
+    <div className={captchaOn ? "pb-52 has-[[data-captcha-help]]:pb-96" : "pb-32"}>
       <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-surface-card/95 px-3.5 py-3 backdrop-blur-md">
         <Link href={`/loja/${slug}/sacola`} aria-label="Voltar para a sacola" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-graphite">
           <ArrowLeft className="h-4 w-4" aria-hidden />
@@ -230,7 +230,7 @@ export function ScheduleCheckoutClient({ slug, days, methods }: { slug: string; 
             <>
               {error && <p className="text-center text-xs font-semibold text-red">{error}</p>}
               <TotalNotices changedFrom={totalChangedFrom} total={quote ? total : null} result={quoteResult} onRetry={retryQuote} />
-              {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} />}
+              {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} whatsapp={storeWhatsapp} />}
               <button type="button" disabled={!canSubmit} onClick={handleSubmit} className="flex h-12 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50">
                 {loading
                   ? "Agendando..."

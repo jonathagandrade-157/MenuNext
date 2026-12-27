@@ -23,7 +23,7 @@ const FIELD =
   "w-full rounded-xl border border-border bg-surface-card min-h-11 px-3 py-2.5 text-body-md text-graphite placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15";
 const CARD = "space-y-3 rounded-2xl border border-border bg-surface-card p-4 shadow-card";
 
-export function TableCheckoutClient({ slug, table }: { slug: string; table: TableContext }) {
+export function TableCheckoutClient({ slug, table, storeWhatsapp }: { slug: string; table: TableContext; storeWhatsapp?: string | null }) {
   const router = useRouter();
   const { items, hydrated, totalPrice, clearBag } = useBag();
   const { problems, refresh } = useBagAvailability(slug, items);
@@ -152,7 +152,7 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
   if (items.length === 0) return null;
 
   return (
-    <div className={captchaOn ? "pb-52" : "pb-32"}>
+    <div className={captchaOn ? "pb-52 has-[[data-captcha-help]]:pb-96" : "pb-32"}>
       <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-surface-card/95 px-3.5 py-3 backdrop-blur-md">
         <button
           type="button"
@@ -233,7 +233,7 @@ export function TableCheckoutClient({ slug, table }: { slug: string; table: Tabl
             <>
               {error && <p className="text-center text-xs font-semibold text-red">{error}</p>}
               <TotalNotices changedFrom={totalChangedFrom} total={quote ? total : null} result={quoteResult} onRetry={retryQuote} />
-              {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} />}
+              {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} whatsapp={storeWhatsapp} attendant={kiosk} />}
               <button
                 type="button"
                 disabled={!canSubmit}

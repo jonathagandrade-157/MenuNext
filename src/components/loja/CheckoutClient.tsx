@@ -469,7 +469,7 @@ export function CheckoutClient({
   if (items.length === 0) return null;
 
   return (
-    <div className={captchaOn ? "pb-52" : "pb-32"}>
+    <div className={captchaOn ? "pb-52 has-[[data-captcha-help]]:pb-96" : "pb-32"}>
       <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-surface-card/95 px-3.5 py-3 backdrop-blur-md">
         <button
           type="button"
@@ -848,7 +848,7 @@ export function CheckoutClient({
             <>
               {errorMessage && <p className="text-center text-xs font-semibold text-red">{errorMessage}</p>}
               <TotalNotices changedFrom={totalChangedFrom} total={quote ? total : null} result={quoteResult} onRetry={retryQuote} />
-              {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} />}
+              {captchaOn && <TurnstileWidget action="pedido" resetKey={captchaAttempt} onToken={setCaptchaToken} whatsapp={storeWhatsapp} />}
               <button
                 type="button"
                 disabled={!canSubmit}

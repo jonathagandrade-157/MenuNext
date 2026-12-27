@@ -42,7 +42,7 @@ export default async function Page({ params, searchParams }: PageProps<"/loja/[s
   const storeOpen = openState.status === "open";
   if (reason) {
     return (
-      <CheckoutSwitch slug={slug} storeOpen={storeOpen}>
+      <CheckoutSwitch slug={slug} storeOpen={storeOpen} storeWhatsapp={restaurant.contact_whatsapp}>
       <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 px-6 text-center">
         <h1 className="text-lg font-extrabold text-graphite">Não é possível finalizar o pedido agora</h1>
         <p className="max-w-xs text-sm text-text-muted">{reason}</p>
@@ -62,7 +62,7 @@ export default async function Page({ params, searchParams }: PageProps<"/loja/[s
   ]);
 
   return (
-    <CheckoutSwitch slug={slug} storeOpen={storeOpen}>
+    <CheckoutSwitch slug={slug} storeOpen={storeOpen} storeWhatsapp={restaurant.contact_whatsapp}>
     <CheckoutClient
       slug={slug}
       estimatedMin={restaurant.estimated_delivery_min_minutes}
