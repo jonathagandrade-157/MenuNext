@@ -341,7 +341,7 @@ begin
    (3,'service','allow',null,'FLUXO LEGITIMO: registro dos novos ids passa pelo trigger (RPC definer)',
     format('select public.billing_attach_provider_subscription(%L, %L, %L, 49.90)', v_sub_id2, 'cus_000000000A02', 'sub_000000000A02'),
     format($v$ (select asaas_subscription_id = 'sub_000000000A02' and subscription_status = 'pending' from public.restaurants where id = %L) $v$, r_a)),
-   (3,'anon','allow',null,'FLUXO LEGITIMO: webhook passa pelo trigger (RPC definer)',
+   (3,'service','allow',null,'FLUXO LEGITIMO: webhook passa pelo trigger (RPC definer)',
     format('select public.process_asaas_webhook(%L, %L, %L, null, %L, %L, %L, %L, %L, null, null)', w, 'evt-5', 'PAYMENT_CONFIRMED', 'sub_000000000A02', 'cus_000000000A02', 'pay_000000000A03', 49.90, '2026-12-10'),
     format($v$ (select subscription_status = 'active' from public.restaurants where id = %L) $v$, r_a));
 

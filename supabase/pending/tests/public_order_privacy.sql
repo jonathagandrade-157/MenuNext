@@ -48,9 +48,9 @@ begin
   end loop;
   reset role;
 
-  -- retirada encerrada e telefone curto ou ausente de dígitos
-  insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, status, subtotal, total, idempotency_key)
-    values (r_a, 100, 'Cliente', '12', 'pickup', 'cash', 'picked_up', 10, 10, 'priv-100') returning public_id into v_public;
+  -- pedido de canal externo encerrado (o telefone pode vir curto)
+  insert into public.orders (restaurant_id, order_number, customer_name, customer_phone, fulfillment_type, payment_method, status, subtotal, total, idempotency_key, channel)
+    values (r_a, 100, 'Cliente', '12', 'pickup', 'ifood', 'picked_up', 10, 10, 'priv-100', 'ifood') returning public_id into v_public;
   set local role anon;
   select * into o from public.get_public_order('priv-loja', v_public);
   total := total + 1;

@@ -135,7 +135,7 @@ begin
     "restaurant_invites": ["D", "", "", ""],
     "restaurant_members": ["M", "", "", ""],
     "restaurant_tables": ["M", "", "", ""],
-    "restaurants": ["M", "D", "", ""],
+    "restaurants": ["D", "D", "", ""],
     "scheduling_settings": ["M", "", "", ""],
     "table_bills": ["M", "", "", ""],
     "trial_extensions": ["", "", "", ""],
@@ -295,7 +295,7 @@ begin
   end loop;
   update public.restaurants set onboarding_completed = true where id = loja;
 
-  -- ---------- arquivos (Storage): a equipe lista, só o dono grava ----------
+  -- ---------- arquivos (Storage): a equipe lista, o dono apaga; o envio é do servidor ----------
   insert into storage.objects (bucket_id, name) values ('restaurant-assets', loja || '/logo/marcaA.png');
   perform set_config('storage.allow_delete_query', 'true', true); -- o Storage local barra DELETE direto; aqui só as políticas importam
   coluna := format('bucket_id = %L and name = %L', 'restaurant-assets', loja || '/logo/marcaA.png');
@@ -304,9 +304,9 @@ begin
     for f in
       select x.* from (values
         ('ler', p in ('equipe_a', 'dono_a'), format('select count(*)::text from storage.objects where %s', coluna)),
-        ('alterar', p = 'dono_a', format('with x as (update storage.objects set name = name where %s returning 1) select count(*)::text from x', coluna)),
+        ('alterar', false, format('with x as (update storage.objects set name = name where %s returning 1) select count(*)::text from x', coluna)),
         ('apagar', p = 'dono_a', format('with x as (delete from storage.objects where %s returning 1) select count(*)::text from x', coluna)),
-        ('inserir', p = 'dono_a', format('insert into storage.objects (bucket_id, name) values (%L, %L) returning %L', 'restaurant-assets', loja || '/logo/outro.png', '1')),
+        ('inserir', false, format('insert into storage.objects (bucket_id, name) values (%L, %L) returning %L', 'restaurant-assets', loja || '/logo/outro.png', '1')),
         ('levar para a outra loja', false, format('with x as (update storage.objects set name = %L where %s returning 1) select count(*)::text from x', loja_b || '/logo/tomado.png', coluna))
       ) as x(acao, pode, consulta)
     loop
