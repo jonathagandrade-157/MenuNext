@@ -120,12 +120,13 @@ describe("limite de pixels", () => {
     expect((await toCompressedWebp(file)).ok).toBe(true);
   }, 60_000);
 
-  it("aceita no limite e recusa uma coluna acima dele", async () => {
-    expect(MAX_INPUT_PIXELS).toBe(10_000 * 10_000);
-    expect((await toSquareWebp(await blank(10_000, 10_000))).ok).toBe(true);
-    const over = await blank(10_001, 10_000);
-    expect(over.size).toBeLessThan(1024 * 1024);
-    expect((await toSquareWebp(over)).ok).toBe(false);
-    expect((await toCompressedWebp(over)).ok).toBe(false);
+  it("aceita no limite (64 MP) e recusa uma coluna acima dele", async () => {
+    expect(MAX_INPUT_PIXELS).toBe(8000 * 8000);
+    expect((await toSquareWebp(await blank(8000, 8000))).ok).toBe(true);
+    for (const over of [await blank(8001, 8000), await blank(10_000, 10_000)]) {
+      expect(over.size).toBeLessThan(1024 * 1024);
+      expect((await toSquareWebp(over)).ok).toBe(false);
+      expect((await toCompressedWebp(over)).ok).toBe(false);
+    }
   }, 120_000);
 });
