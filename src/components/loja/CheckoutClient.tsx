@@ -334,7 +334,9 @@ export function CheckoutClient({
     if (!code) return;
     setCouponError(null);
     setCouponValidating(true);
-    const result = await validateCouponAction(slug, code, totalPrice);
+    const result = await validateCouponAction(slug, code, totalPrice).catch(
+      () => ({ status: "error" as const, message: "Não foi possível validar o cupom agora. Tente novamente." }),
+    );
     setCouponValidating(false);
     if (result.status === "error") {
       setCouponApplied(null);
@@ -365,6 +367,7 @@ export function CheckoutClient({
     items.length > 0 &&
     problems.length === 0 &&
     !loading &&
+    !couponValidating && // o clique leva o cupom que está na tela: enquanto confere, o pedido sairia sem o desconto
     (!captchaOn || captchaToken !== null) &&
     quoteResult !== null &&
     quoteResult.status !== "error";
@@ -854,7 +857,9 @@ export function CheckoutClient({
               >
                 {loading
                   ? "Enviando pedido..."
-                  : captchaOn && !captchaToken
+                  : couponValidating
+                    ? "Conferindo cupom..."
+                    : captchaOn && !captchaToken
                     ? "Verificando segurança..."
                     : quoteResult === null
                       ? "Calculando total..."
