@@ -56,6 +56,8 @@ alter table public.cash_sessions
   ) not valid;
 
 -- ---------- 2. vendas antigas: sessão por janela (uma vez) ----------
+-- A ligação é um dado novo: a data de alteração dos pedidos antigos não muda (gatilho desligado só neste UPDATE).
+alter table public.orders disable trigger set_updated_at;
 update public.orders o
    set cash_session_id = s.id
   from public.cash_sessions s
@@ -64,6 +66,7 @@ update public.orders o
    and s.restaurant_id = o.restaurant_id
    and o.created_at >= s.opened_at
    and (s.closed_at is null or o.created_at <= s.closed_at);
+alter table public.orders enable trigger set_updated_at;
 
 -- A partir daqui toda venda de balcão nova ou alterada precisa de sessão.
 alter table public.orders
