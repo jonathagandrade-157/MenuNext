@@ -192,6 +192,74 @@ describe("navegador: o que os componentes cliente alcançam", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Controle 8 — o que cada ação aceita do formulário. Campo novo tem de entrar aqui depois de revisado; dono, papel,
+// plano e valores internos não vêm do cliente (no banco, controle_acesso.sql confere as colunas concedidas).
+// ---------------------------------------------------------------------------
+const ADDRESS = "zip street number complement neighborhood city state";
+const acceptedFields: Record<string, string> = {
+  addons: "name description isRequired isActive groupId addonGroupId isAvailable price addonId minSelections maxSelections",
+  aparencia: "logo cover theme_primary_color banner_enabled banner_message",
+  auth: "next storeName name email phone document password confirmPassword terms",
+  categories: "name description station categoryId halfMax halfRule previousStation previousHalf",
+  combos: "name description isAvailable itemsJson image price comboId",
+  configuracoes: "contact_whatsapp contact_email bio",
+  coupons: "code discount_type discount_value min_order_value max_uses expires_at couponId",
+  delivery:
+    "service_delivery service_pickup delivery_fee_method delivery_fee delivery_radius_km minimum_order_value free_delivery_threshold estimated_delivery_min_minutes estimated_delivery_max_minutes",
+  deliveryZones: "neighborhood delivery_fee minimum_order_value estimated_time_min_minutes estimated_time_max_minutes zoneId",
+  informacoes: `name slug ${ADDRESS}`,
+  invites: "email",
+  legalAcceptance: "terms",
+  master: "supportEmail supportWhatsapp restaurantId days feature enabled", // só o Master, que escolhe a loja
+  menuImport: "file intent",
+  onboarding: `name slug document ${ADDRESS} service_delivery service_pickup delivery_fee delivery_radius_km payment_pix payment_cash payment_card payment_pix_key description price categoryId newCategoryName image`,
+  pagamentos: "payment_pix payment_cash payment_card payment_pix_key payment_pix_key_type payment_pix_holder_name payment_pix_city",
+  passwordReset: "email password confirmPassword",
+  plans: "name description price planId asaasWebhookToken", // só o Master
+  products: "name description categoryId isAvailable price cost productId images",
+  promotions: "promotionId",
+};
+/** Nomes montados em tempo de execução: a lista é do que aparece no código. */
+const dynamicFields: Record<string, string[]> = {
+  addons: ["field"],
+  horarios: ["`is_open_${value}`", "`period_count_${value}`", "`opens_at_${value}_${period}`", "`closes_at_${value}_${period}`"],
+  onboarding: ["`is_open_${value}`", "`opens_at_${value}`", "`closes_at_${value}`"],
+  products: ["field"],
+};
+
+describe("ações de servidor: campos aceitos do formulário", () => {
+  const dir = path.join(SRC, "lib/actions");
+  const actions = sources.filter((f) => f.startsWith(dir + path.sep) && hasFileDirective(read(f)));
+  // inclui os ajudantes do tipo parseIntField(formData, "nome"); o segundo argumento de humanCheckError é o nome da ação
+  const literal = /(?:(?:formData|fd|data)\.(?:get|getAll)\(|\b(?!humanCheckError\b)\w+\(\s*formData\s*,)\s*["']([^"']+)["']/g;
+  const dynamic = /(?:formData|fd)\.(?:get|getAll)\(\s*(?!["'])([^)]+?)\s*\)/g;
+  const collect = (re: RegExp) =>
+    Object.fromEntries(
+      actions
+        .map((f) => [path.basename(f, ".ts"), [...new Set([...read(f).matchAll(re)].map((m) => m[1]))].sort()] as const)
+        .filter(([, names]) => names.length > 0),
+    );
+
+  it("cada campo lido está na lista revisada", () => {
+    expect(collect(literal)).toEqual(Object.fromEntries(Object.entries(acceptedFields).map(([k, v]) => [k, v.split(" ").sort()])));
+    expect(collect(dynamic)).toEqual(Object.fromEntries(Object.entries(dynamicFields).map(([k, v]) => [k, [...v].sort()])));
+  });
+
+  it("nenhuma ação recebe o formulário inteiro", () => {
+    const whole = actions.filter((f) => /Object\.fromEntries\(\s*formData|formData\.(?:entries|keys|forEach)\b|of\s+formData\b|\.\.\.formData/.test(read(f)));
+    expect(whole.map((f) => rel(SRC, f))).toEqual([]);
+  });
+
+  it("dono, papel, plano e loja não são campos de formulário fora do Master", () => {
+    const sensitive = /^(owner|owner_id|user_id|userId|role|plan|plan_id|is_master|restaurant_id|restaurantId|subscription_status|trial_status)$/;
+    const found = Object.entries(acceptedFields)
+      .filter(([file]) => file !== "master" && file !== "plans")
+      .flatMap(([file, fields]) => fields.split(" ").filter((f) => sensitive.test(f)).map((f) => `${file}: ${f}`));
+    expect(found).toEqual([]);
+  });
+});
+
 /** Rotas e arquivos especiais: a marca do guarda (ou, nas públicas, do que limita o que respondem). */
 const ROUTES: Record<string, RegExp> = {
   "api/cron/billing-reconcile/route.ts": /safeEqual\(request\.headers\.get\("authorization"\), `Bearer \$\{secret\}`\)/,
