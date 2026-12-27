@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getActivePlans, getAuthedUser, requireOwnerPage } from "@/lib/tenant";
 import { getRecentOrders } from "@/lib/orders";
 import { getStoreUrl } from "@/lib/site-url";
-import { isStoreOutsideHours } from "@/lib/store";
+import { getPanelHours } from "@/lib/panelHours";
 import { Card } from "@/components/ui/Card";
 import { StoreStatusCard } from "@/components/painel/configuracoes/StoreStatusCard";
 import { ContactInfoForm } from "@/components/painel/configuracoes/ContactInfoForm";
@@ -34,13 +34,13 @@ const SECTIONS = [
 
 export default async function ConfiguracoesPage() {
   const { supabase, restaurant } = await requireOwnerPage();
-  const outsideHours = await isStoreOutsideHours(supabase, restaurant.id);
 
-  const [recentOrders, storeUrl, plans, { user }] = await Promise.all([
+  const [recentOrders, storeUrl, plans, { user }, hours] = await Promise.all([
     getRecentOrders(supabase, restaurant.id, 1),
     getStoreUrl(restaurant.slug),
     getActivePlans(supabase),
     getAuthedUser(),
+    getPanelHours(supabase, restaurant),
   ]);
   const planName = restaurant.plan_id ? (plans.find((p) => p.id === restaurant.plan_id)?.name ?? null) : null;
   const rawOwnerName = user?.user_metadata?.name;
@@ -74,7 +74,7 @@ export default async function ConfiguracoesPage() {
 
       <section id="status" className="scroll-mt-4">
         {canToggleStatus ? (
-          <StoreStatusCard initialStatus={restaurant.status === "paused" ? "paused" : "active"} outsideHours={outsideHours} />
+          <StoreStatusCard initialStatus={restaurant.status === "paused" ? "paused" : "active"} outsideHours={hours.outsideHours} canSchedule={hours.canSchedule} />
         ) : (
           <Card className="p-6">
             <h2 className="text-body-lg font-bold uppercase tracking-wide text-text-muted">Status da loja</h2>

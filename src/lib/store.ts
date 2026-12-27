@@ -326,11 +326,6 @@ export function computeStoreOpenState(
   return isWithinBusinessHours(businessHours, now, timeZone) ? { status: "open" } : { status: "closed_hours" };
 }
 
-/** Loja liberada, mas agora fora do horário cadastrado (inclui não ter horário nenhum). Usado no painel. */
-export async function isStoreOutsideHours(supabase: SupabaseClient, restaurantId: string): Promise<boolean> {
-  return computeStoreOpenState("active", await getPublicBusinessHours(supabase, restaurantId)).status === "closed_hours";
-}
-
 export function formatCurrencyBRL(value: number): string {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }

@@ -5,7 +5,7 @@ import { getBestSellingProducts } from "@/lib/bestsellers";
 import { getCustomerOrders } from "@/lib/customers";
 import { getSetupChecklist } from "@/lib/setup";
 import { getStoreUrl } from "@/lib/site-url";
-import { isStoreOutsideHours } from "@/lib/store";
+import { getPanelHours } from "@/lib/panelHours";
 import {
   computeBestSellersToday,
   computeChannelSplit,
@@ -48,7 +48,6 @@ export default async function PainelDashboardPage() {
   const membership = await getMyMembership(supabase, restaurant.id);
   const isOwner = membership?.role === "OWNER";
 
-  const outsideHours = await isStoreOutsideHours(supabase, restaurant.id);
   const [
     metrics,
     checklist,
@@ -60,6 +59,7 @@ export default async function PainelDashboardPage() {
     activeStatuses,
     products,
     allCustomerOrders,
+    hours,
   ] = await Promise.all([
     getDashboardOrderMetrics(supabase, restaurant.id),
     getSetupChecklist(supabase, restaurant),
@@ -71,6 +71,7 @@ export default async function PainelDashboardPage() {
     getActiveOrderStatuses(supabase, restaurant.id),
     getProducts(supabase, restaurant.id),
     getCustomerOrders(supabase, restaurant.id),
+    getPanelHours(supabase, restaurant),
   ]);
 
   // Não é uma query extra: getRecentOrders já busca (sem filtro de status)
@@ -104,7 +105,8 @@ export default async function PainelDashboardPage() {
       </div>
 
       <StoreStatusBar
-        outsideHours={outsideHours}
+        outsideHours={hours.outsideHours}
+        canSchedule={hours.canSchedule}
         initialStatus={restaurant.status === "active" ? "active" : "paused"}
         unavailableProductCount={unavailableProductCount}
         canToggle={isOwner}

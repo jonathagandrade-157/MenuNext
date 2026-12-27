@@ -41,10 +41,6 @@ function check(name, ok) {
   console.log(`${ok ? "OK    " : "FALHOU"} ${name}`);
 }
 
-// Pendência conhecida, anterior a este ensaio: estes campos mostram o texto, mas ele não está ligado ao campo.
-// Qualquer outro campo sem rótulo reprova. Ao ligar um rótulo, tire o nome daqui.
-const SEM_ROTULO_CONHECIDO = /^(name|slug|zip|state|street|number|complement|neighborhood|city|image|description|price|newCategoryName|(opens|closes)_at_\d|text)$/;
-
 /** Campo sem rótulo, botão ou link sem nome, falta de título principal e rolagem lateral. */
 async function accessible(page, screen) {
   const found = await page.evaluate(() => {
@@ -63,10 +59,7 @@ async function accessible(page, screen) {
     if (document.documentElement.scrollWidth > innerWidth) problems.push("rolagem lateral");
     return problems;
   });
-  const known = found.filter((item) => SEM_ROTULO_CONHECIDO.test(item.replace("campo sem rótulo: ", "")));
-  const problems = found.filter((item) => !known.includes(item));
-  if (known.length) console.log(`PENDÊNCIA ${screen}: ${known.length} campo(s) sem rótulo ligado`);
-  check(`acessibilidade — ${screen}${problems.length ? `: ${problems.join("; ")}` : ""}`, problems.length === 0);
+  check(`acessibilidade — ${screen}${found.length ? `: ${found.join("; ")}` : ""}`, found.length === 0);
 }
 
 (async () => {
@@ -151,6 +144,20 @@ async function accessible(page, screen) {
   check("painel: o topo diz que a loja está fechada", await shown(text("Loja Fechada")));
   check("painel: não diz que está recebendo pedidos", !(await shown(text("Recebendo pedidos normalmente"))));
   check("painel: explica o motivo e leva aos horários", await shown(page.getByRole("link", { name: /Ajustar horários/ })));
+
+  // Com agendamento ligado, fora do horário o cliente não pede na hora, mas agenda: o texto tem de dizer isso.
+  check("sem agendamento, diz que não consegue pedir", await shown(text(/mas não consegue pedir/)));
+  sql(`insert into public.scheduling_settings (restaurant_id, enabled, min_notice_minutes, kitchen_lead_minutes) select id, true, 30, 0 from public.restaurants where slug = '${slug}'`);
+  await go("/painel");
+  check("painel: com agendamento, diz que só consegue agendar", await shown(text(/só consegue agendar/)));
+  check("e não diz que não consegue pedir", !(await text(/mas não consegue pedir/).isVisible()));
+  await go("/onboarding/loja-pronta");
+  check("loja pronta: com agendamento, diz que só consegue agendar", await shown(text(/só consegue agendar/)));
+  await go("/painel/configuracoes");
+  check("configurações: com agendamento, diz que só consegue agendar", await shown(text(/só consegue agendar/)));
+  await go(`/loja/${slug}`);
+  check("e a vitrine oferece mesmo o agendamento", await shown(page.locator('a[href$="/agendar"]')));
+  sql(`delete from public.scheduling_settings where restaurant_id = ${STORE}`);
 
   // Aberta o dia todo: segue o pedido de teste.
   sql(`update public.business_hours set opens_at = '00:00', closes_at = '00:00' where restaurant_id = ${STORE}`);

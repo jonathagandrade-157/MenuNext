@@ -1,4 +1,4 @@
-import { isStoreOutsideHours } from "@/lib/store";
+import { getPanelHours } from "@/lib/panelHours";
 import Link from "next/link";
 import { ArrowRight, Check, CircleDashed } from "lucide-react";
 import { getOnboardingProgress, requireOnboardingCompleted } from "@/lib/tenant";
@@ -37,7 +37,8 @@ export default async function LojaProntaPage() {
   // completed_steps só tem os passos realmente salvos ("Pular por enquanto" não conta).
   const done = new Set(progress?.completed_steps ?? []);
   const pending = STEPS.filter((s) => !done.has(s.step));
-  const closedByHours = restaurant.status === "active" && (await isStoreOutsideHours(supabase, restaurant.id));
+  const hours = restaurant.status === "active" ? await getPanelHours(supabase, restaurant) : null;
+  const closedByHours = hours?.outsideHours ?? false;
   const badge = closedByHours
     ? ({ tone: "warning", label: "Fechada agora", pulse: false } as const)
     : restaurant.status === "active" || restaurant.status === "paused"
@@ -78,7 +79,9 @@ export default async function LojaProntaPage() {
 
           {closedByHours && (
             <p className="mt-3 text-body-sm text-text-muted">
-              Agora está fora do horário da loja: o cliente vê o cardápio, mas não consegue pedir.{" "}
+              {hours?.canSchedule
+                ? "Agora está fora do horário da loja: o cliente vê o cardápio e só consegue agendar o pedido."
+                : "Agora está fora do horário da loja: o cliente vê o cardápio, mas não consegue pedir."}{" "}
               <Link href="/painel/horarios" className="font-semibold text-primary underline">
                 Ajustar horários
               </Link>

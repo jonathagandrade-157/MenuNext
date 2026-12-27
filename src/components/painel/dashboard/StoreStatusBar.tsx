@@ -16,6 +16,7 @@ export function StoreStatusBar({
   unavailableProductCount,
   canToggle,
   outsideHours,
+  canSchedule,
 }: {
   initialStatus: "active" | "paused";
   unavailableProductCount: number;
@@ -23,6 +24,8 @@ export function StoreStatusBar({
   canToggle: boolean;
   /** Ativa, mas fora do horário cadastrado: a vitrine não aceita pedido agora. */
   outsideHours: boolean;
+  /** Fora do horário, a vitrine oferece agendar. */
+  canSchedule: boolean;
 }) {
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +60,9 @@ export function StoreStatusBar({
               "Recebendo pedidos normalmente"
             ) : closedByHours ? (
               <>
-                Fora do horário: o cliente vê o cardápio, mas não consegue pedir.{" "}
+                {canSchedule
+                  ? "Fora do horário: o cliente vê o cardápio e só consegue agendar o pedido."
+                  : "Fora do horário: o cliente vê o cardápio, mas não consegue pedir."}{" "}
                 {canToggle && (
                   <Link href="/painel/horarios" className="font-semibold text-primary underline">
                     Ajustar horários
