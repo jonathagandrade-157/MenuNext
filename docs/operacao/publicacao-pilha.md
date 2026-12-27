@@ -88,8 +88,11 @@ Comparar com `git ls-tree --name-only origin/main supabase/migrations/`. O ensai
 ## 2. Conferir as variáveis de Production
 
 - `SUPABASE_SERVICE_ROLE_KEY` precisa existir: no app novo o pedido do cliente passa pelo servidor com essa chave e é recusado sem ela.
+- `NEXT_PUBLIC_TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY` precisam existir **antes do build do passo 6** (a pública entra no build). No app novo o pedido do site, da mesa e o agendado são recusados sem as duas, e o build de produção para com essa mensagem.
+  - No widget do Turnstile (painel da Cloudflare), cadastrar o **domínio de produção** e todo outro domínio por onde a loja é aberta. Não usar as chaves de teste (`1x…`, `2x…`, `3x…`): elas não verificam nada.
+  - Cadastradas as chaves, **qualquer publicação nova**, inclusive da `main` atual, liga o desafio no login, no cadastro, na recuperação de senha e no pedido. Por isso o widget e o domínio vêm primeiro.
 - Deixar **sem definir** `CART_REMINDERS`, `IFOOD_INTEGRATION`, `IFOOD_WEBHOOK_SECRET`, `WHATSAPP_NOTICES` e `WHATSAPP_NOTICES_ORIGIN` (recursos desligados).
-- **Abortar se** não der para confirmar a chave.
+- **Abortar se** faltar uma das três ou não der para confirmar o domínio no widget. Conferir só os nomes; os valores não vão para arquivo, issue nem chat.
 
 ## 3. Cópia de segurança e prova de que ela volta
 
@@ -170,6 +173,10 @@ Depois: rodar a conferência com o mesmo corte e comparar (`diff`). Com o app at
 ## 6. Publicar o app novo
 
 Mesclar o PR único na `main`. Conferir cardápio, pedido, login, painel, balcão e cadastro numa loja de teste.
+
+Se o build parar em "falta … TURNSTILE", a publicação anterior continua no ar: cadastrar a chave (passo 2) e publicar de novo.
+
+Fazer **um pedido real de teste** pelo domínio de produção, num celular: o desafio aparece, o botão libera, o pedido é criado uma vez e chega ao painel. Depois cancelar. Repetir numa mesa e num agendamento, se a loja de teste os tiver.
 
 - **Abortar se** algum falhar.
 - **Voltar:** promover a publicação anterior na Vercel. O banco na janela atende o app antigo; não mexer nele. Nada se perde, mas pedidos de mesa ou iFood criados nesse intervalo aparecem sem tipo no app antigo: concluir ou cancelar antes.
