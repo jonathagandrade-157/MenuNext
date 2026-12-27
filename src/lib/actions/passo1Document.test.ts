@@ -31,6 +31,7 @@ vi.mock("@/lib/supabase/server", () => ({
       return query;
     },
     rpc: async (name: string) => {
+      if (name === "get_my_access_state") return { data: null, error: null }; // loja liberada (ver blockedStore.test.ts)
       state.calls.push(name);
       return { data: null, error: { code: "23505", message: "slug_taken" } }; // encerra antes do restante do passo
     },

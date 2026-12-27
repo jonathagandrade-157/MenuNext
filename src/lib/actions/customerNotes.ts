@@ -2,21 +2,21 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireOwnerPage } from "@/lib/tenant";
+import { requireOwnerAction } from "@/lib/tenant";
 
 const CLIENTES_PATH = "/painel/clientes";
 const NOTE_MAX_LENGTH = 500;
 
 /**
  * Notas internas de cliente (área "Clientes" do redesign) — insert-only,
- * mesma regra de acesso da página (requireOwnerPage: só OWNER, RLS
+ * mesma regra de acesso da página (só OWNER, RLS
  * customer_notes_insert_owner reforça o mesmo limite no servidor).
  */
 export async function addCustomerNoteAction(
   customerPhone: string,
   note: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const { supabase, restaurant } = await requireOwnerPage();
+  const { supabase, restaurant } = await requireOwnerAction();
 
   const normalizedPhone = customerPhone.replace(/\D/g, "");
   const trimmedNote = note.trim();

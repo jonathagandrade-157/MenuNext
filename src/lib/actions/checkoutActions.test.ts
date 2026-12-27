@@ -33,7 +33,7 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: h.sessionRpc,
   }),
 }));
-vi.mock("@/lib/tenant", () => ({ getMyRestaurant: async () => ({ id: "r1", slug: "loja-a" }) }));
+vi.mock("@/lib/tenant", () => ({ getMyRestaurant: async () => ({ id: "r1", slug: "loja-a" }), redirectIfBlocked: async () => {} }));
 vi.mock("@/lib/cash", () => ({ getCurrentCashSession: async () => ({ id: "c1" }) }));
 vi.mock("@/lib/actions/delivery-quote", () => ({ resolveDeliveryDistanceForOrder: h.distance }));
 vi.mock("@/lib/store", () => ({ getPublicProductDetail: async () => null, getPublicOrder: h.publicOrder }));

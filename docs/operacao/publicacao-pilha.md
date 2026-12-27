@@ -7,11 +7,11 @@ Regra geral: um passo por vez. Se o critério de aborto aparecer, pare, faça o 
 
 ## Ordem e motivo
 
-1. Banco até a **janela** (todas as migrations que faltam, menos duas).
+1. Banco até a **janela** (todas as migrations que faltam, menos quatro).
 2. App novo.
-3. As duas migrations restantes: `20261212090000` e `20261212095000`.
+3. As quatro migrations restantes: `20261212090000`, `20261212095000`, `20270104000000` e `20270105000000`.
 
-Nessa ordem, cardápio, pedido, login, painel, balcão e cadastro funcionaram em todos os passos. Publicar o app antes do banco para o painel e o balcão. Voltar o app depois do passo 3, sem desfazer as duas, também.
+Nessa ordem, cardápio, pedido, login, painel, balcão e cadastro funcionaram em todos os passos. Publicar o app antes do banco para o painel e o balcão. Voltar o app depois do passo 3, sem desfazer as restantes, também.
 
 ## 0. Antes do dia
 
@@ -87,7 +87,7 @@ Comparar com `git ls-tree --name-only origin/main supabase/migrations/`. O ensai
 
 ## 2. Conferir as variáveis de Production
 
-- `SUPABASE_SERVICE_ROLE_KEY` precisa existir: no app novo o pedido do cliente passa pelo servidor com essa chave e é recusado sem ela.
+- `SUPABASE_SERVICE_ROLE_KEY` precisa existir: no app novo o pedido do cliente, o webhook de cobrança e o envio de imagem passam pelo servidor com essa chave e são recusados sem ela.
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY` precisam existir **antes do build do passo 6** (a pública entra no build). No app novo o pedido do site, da mesa e o agendado são recusados sem as duas, e o build de produção para com essa mensagem.
   - No widget do Turnstile (painel da Cloudflare), cadastrar o **domínio de produção** e todo outro domínio por onde a loja é aberta. Não usar as chaves de teste (`1x…`, `2x…`, `3x…`): elas não verificam nada.
   - Cadastradas as chaves, **qualquer publicação nova**, inclusive da `main` atual, liga o desafio no login, no cadastro, na recuperação de senha e no pedido. Por isso o widget e o domínio vêm primeiro.
@@ -163,7 +163,7 @@ select pid, state, now() - xact_start as ha, left(query, 80) from pg_stat_activi
 
 Esperar a transação terminar e repetir o mesmo comando: o que já está registrado é pulado. Depois de três tentativas, abortar e remarcar.
 
-30 arquivos (a do passo 3.1 é pulada). No ensaio, as 33 (estas, a do 3.1 e as duas do passo 7) levaram de 2 a 3 s de SQL com 30 mil pedidos; o volume real não é conhecido.
+30 arquivos (a do passo 3.1 é pulada). No ensaio, as 33 (estas, a do 3.1 e duas do passo 7; as outras duas vieram depois) levaram de 2 a 3 s de SQL com 30 mil pedidos; o volume real não é conhecido.
 
 Depois: rodar a conferência com o mesmo corte e comparar (`diff`). Com o app atual, fazer um pedido de teste numa loja de teste, avançá-lo no painel e fazer uma venda no balcão.
 
@@ -181,15 +181,15 @@ Fazer **um pedido real de teste** pelo domínio de produção, num celular: o de
 - **Abortar se** algum falhar.
 - **Voltar:** promover a publicação anterior na Vercel. O banco na janela atende o app antigo; não mexer nele. Nada se perde, mas pedidos de mesa ou iFood criados nesse intervalo aparecem sem tipo no app antigo: concluir ou cancelar antes.
 
-## 7. As duas migrations restantes
+## 7. As quatro migrations restantes
 
-Só depois de o app novo estar no ar e conferido. Com o app atual, `20261212090000` para a **venda no balcão** e `20261212095000` para o **avanço de pedido no painel**.
+Só depois de o app novo estar no ar e conferido. Com o app atual, `20261212090000` para a **venda no balcão**, `20261212095000` para o **avanço de pedido no painel**, `20270104000000` para o **webhook de cobrança** e `20270105000000` para o **envio de imagem**.
 
 ```
 bash scripts/operacao/migrar-pilha.sh restantes
 ```
 
-Conferir de novo os seis fluxos.
+Conferir de novo os seis fluxos e enviar uma imagem na loja de teste. Se houver assinatura com webhook cadastrado no provedor, conferir no painel do Asaas que as entregas seguintes respondem 200; 503 é a chave de servidor faltando, 401 é o token.
 
 - **Voltar (manter o app novo):** `bash scripts/operacao/migrar-pilha.sh desfazer restantes`.
 - **Voltar o app:** **primeiro** `desfazer restantes`, **depois** promover a publicação anterior.

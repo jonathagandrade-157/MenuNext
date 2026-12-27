@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { getMyRestaurant, type Restaurant, requireOwnerAction } from "@/lib/tenant";
+import { getMyRestaurant, type Restaurant, requireOwnerAction, redirectIfBlocked } from "@/lib/tenant";
 import type { AddonActionState } from "@/lib/form-state";
 import {
   ADDON_GROUP_MAX_SELECTIONS_LIMIT,
@@ -281,6 +281,7 @@ export async function toggleAddonAvailableAction(
   nextAvailable: boolean
 ): Promise<{ ok: boolean; error?: string }> {
   const { supabase } = await requireRestaurant();
+  await redirectIfBlocked(supabase);
 
   const { data, error } = await supabase
     .from("addons")

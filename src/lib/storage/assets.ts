@@ -8,9 +8,13 @@
  * do arquivo) — é esse prefixo que as policies de storage.objects usam
  * para garantir isolamento entre restaurantes (ver migration
  * add_restaurant_assets_storage).
+ *
+ * O ENVIO é só do servidor (chave service_role), depois de a ação conferir o
+ * OWNER e de o arquivo ser validado e reprocessado aqui.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient, isAdminConfigured } from "@/lib/supabase/admin";
 import {
   SQUARE_LOGO_SIZE,
   SQUARE_PRODUCT_SIZE,
@@ -140,22 +144,31 @@ export function comboImagePath(restaurantId: string, comboId: string, extension:
 }
 
 // ---------------------------------------------------------------------------
-// Upload/leitura — sempre via cliente autenticado comum (anon key + sessão
-// do usuário); nunca service_role. RLS + as policies do bucket fazem a
-// autorização de verdade.
+// Envio: chave de servidor (o bucket não aceita envio pela sessão do
+// usuário). Leitura, remoção e gravação da linha no banco: sessão do usuário,
+// com RLS e as policies do bucket. Como a chave de servidor ignora as
+// policies, o caminho é montado com o restaurante da sessão e conferido aqui.
 // ---------------------------------------------------------------------------
 
 export type UploadResult = { ok: true; path: string } | { ok: false; error: string };
 
-async function uploadToBucket(supabase: SupabaseClient, path: string, file: File | Uint8Array, contentType: string): Promise<UploadResult> {
-  const { error } = await supabase.storage.from(RESTAURANT_ASSETS_BUCKET).upload(path, file, {
+/** Segmentos só com letras, números e hífen: nada de "..", que sairia da pasta da loja. */
+const SAFE_PATH = /^[0-9A-Za-z-]+(\/[0-9A-Za-z-]+)+\.(webp|jpg|png)$/;
+const UPLOAD_FAILED = "Não foi possível enviar a imagem. Tente novamente.";
+
+async function uploadToBucket(path: string, file: Uint8Array, contentType: string): Promise<UploadResult> {
+  if (!SAFE_PATH.test(path) || !isAdminConfigured()) {
+    console.error("upload de imagem recusado", SAFE_PATH.test(path) ? "sem credencial de servidor" : "caminho inválido");
+    return { ok: false, error: UPLOAD_FAILED };
+  }
+  const { error } = await createAdminClient().storage.from(RESTAURANT_ASSETS_BUCKET).upload(path, file, {
     contentType,
     upsert: true,
   });
   if (error) {
     // o texto do Storage fala de tabela e policy: fica no servidor
     console.error("upload de imagem falhou", error.message);
-    return { ok: false, error: "Não foi possível enviar a imagem. Tente novamente." };
+    return { ok: false, error: UPLOAD_FAILED };
   }
   return { ok: true, path };
 }
@@ -163,6 +176,21 @@ async function uploadToBucket(supabase: SupabaseClient, path: string, file: File
 /** URL pública de um asset do bucket (bucket é público para leitura). */
 export function getPublicAssetUrl(supabase: SupabaseClient, path: string): string {
   return supabase.storage.from(RESTAURANT_ASSETS_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/**
+ * Logo e capa têm caminho fixo. Se o registro já apontava para ele, o envio substituiu a imagem que está no ar, e
+ * apagar o arquivo numa falha deixaria a loja sem imagem. Sem conseguir ler o registro, também não apaga (a sobra
+ * aparece no relatório de arquivos sem uso).
+ */
+async function saveFixedImagePath(supabase: SupabaseClient, restaurantId: string, column: "logo_path" | "cover_path", path: string) {
+  const { data } = await supabase.from("restaurants").select(column).eq("id", restaurantId).maybeSingle();
+  const current = data as Partial<Record<typeof column, string | null>> | null;
+
+  const { error } = await supabase.from("restaurants").update({ [column]: path }).eq("id", restaurantId);
+  if (!error) return true;
+  if (current && current[column] !== path) await supabase.storage.from(RESTAURANT_ASSETS_BUCKET).remove([path]);
+  return false;
 }
 
 export async function uploadRestaurantLogo(supabase: SupabaseClient, restaurantId: string, file: File): Promise<UploadResult> {
@@ -173,14 +201,10 @@ export async function uploadRestaurantLogo(supabase: SupabaseClient, restaurantI
   if (!image.ok) return image;
 
   const path = restaurantLogoPath(restaurantId, image.extension);
-  const uploaded = await uploadToBucket(supabase, path, image.bytes, image.mimeType);
+  const uploaded = await uploadToBucket(path, image.bytes, image.mimeType);
   if (!uploaded.ok) return uploaded;
 
-  const { error } = await supabase.from("restaurants").update({ logo_path: path }).eq("id", restaurantId);
-  if (error) {
-    await supabase.storage.from(RESTAURANT_ASSETS_BUCKET).remove([path]);
-    return { ok: false, error: "Não foi possível salvar o logo. Tente novamente." };
-  }
+  if (!(await saveFixedImagePath(supabase, restaurantId, "logo_path", path))) return { ok: false, error: "Não foi possível salvar o logo. Tente novamente." };
   return { ok: true, path };
 }
 
@@ -192,14 +216,10 @@ export async function uploadRestaurantCover(supabase: SupabaseClient, restaurant
   if (!image.ok) return image;
 
   const path = restaurantCoverPath(restaurantId, image.extension);
-  const uploaded = await uploadToBucket(supabase, path, image.bytes, image.mimeType);
+  const uploaded = await uploadToBucket(path, image.bytes, image.mimeType);
   if (!uploaded.ok) return uploaded;
 
-  const { error } = await supabase.from("restaurants").update({ cover_path: path }).eq("id", restaurantId);
-  if (error) {
-    await supabase.storage.from(RESTAURANT_ASSETS_BUCKET).remove([path]);
-    return { ok: false, error: "Não foi possível salvar a capa. Tente novamente." };
-  }
+  if (!(await saveFixedImagePath(supabase, restaurantId, "cover_path", path))) return { ok: false, error: "Não foi possível salvar a capa. Tente novamente." };
   return { ok: true, path };
 }
 
@@ -217,7 +237,7 @@ export async function uploadProductImage(
   if (!image.ok) return image;
 
   const path = productImagePath(restaurantId, productId, displayOrder, image.extension);
-  const uploaded = await uploadToBucket(supabase, path, image.bytes, image.mimeType);
+  const uploaded = await uploadToBucket(path, image.bytes, image.mimeType);
   if (!uploaded.ok) return uploaded;
 
   // Sem upsert/onConflict de propósito: a unique (product_id, display_order)
@@ -264,7 +284,7 @@ export async function uploadComboImage(
   if (!image.ok) return image;
 
   const path = comboImagePath(restaurantId, comboId, image.extension);
-  const uploaded = await uploadToBucket(supabase, path, image.bytes, image.mimeType);
+  const uploaded = await uploadToBucket(path, image.bytes, image.mimeType);
   if (!uploaded.ok) return uploaded;
 
   const { error } = await supabase.from("combos").update({ image_path: path }).eq("id", comboId);

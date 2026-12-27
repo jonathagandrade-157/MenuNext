@@ -5,7 +5,7 @@ import { checkIpRateLimit } from "@/lib/rateLimit";
 import { getPublicDeliveryDelay } from "@/lib/deliveryDelayPublic";
 import { DELAY_DURATION_OPTIONS, DELAY_EXTRA_OPTIONS, type DeliveryDelay } from "@/lib/deliveryDelay";
 import { createClient } from "@/lib/supabase/server";
-import { getMyRestaurant } from "@/lib/tenant";
+import { getMyRestaurant, redirectIfBlocked } from "@/lib/tenant";
 
 export type ShiftDelayState = { delay: DeliveryDelay | null; baseMin: number | null; baseMax: number | null };
 export type ShiftDelayResult = ({ ok: true } & ShiftDelayState) | { ok: false; error: string };
@@ -49,6 +49,7 @@ export async function setShiftDelayAction(extraMinutes: number, durationMinutes:
     return { ok: false, error: "Escolha uma das opções." };
   }
   const { supabase, restaurant } = await requireMember();
+  await redirectIfBlocked(supabase);
   const { error } = await supabase.rpc("set_delivery_delay", {
     p_restaurant_id: restaurant.id,
     p_extra: extraMinutes,

@@ -95,11 +95,13 @@ describe("credenciais de servidor da cobrança", () => {
     expect(importers).toEqual([
       "app/api/cron/billing-reconcile/route.ts",
       "app/api/cron/purge-expired/route.ts", // limpeza agendada: só com CRON_SECRET
+      "app/api/webhooks/asaas/route.ts", // funções do webhook de cobrança: só o servidor executa (JON-118)
       "app/api/webhooks/mercadopago/route.ts",
       "lib/actions/subscription.ts",
       "lib/billingConfig.ts",
       "lib/publicRpc.ts", // checkout público e cadastro: RPCs que só o servidor executa (migration 20261027020000)
       "lib/rateLimit.ts", // contador de tentativas: chama só a função rate_limit_hit (service_role)
+      "lib/storage/assets.ts", // envio de imagem, depois de conferir o dono e reprocessar (JON-118)
     ]);
   });
 

@@ -4,9 +4,9 @@
 #
 #   migrar-pilha.sh estado              o que está e o que não está registrado (só leitura)
 #   migrar-pilha.sh primeiro            só a de privilégio mínimo em perfis, antes das demais (funciona com o app atual)
-#   migrar-pilha.sh janela              tudo menos as duas que só entram depois do app novo (pula o que já entrou)
-#   migrar-pilha.sh restantes           as duas (só com o app novo no ar)
-#   migrar-pilha.sh desfazer restantes  desfaz só as duas (antes de voltar o app)
+#   migrar-pilha.sh janela              tudo menos as quatro que só entram depois do app novo (pula o que já entrou)
+#   migrar-pilha.sh restantes           as quatro (só com o app novo no ar)
+#   migrar-pilha.sh desfazer restantes  desfaz só as quatro (antes de voltar o app)
 #   migrar-pilha.sh desfazer <versão>   desfaz as registradas MAIORES que <versão>, na ordem inversa da aplicação
 #                                       (20261106000000 desfaz os pendentes; ficam as duas de supabase/migrations e a
 #                                       do comando `primeiro`)
@@ -16,7 +16,7 @@
 # a senha vem de PGPASSFILE ou PGPASSWORD. Repetir o mesmo comando depois de um erro é seguro: pula o que já entrou.
 set -euo pipefail
 
-DEPOIS_DO_APP='20261212090000|20261212095000'
+DEPOIS_DO_APP='20261212090000|20261212095000|20270104000000|20270105000000'
 # independente das demais e do app atual: pode entrar antes de todas, e desfazer a pilha não a retira
 PRIMEIRO='20270103000000'
 : "${DATABASE_URL:?defina DATABASE_URL (sem a senha)}"
@@ -69,7 +69,7 @@ case "${1:-}" in
     ;;
   desfazer)
     limite="${2:?informe restantes, primeiro ou a versão limite, ex.: desfazer 20261212020000 (ela e as anteriores ficam)}"
-    # ordem inversa da aplicação: primeiro as duas que entraram por último, depois as demais da mais nova para a mais antiga
+    # ordem inversa da aplicação: primeiro as quatro que entraram por último, depois as demais da mais nova para a mais antiga
     lista="$(arquivos | grep '^supabase/pending/' | grep -E "$DEPOIS_DO_APP" | sort -r)"
     if [[ "$limite" == restantes ]]; then
       limite=00000000000000

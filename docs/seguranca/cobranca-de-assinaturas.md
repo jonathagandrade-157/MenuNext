@@ -25,7 +25,7 @@ As tabelas de cobrança não têm política nem privilégio para `anon`/`authent
 |---|---|---|
 | `billing_begin_subscription` | OWNER (sessão do lojista) | O banco escolhe restaurante, plano ativo, valor e moeda. Idempotente. Não libera acesso. |
 | `billing_attach_provider_subscription` | **Só o backend** (`service_role`) | O servidor leu a assinatura na API do Asaas e conferiu cliente, valor, status e referência; o banco exige que o valor conferido bata com o do plano. O lojista nunca envia IDs. |
-| `process_asaas_webhook` | `anon` com o token do webhook | Antes, a rota confere o token e, para eventos de confirmação, lê a cobrança na API do Asaas. |
+| `process_asaas_webhook` e `billing_webhook_token_valid` | **Só o backend** (`service_role`), com o token do webhook | A rota limita por IP, confere o token e, para eventos de confirmação, lê a cobrança na API do Asaas. |
 | `billing_reconcile_*`, `billing_list_reconcilable` | **Só o backend** (`service_role`) | Usados pela rotina agendada `/api/cron/billing-reconcile`. |
 | `master_set_billing_block` | Master | Bloqueio administrativo (fraude ou decisão administrativa), com motivo. |
 
@@ -63,7 +63,7 @@ use uma frequência maior.
    `process_asaas_webhook` a `authenticated`, nem de `_billing_*` / `_restaurant_access_state` a `anon`/`authenticated`.
 3. **Nunca** faça o acesso depender de `plan_id` ou de `subscription_status` em `restaurants`: o espelho não é fonte de verdade.
 4. A chave de servidor do Supabase (`SUPABASE_SERVICE_ROLE_KEY`) só é usada em `src/lib/supabase/admin.ts`, nunca no navegador,
-   e apenas para as RPCs de cobrança acima.
+   e apenas para RPCs, nunca para acesso livre às tabelas.
 5. O **efeito** de cada evento do provedor é decidido no banco (mapeamento em `process_asaas_webhook`); o código Next.js só
    normaliza o payload e confere a cobrança na API. Não passe status pronto vindo do cliente.
 6. **Novo provedor** (por exemplo Pix): amplie o `check` de `billing_subscriptions.provider`, crie uma função de webhook própria

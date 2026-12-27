@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getMyRestaurant } from "@/lib/tenant";
+import { getMyRestaurant, redirectIfBlocked } from "@/lib/tenant";
 import { getPublicProductDetail, type PublicProductDetail } from "@/lib/store";
 import { getPublicAssetUrl } from "@/lib/storage/assets";
 import { friendlyOrderError } from "@/lib/orderErrors";
@@ -56,6 +56,7 @@ export async function createCounterOrderAction(input: CounterOrderInput): Promis
 
   const restaurant = await getMyRestaurant(supabase);
   if (!restaurant) redirect("/onboarding/passo-1");
+  await redirectIfBlocked(supabase);
 
   // A venda de balcão só vale com o caixa aberto: a tela já bloqueia, mas a Server Action é chamável sem a tela.
   let cashSession;

@@ -10,6 +10,8 @@
 --
 -- O que prova: o isolamento entre restaurantes vem da POLICY (e não do backend de objetos). Cada nome
 -- é inserido/renomeado/apagado diretamente em storage.objects com o role e o JWT que a API usaria.
+-- Desde 20270105000000 o dono não envia nem renomeia direto (o envio é do servidor): o teste confere essa recusa e
+-- depois recria, só nesta transação, as duas políticas do estado anterior para continuar provando o caminho.
 -- Pré-requisito: migrations até 20261009040000_storage_path_canonical.sql aplicadas.
 
 do $$
@@ -78,6 +80,31 @@ begin
     ('restaurant-assets', a || '/own.png'), ('restaurant-assets', a || '/rename.png'), ('restaurant-assets', a || '/rename-ok.png'), ('restaurant-assets', a || '/del.png'),
     ('restaurant-assets', b || '/other.png'), ('restaurant-assets', b || '/other-del.png'),
     ('restaurant-assets', a || '/../' || b || '/legacy.png');
+
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'restaurant_assets_insert_owner') then
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', u_owner_a, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    total := total + 1;
+    begin
+      insert into storage.objects (bucket_id, name) values ('restaurant-assets', a || '/direto.png');
+      fails := fails || 'estado final: OWNER A enviou direto'::text;
+    exception when insufficient_privilege then null;
+    end;
+    total := total + 1;
+    update storage.objects set name = a || '/renomeado-direto.png' where bucket_id = 'restaurant-assets' and name = a || '/rename.png';
+    get diagnostics n = row_count;
+    if n <> 0 then fails := fails || 'estado final: OWNER A renomeou direto'::text; end if;
+    reset role;
+
+    -- estado anterior (o mesmo que o rollback de 20270105000000 restaura)
+    create policy restaurant_assets_insert_owner on storage.objects
+      for insert to authenticated
+      with check (bucket_id = 'restaurant-assets' and public.is_restaurant_owner(public.storage_path_restaurant_id(name)));
+    create policy restaurant_assets_update_owner on storage.objects
+      for update to authenticated
+      using (bucket_id = 'restaurant-assets' and public.is_restaurant_owner(public.storage_path_restaurant_id(name)))
+      with check (bucket_id = 'restaurant-assets' and public.is_restaurant_owner(public.storage_path_restaurant_id(name)));
+  end if;
 
   for c in select * from (values
     -- persona, esperado, rotulo, sql

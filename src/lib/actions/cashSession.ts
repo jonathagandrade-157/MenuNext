@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { redirectIfBlocked } from "@/lib/tenant";
 import { friendlyCashError, isMissingRpc, parseCashClosing, validateCashAmount, validateCashMovement, type CashClosing } from "@/lib/cash";
 
 export type OpenCashResult = { status: "success" } | { status: "error"; message: string };
@@ -26,6 +27,7 @@ export async function openCashAction(openingAmount: number | null): Promise<Open
   if (!amount.ok) return { status: "error", message: amount.error };
 
   const supabase = await authedClient();
+  await redirectIfBlocked(supabase);
   const { error } = await supabase.rpc("cash_open", { p_opening_amount: amount.value });
   if (error) return { status: "error", message: friendlyCashError(error.message) };
 
@@ -57,6 +59,7 @@ export async function recordCashMovementAction(kind: string, amount: number | nu
   if (!movement.ok) return { status: "error", message: movement.error };
 
   const supabase = await authedClient();
+  await redirectIfBlocked(supabase);
   const { error } = await supabase.rpc("cash_record_movement", {
     p_kind: movement.value.kind,
     p_amount: movement.value.amount,

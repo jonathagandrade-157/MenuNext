@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import {
   MAX_IMAGE_SIZE_BYTES,
@@ -8,9 +8,29 @@ import {
   restaurantCoverPath,
   restaurantLogoPath,
   sniffImageMimeType,
+  uploadProductImage,
   uploadRestaurantCover,
+  uploadRestaurantLogo,
   validateImageFile,
 } from "./assets";
+
+const server = vi.hoisted(() => ({
+  configured: true,
+  error: null as null | { message: string },
+  uploads: [] as string[],
+  removed: [] as string[],
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  isAdminConfigured: () => server.configured,
+  createAdminClient: () => ({
+    storage: {
+      from: () => ({
+        upload: async (path: string) => (server.uploads.push(path), { error: server.error }),
+      }),
+    },
+  }),
+}));
 
 const JPEG_HEADER = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01];
 const PNG_HEADER = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d];
@@ -132,14 +152,89 @@ describe("path builders — TESTE 10 (path sempre contém o restaurant_id corret
   });
 });
 
-describe("falha do Storage", () => {
-  it("não devolve ao usuário o texto interno do erro", async () => {
-    const supabase = {
-      storage: { from: () => ({ upload: async () => ({ error: { message: 'new row violates row-level security policy for table "objects"' } }) }) },
-    } as unknown as Parameters<typeof uploadRestaurantCover>[0];
-    const jpeg = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#c00" } }).jpeg().toBuffer();
+const realJpeg = async () =>
+  makeFile([...(await sharp({ create: { width: 8, height: 8, channels: 3, background: "#c00" } }).jpeg().toBuffer())], "image/jpeg");
 
-    const result = await uploadRestaurantCover(supabase, "loja", makeFile([...jpeg], "image/jpeg"));
+/** Cliente da sessão do lojista: grava a linha no banco e apaga arquivo, mas não envia (JON-118, controle 16). */
+function sessionClient(saveError: null | { message: string } = null, saved: Record<string, string | null> | null = { logo_path: null, cover_path: null }) {
+  return {
+    storage: {
+      from: () => ({
+        upload: async () => {
+          throw new Error("o envio não passa pela sessão do lojista");
+        },
+        remove: async (paths: string[]) => (server.removed.push(...paths), { error: null }),
+      }),
+    },
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: saved, error: saved ? null : { message: "sem leitura" } }) }) }),
+      update: () => ({ eq: async () => ({ error: saveError }) }),
+    }),
+  } as unknown as Parameters<typeof uploadRestaurantCover>[0];
+}
+
+describe("envio pelo servidor", () => {
+  beforeEach(() => {
+    server.configured = true;
+    server.error = null;
+    server.uploads.length = 0;
+    server.removed.length = 0;
+  });
+
+  it("envia o arquivo reprocessado com a chave de servidor, na pasta da própria loja", async () => {
+    const result = await uploadRestaurantCover(sessionClient(), "loja", await realJpeg());
+
+    expect(result).toEqual({ ok: true, path: "loja/branding/cover.webp" });
+    expect(server.uploads).toEqual(["loja/branding/cover.webp"]);
+  });
+
+  it("identificador que sairia da pasta da loja é recusado sem enviar", async () => {
+    const result = await uploadProductImage(sessionClient(), {
+      restaurantId: "loja",
+      productId: "../../outra-loja/branding",
+      displayOrder: 1,
+      file: await realJpeg(),
+    });
+
+    expect(result.ok).toBe(false);
+    expect(server.uploads).toEqual([]);
+  });
+
+  it("sem a chave de servidor nada é enviado", async () => {
+    server.configured = false;
+    const result = await uploadRestaurantCover(sessionClient(), "loja", await realJpeg());
+
+    expect(result).toEqual({ ok: false, error: "Não foi possível enviar a imagem. Tente novamente." });
+    expect(server.uploads).toEqual([]);
+  });
+
+  it("registro que não grava apaga o arquivo enviado", async () => {
+    const result = await uploadRestaurantCover(sessionClient({ message: "x" }), "loja", await realJpeg());
+
+    expect(result.ok).toBe(false);
+    expect(server.removed).toEqual(["loja/branding/cover.webp"]);
+  });
+
+  it.each([
+    ["capa", uploadRestaurantCover, { cover_path: "loja/branding/cover.webp" }],
+    ["logo", uploadRestaurantLogo, { logo_path: "loja/branding/logo.webp" }],
+  ] as const)("%s que já estava no ar não é apagado quando o registro não grava", async (_nome, upload, saved) => {
+    const result = await upload(sessionClient({ message: "x" }, saved), "loja", await realJpeg());
+
+    expect(result.ok).toBe(false);
+    expect(server.removed).toEqual([]);
+  });
+
+  it("sem conseguir ler o registro atual, nada é apagado", async () => {
+    const result = await uploadRestaurantCover(sessionClient({ message: "x" }, null), "loja", await realJpeg());
+
+    expect(result.ok).toBe(false);
+    expect(server.removed).toEqual([]);
+  });
+
+  it("não devolve ao usuário o texto interno do erro do Storage", async () => {
+    server.error = { message: 'new row violates row-level security policy for table "objects"' };
+    const result = await uploadRestaurantCover(sessionClient(), "loja", await realJpeg());
 
     expect(result).toEqual({ ok: false, error: "Não foi possível enviar a imagem. Tente novamente." });
   });
