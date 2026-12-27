@@ -55,7 +55,7 @@ function friendlyInviteError(message: string): string {
   return "Não foi possível concluir. Tente novamente.";
 }
 
-export async function buildInviteUrl(token: string): Promise<string> {
+async function buildInviteUrl(token: string): Promise<string> {
   const origin = await getRequestOrigin();
   return `${origin.replace(/\/+$/, "")}/convite/${token}`;
 }
