@@ -1,3 +1,4 @@
+import { DELIVERY_STEP } from "@/lib/onboardingSteps";
 import { getPanelHours } from "@/lib/panelHours";
 import Link from "next/link";
 import { ArrowRight, Check, CircleDashed } from "lucide-react";
@@ -36,7 +37,11 @@ export default async function LojaProntaPage() {
 
   // completed_steps só tem os passos realmente salvos ("Pular por enquanto" não conta).
   const done = new Set(progress?.completed_steps ?? []);
-  const pending = STEPS.filter((s) => !done.has(s.step));
+  // A entrega é conferida nos dados: sem ela não há taxa a definir; ligada sem taxa ou raio, continua pendente.
+  const steps = STEPS.filter((s) => s.step !== DELIVERY_STEP || restaurant.service_delivery);
+  if (restaurant.delivery_fee !== null && restaurant.delivery_radius_km !== null) done.add(DELIVERY_STEP);
+  else done.delete(DELIVERY_STEP);
+  const pending = steps.filter((s) => !done.has(s.step));
   const hours = restaurant.status === "active" ? await getPanelHours(supabase, restaurant) : null;
   const closedByHours = hours?.outsideHours ?? false;
   const badge = closedByHours
@@ -67,7 +72,7 @@ export default async function LojaProntaPage() {
             <div>
               <p className="text-label-lg text-graphite">{restaurant.name}</p>
               <p className="text-body-sm text-text-muted">
-                {done.size} de {STEPS.length} etapas configuradas
+                {steps.length - pending.length} de {steps.length} etapas configuradas
               </p>
             </div>
             {badge && (

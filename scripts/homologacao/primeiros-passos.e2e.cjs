@@ -106,10 +106,28 @@ async function accessible(page, screen) {
   await field("service_pickup").check();
   await button("Salvar e continuar").click();
 
-  await step(4);
-  await button("Continuar").click();
-
+  const counter = (value) => shown(page.getByText(value, { exact: true }));
+  const back = () => page.getByRole("link", { name: /Voltar/ }).click();
   await step(5);
+  check("só retirada: vai direto aos horários, na etapa 4 de 6", await counter("Etapa 4 de 6"));
+  await back();
+  await step(3);
+  check("voltar cai no atendimento, ainda sem o passo de entrega", await counter("Etapa 3 de 6"));
+  // ligar a entrega leva a configurar taxa e raio
+  await field("service_delivery").check();
+  await button("Salvar e continuar").click();
+  await step(4);
+  check("com entrega: passo de taxa e raio, etapa 4 de 7", await counter("Etapa 4 de 7"));
+  check("e pede taxa e raio", (await shown(field("delivery_fee"))) && (await shown(field("delivery_radius_km"))));
+  await accessible(page, "passo 4");
+  await back();
+  await step(3);
+  await field("service_delivery").uncheck();
+  await button("Salvar e continuar").click();
+  await step(5);
+  await go("/onboarding/passo-4");
+  check("endereço do passo de entrega, sem entrega, leva aos horários", /passo-5/.test(page.url()));
+
   await field("is_open_0").check();
   await button(/em todos os dias/).click();
   await accessible(page, "passo 5");
@@ -130,6 +148,16 @@ async function accessible(page, screen) {
   await button("Cadastrar produto").click();
   await page.waitForURL(/loja-pronta/, { timeout: 60000 });
   check("o produto ficou com foto", sql(`select count(*) from public.product_images i join public.products p on p.id = i.product_id where p.restaurant_id = ${STORE}`) === "1");
+
+  check("só retirada: sem pendência de entrega", !(await text("Taxa e raio de entrega").isVisible()));
+  check("e a contagem não inclui o passo que não existe", await shown(text("5 de 6 etapas configuradas")));
+  // Ligou a entrega depois, sem taxa nem raio: continua sendo levado a configurar.
+  sql(`update public.restaurants set service_delivery = true where slug = '${slug}'`);
+  await go("/onboarding/loja-pronta");
+  check("entrega ligada depois: pendência de taxa e raio", await shown(page.getByRole("link", { name: /Taxa e raio de entrega/ })));
+  await go("/painel");
+  check("e o painel ainda pede para configurar a entrega", await shown(page.getByRole("link", { name: /Configurar entrega/ })));
+  sql(`update public.restaurants set service_delivery = false where slug = '${slug}'`);
 
   // Fora do horário: janela de uma hora que começa daqui a duas, no fuso da loja.
   sql(`update public.business_hours set opens_at = (now() at time zone 'America/Sao_Paulo')::time + interval '2 hours',

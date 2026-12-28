@@ -1,3 +1,4 @@
+import { ONBOARDING_STEPS } from "@/lib/onboardingSteps";
 import Link from "next/link";
 import { SubmitButton } from "@/components/onboarding/SubmitButton";
 
@@ -16,15 +17,20 @@ export function OnboardingShell({
   title,
   description,
   successMessage,
+  steps = ONBOARDING_STEPS,
   children,
 }: {
   step: number;
   title: string;
   description: string;
   successMessage?: string;
+  /** Passos que esta loja percorre (sem o de entrega para quem não entrega). */
+  steps?: readonly number[];
   children: React.ReactNode;
 }) {
-  const percent = Math.round((step / 7) * 100);
+  const position = steps.indexOf(step) + 1;
+  const total = steps.length;
+  const percent = Math.round((position / total) * 100);
 
   return (
     <div className="min-h-screen bg-surface">
@@ -34,7 +40,7 @@ export function OnboardingShell({
             Menu<span className="text-primary">Next</span>
           </Link>
           <div className="flex items-center gap-4">
-            <span className="text-body-sm font-semibold text-text-muted">Etapa {step} de 7</span>
+            <span className="text-body-sm font-semibold text-text-muted">Etapa {position} de {total}</span>
             {/* O onboarding nunca é uma barreira: o lojista pode entrar no
                 painel a qualquer momento e completar a configuração depois,
                 pelo checklist. */}
@@ -51,28 +57,28 @@ export function OnboardingShell({
         <div className="mb-8">
           <div className="mb-2 flex items-baseline justify-between gap-3 text-body-sm font-semibold text-text-muted">
             <span>
-              Etapa {step}: <span className="text-graphite">{STEP_LABELS[step - 1]}</span>
+              Etapa {position}: <span className="text-graphite">{STEP_LABELS[step - 1]}</span>
             </span>
             <span>{percent}% concluído</span>
           </div>
           <div
             role="progressbar"
             aria-valuemin={0}
-            aria-valuemax={7}
-            aria-valuenow={step}
-            aria-label={`Etapa ${step} de 7`}
-            className="grid grid-cols-7 gap-1.5"
+            aria-valuemax={total}
+            aria-valuenow={position}
+            aria-label={`Etapa ${position} de ${total}`}
+            className={`grid gap-1.5 ${total === 7 ? "grid-cols-7" : "grid-cols-6"}`}
           >
-            {STEP_LABELS.map((label, i) => (
+            {steps.map((number) => (
               <span
-                key={label}
-                className={`h-2 rounded-full transition-colors ${i + 1 < step ? "bg-emerald" : i + 1 === step ? "bg-primary" : "bg-surface-subdued"}`}
+                key={number}
+                className={`h-2 rounded-full transition-colors ${number < step ? "bg-emerald" : number === step ? "bg-primary" : "bg-surface-subdued"}`}
               />
             ))}
           </div>
           <ol className="mt-4 hidden flex-wrap gap-x-4 gap-y-2 text-body-sm font-semibold text-text-muted sm:flex">
-            {STEP_LABELS.map((label, i) => {
-              const stepNumber = i + 1;
+            {steps.map((stepNumber, i) => {
+              const label = STEP_LABELS[stepNumber - 1];
               const isActive = stepNumber === step;
               const isDone = stepNumber < step;
               return (
@@ -86,7 +92,7 @@ export function OnboardingShell({
                       isActive ? "bg-primary text-white" : isDone ? "bg-emerald text-white" : "bg-surface-subdued"
                     }`}
                   >
-                    {isDone ? "✓" : stepNumber}
+                    {isDone ? "✓" : i + 1}
                   </span>
                   {label}
                 </li>

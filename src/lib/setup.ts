@@ -54,7 +54,7 @@ export type SetupCounts = {
  * - Horários: pelo menos 1 período cadastrado em business_hours (um dia
  *   sem nenhuma linha está fechado, não existe mais is_open).
  * - Pagamentos: pelo menos uma forma aceita (payment_pix/cash/card).
- * - Entrega: retirada habilitada, OU delivery habilitado com taxa e raio definidos.
+ * - Entrega: com delivery habilitado, taxa e raio definidos; sem delivery, retirada habilitada.
  * - Aparência: capa enviada (restaurants.cover_path).
  */
 export function computeSetupItems(restaurant: Restaurant, counts: SetupCounts): SetupItem[] {
@@ -62,9 +62,10 @@ export function computeSetupItems(restaurant: Restaurant, counts: SetupCounts): 
     restaurant.address_zip && restaurant.address_street && restaurant.address_city && restaurant.address_state
   );
   const hasPayment = restaurant.payment_pix || restaurant.payment_cash || restaurant.payment_card;
-  const hasDelivery =
-    restaurant.service_pickup ||
-    (restaurant.service_delivery && restaurant.delivery_fee !== null && restaurant.delivery_radius_km !== null);
+  // Entrega ligada exige taxa e raio, mesmo para quem também tem retirada; sem entrega, basta a retirada.
+  const hasDelivery = restaurant.service_delivery
+    ? restaurant.delivery_fee !== null && restaurant.delivery_radius_km !== null
+    : restaurant.service_pickup;
 
   return [
     {
