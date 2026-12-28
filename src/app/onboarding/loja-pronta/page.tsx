@@ -1,3 +1,5 @@
+import { DELIVERY_STEP } from "@/lib/onboardingSteps";
+import { getPanelHours } from "@/lib/panelHours";
 import Link from "next/link";
 import { ArrowRight, Check, CircleDashed } from "lucide-react";
 import { getOnboardingProgress, requireOnboardingCompleted } from "@/lib/tenant";
@@ -35,8 +37,18 @@ export default async function LojaProntaPage() {
 
   // completed_steps só tem os passos realmente salvos ("Pular por enquanto" não conta).
   const done = new Set(progress?.completed_steps ?? []);
-  const pending = STEPS.filter((s) => !done.has(s.step));
-  const badge = restaurant.status === "active" || restaurant.status === "paused" ? STATUS_BADGE[restaurant.status] : null;
+  // A entrega é conferida nos dados: sem ela não há taxa a definir; ligada sem taxa ou raio, continua pendente.
+  const steps = STEPS.filter((s) => s.step !== DELIVERY_STEP || restaurant.service_delivery);
+  if (restaurant.delivery_fee !== null && restaurant.delivery_radius_km !== null) done.add(DELIVERY_STEP);
+  else done.delete(DELIVERY_STEP);
+  const pending = steps.filter((s) => !done.has(s.step));
+  const hours = restaurant.status === "active" ? await getPanelHours(supabase, restaurant) : null;
+  const closedByHours = hours?.outsideHours ?? false;
+  const badge = closedByHours
+    ? ({ tone: "warning", label: "Fechada agora", pulse: false } as const)
+    : restaurant.status === "active" || restaurant.status === "paused"
+      ? STATUS_BADGE[restaurant.status]
+      : null;
 
   return (
     <div className="min-h-screen bg-surface">
@@ -60,7 +72,7 @@ export default async function LojaProntaPage() {
             <div>
               <p className="text-label-lg text-graphite">{restaurant.name}</p>
               <p className="text-body-sm text-text-muted">
-                {done.size} de {STEPS.length} etapas configuradas
+                {steps.length - pending.length} de {steps.length} etapas configuradas
               </p>
             </div>
             {badge && (
@@ -69,6 +81,17 @@ export default async function LojaProntaPage() {
               </Badge>
             )}
           </div>
+
+          {closedByHours && (
+            <p className="mt-3 text-body-sm text-text-muted">
+              {hours?.canSchedule
+                ? "Agora está fora do horário da loja: o cliente vê o cardápio e só consegue agendar o pedido."
+                : "Agora está fora do horário da loja: o cliente vê o cardápio, mas não consegue pedir."}{" "}
+              <Link href="/painel/horarios" className="font-semibold text-primary underline">
+                Ajustar horários
+              </Link>
+            </p>
+          )}
 
           <div className="mt-5 rounded-lg bg-surface-subdued px-4 py-3">
             <p className="text-body-sm font-semibold text-text-muted">Seu endereço digital</p>
@@ -81,6 +104,18 @@ export default async function LojaProntaPage() {
               Ver como cliente ↗
             </LinkButton>
           </div>
+        </Card>
+
+        <Card className="mt-4 p-5 text-left sm:p-6">
+          <h2 className="text-label-lg text-graphite">Faça um pedido de teste</h2>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-body-md text-text-muted">
+            <li>Toque em “Ver como cliente”, peça um item e finalize.</li>
+            <li>O pedido aparece em Pedidos, no seu painel.</li>
+            <li>Depois do teste, abra o pedido e toque em “Cancelar pedido”.</li>
+          </ol>
+          <LinkButton href="/painel/pedidos" variant="secondary" className="mt-3">
+            Abrir Pedidos
+          </LinkButton>
         </Card>
 
         {pending.length > 0 && (

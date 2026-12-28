@@ -153,6 +153,11 @@ describe("computeSetupItems — entrega", () => {
     expect(item.completed).toBe(true);
   });
 
+  it("pendente quando ligou a entrega sem taxa e raio, mesmo já tendo retirada", () => {
+    const item = computeSetupItems(makeRestaurant({ service_pickup: true, service_delivery: true }), zeroCounts).find((i) => i.id === "entrega")!;
+    expect(item.completed).toBe(false);
+  });
+
   it("pendente sem nenhuma modalidade selecionada", () => {
     const item = computeSetupItems(makeRestaurant(), zeroCounts).find((i) => i.id === "entrega")!;
     expect(item.completed).toBe(false);

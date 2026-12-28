@@ -743,6 +743,7 @@ export function CheckoutClient({
             <div className="flex gap-2">
               <input
                 value={couponInput}
+                aria-label="Código do cupom"
                 onChange={(e) => {
                   setCouponInput(e.target.value.toUpperCase());
                   setCouponError(null);

@@ -25,8 +25,9 @@ export function Passo6Form({ restaurant }: { restaurant: Restaurant }) {
       >
         {pixEnabled && (
           <span className="mt-3 block">
-            <FieldLabel>Chave Pix do restaurante *</FieldLabel>
+            <FieldLabel htmlFor="payment_pix_key">Chave Pix do restaurante *</FieldLabel>
             <input
+              id="payment_pix_key"
               name="payment_pix_key"
               type="text"
               defaultValue={restaurant.payment_pix_key ?? ""}

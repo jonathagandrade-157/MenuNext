@@ -1,3 +1,4 @@
+import { getPanelHours } from "@/lib/panelHours";
 import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
 import { DEFAULT_THEME_COLOR } from "@/lib/pwa";
@@ -5,7 +6,7 @@ import { PanelMobileNav, PanelSideNav, type NavGroup } from "@/components/layout
 import { PanelTopbar } from "@/components/layout/PanelTopbar";
 import { SubscriptionGate } from "@/components/painel/SubscriptionGate";
 import { getPublicAssetUrl } from "@/lib/storage/assets";
-import { getAuthedUser, getMyAccessState, getMyRestaurant, getMyMembership } from "@/lib/tenant";
+import { getAuthedUser, getMyAccessState, myRestaurantUsesIfood, getMyRestaurant, getMyMembership } from "@/lib/tenant";
 import { TermsGate } from "@/components/legal/TermsGate";
 import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 import { needsTermsAcceptance } from "@/lib/termsAcceptance";
@@ -93,11 +94,15 @@ export default async function PainelLayout({ children }: { children: React.React
 
   // Contador do menu: pedidos novos (colunas "Novos" do Kanban), dado real.
   // Sem contador se a consulta falhar — o menu não pode quebrar por isso.
-  const { count: newOrders } = await supabase
-    .from("orders")
-    .select("id", { count: "exact", head: true })
-    .eq("restaurant_id", restaurant.id)
-    .in("status", ["received", "confirmed"]);
+  const [{ count: newOrders }, accessState, { outsideHours }] = await Promise.all([
+    supabase
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("restaurant_id", restaurant.id)
+      .in("status", ["received", "confirmed"]),
+    getMyAccessState(supabase),
+    getPanelHours(supabase, restaurant),
+  ]);
 
   const withBadges: NavGroup[] = ALL_NAV_GROUPS.map((group) => ({
     ...group,
@@ -112,7 +117,7 @@ export default async function PainelLayout({ children }: { children: React.React
         (group) => group.items.length > 0
       );
 
-  const accessState = await getMyAccessState(supabase);
+  const usesIfood = accessState !== null && (await myRestaurantUsesIfood(supabase));
 
   const rawName = user.user_metadata?.name;
   const userName = typeof rawName === "string" && rawName.trim() ? rawName.trim() : null;
@@ -121,14 +126,14 @@ export default async function PainelLayout({ children }: { children: React.React
 
   return (
     <div className="min-h-screen bg-surface">
-      <SubscriptionGate accessState={accessState} isOwner={isOwner}>
+      <SubscriptionGate accessState={accessState} isOwner={isOwner} usesIfood={usesIfood}>
         <PanelMobileNav brandLabel="Painel do Lojista" groups={navGroups} homeHref="/painel" />
         <PanelTopbar
           storeName={restaurant.name}
           storeSlug={restaurant.slug}
           storeLocation={storeLocation}
           logoUrl={logoUrl}
-          isOpen={restaurant.status === "active"}
+          isOpen={restaurant.status === "active" && !outsideHours}
           userName={userName}
           roleLabel={isOwner ? "Proprietário" : "Equipe"}
         />

@@ -15,17 +15,25 @@ export function StoreStatusBar({
   initialStatus,
   unavailableProductCount,
   canToggle,
+  outsideHours,
+  canSchedule,
 }: {
   initialStatus: "active" | "paused";
   unavailableProductCount: number;
   /** Só o OWNER pausa/reabre a loja (P1-02); o STAFF vê o estado. O banco também recusa. */
   canToggle: boolean;
+  /** Ativa, mas fora do horário cadastrado: a vitrine não aceita pedido agora. */
+  outsideHours: boolean;
+  /** Fora do horário, a vitrine oferece agendar. */
+  canSchedule: boolean;
 }) {
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const isActive = status === "active";
+  const isOpen = isActive && !outsideHours;
+  const closedByHours = isActive && outsideHours;
 
   function handleToggle() {
     setError(null);
@@ -44,11 +52,26 @@ export function StoreStatusBar({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-card px-4 py-3">
         <div className="flex items-center gap-3">
-          <Badge tone={isActive ? "success" : "neutral"} pulse={isActive}>
-            {isActive ? "Loja Aberta" : "Loja Pausada"}
+          <Badge tone={isOpen ? "success" : closedByHours ? "warning" : "neutral"} pulse={isOpen}>
+            {isOpen ? "Loja Aberta" : closedByHours ? "Fechada agora" : "Loja Pausada"}
           </Badge>
           <p className="text-body-md text-text-muted">
-            {isActive ? "Recebendo pedidos normalmente" : "Cardápio visível, novos pedidos bloqueados"}
+            {isOpen ? (
+              "Recebendo pedidos normalmente"
+            ) : closedByHours ? (
+              <>
+                {canSchedule
+                  ? "Fora do horário: o cliente vê o cardápio e só consegue agendar o pedido."
+                  : "Fora do horário: o cliente vê o cardápio, mas não consegue pedir."}{" "}
+                {canToggle && (
+                  <Link href="/painel/horarios" className="font-semibold text-primary underline">
+                    Ajustar horários
+                  </Link>
+                )}
+              </>
+            ) : (
+              "Cardápio visível, novos pedidos bloqueados"
+            )}
           </p>
         </div>
         {canToggle && (

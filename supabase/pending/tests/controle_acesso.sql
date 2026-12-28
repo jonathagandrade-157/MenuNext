@@ -373,6 +373,7 @@ begin
       ('create_restaurant_invite', 'donos', $q$public.create_restaurant_invite('novo@outra.test')$q$, null),
       ('get_cart_reminder_stats', 'D', $q$public.get_cart_reminder_stats('{loja}')$q$, null),
       ('get_my_access_state', 'L', $q$public.get_my_access_state()$q$, null),
+      ('my_restaurant_uses_ifood', 'L', $q$public.my_restaurant_uses_ifood()$q$, null),
       ('get_my_staff_restaurant', 'equipes', $q$public.get_my_staff_restaurant()$q$, null),
       ('get_order_funnel', 'D', $q$public.get_order_funnel('{loja}', 7)$q$, null),
       ('get_public_order', 'T', $q$public.get_public_order('{slug}', gen_random_uuid())$q$, null),

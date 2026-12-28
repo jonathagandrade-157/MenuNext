@@ -9,7 +9,7 @@ import type { BusinessHour } from "@/lib/tenant";
 
 const skipStep5 = skipOnboardingStepAction.bind(null, 5);
 
-export function Passo5Form({ businessHours }: { businessHours: BusinessHour[] }) {
+export function Passo5Form({ businessHours, backHref }: { businessHours: BusinessHour[]; backHref: string }) {
   const [state, formAction] = useActionState(savePasso5Action, initialStepState);
   // Passo 5 só lê/escreve period_order=1 por dia (formulário de múltiplos
   // turnos é só no painel, /painel/horarios) — presença de QUALQUER período
@@ -70,6 +70,7 @@ export function Passo5Form({ businessHours }: { businessHours: BusinessHour[] })
                 <input
                   type="time"
                   name={`opens_at_${value}`}
+                  aria-label={`${label}: abre às`}
                   value={times[value].opens}
                   onChange={(e) => setTimes((prev) => ({ ...prev, [value]: { ...prev[value], opens: e.target.value } }))}
                   className="h-10 rounded-xl border border-border px-2 text-body-md"
@@ -78,6 +79,7 @@ export function Passo5Form({ businessHours }: { businessHours: BusinessHour[] })
                 <input
                   type="time"
                   name={`closes_at_${value}`}
+                  aria-label={`${label}: fecha às`}
                   value={times[value].closes}
                   onChange={(e) => setTimes((prev) => ({ ...prev, [value]: { ...prev[value], closes: e.target.value } }))}
                   className="h-10 rounded-xl border border-border px-2 text-body-md"
@@ -92,7 +94,7 @@ export function Passo5Form({ businessHours }: { businessHours: BusinessHour[] })
 
       <ErrorMessage message={state.status === "error" ? state.message : undefined} />
 
-      <StepNavigation backHref="/onboarding/passo-4" skipAction={skipStep5} submitLabel="Salvar e continuar" />
+      <StepNavigation backHref={backHref} skipAction={skipStep5} submitLabel="Salvar e continuar" />
     </form>
   );
 }

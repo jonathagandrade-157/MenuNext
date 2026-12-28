@@ -1,5 +1,6 @@
 "use server";
 
+import { nextOnboardingStep } from "@/lib/onboardingSteps";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
@@ -57,7 +58,7 @@ async function advanceStep(
   markCompleted: boolean
 ) {
   const isLastStep = step >= 7;
-  const nextStep = Math.min(step + 1, 7);
+  const nextStep = nextOnboardingStep(step, restaurant.service_delivery);
 
   const progress = await getOnboardingProgress(supabase, restaurant.id);
   const completedSteps = markCompleted
@@ -229,7 +230,8 @@ export async function savePasso3Action(_prev: StepActionState, formData: FormDat
     .eq("id", restaurant.id);
   if (error) return { status: "error", message: "Não foi possível salvar. Tente novamente." };
 
-  await advanceStep(supabase, restaurant, 3, true);
+  // o passo seguinte depende da resposta que acabou de ser salva
+  await advanceStep(supabase, { ...restaurant, service_delivery: serviceDelivery }, 3, true);
   return { status: "idle" };
 }
 
